@@ -4,7 +4,8 @@ Working notes for picking the project up again: where things stand, how the
 pieces fit, the firmware details the UI depends on, and what is still open.
 
 Site: https://kotaraka.github.io/anduril-eeprom-editor/  
-Version: 1.0.0 (`app/package.json`). The app shows it on the start screen.
+Version: 1.2.0 (`app/package.json`). The app shows it on the start screen.
+Tag `v1.1` (commit 50e49cb) is the last version before presets; its release has the portable HTML.
 
 ## Status (2026-12-12)
 
@@ -13,7 +14,7 @@ Version: 1.0.0 (`app/package.json`). The app shows it on the start screen.
   builds, all compiling with 0 errors.
 - Plus one unofficial entry, "Loneoceans (unofficial)": the loneoceans fork
   (trunk 028c70c), 19 Hank/FireFlies Lume lights only. See *Unofficial forks*.
-- 31 tests pass (`npm test`), and the coverage audit runs over every build.
+- 39 tests pass (`npm test`), and the coverage audit runs over every build.
 - Deploys to Pages on every push to `main`.
 - Not done yet:
   - No GitHub release yet: run the *Release* workflow by hand with version `1.0`.
@@ -86,6 +87,26 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   - on a tie the official release is picked first;
   - the Move box says "Stay on Loneoceans" when the file came from the fork.
 
+## Presets (.prst)
+
+- `app/src/core/preset.ts`. A preset is JSON (`format: anduril-eeprom-preset`)
+  with a list of items `{id, label, value, text}`:
+  - `value` is the by-meaning value from `toSemantic`;
+  - `text` is how it looked on the light it was saved from.
+- Item ids are field keys, except:
+  - the three ramp arrays are split per ramp (`ramp_stepss.0` = smooth ramp
+    speed, `.1` stepped, `.2` Simple UI);
+  - the button LED is split into `aux1_mode.off` and `aux1_mode.lockout`.
+- Applying a preset (`planPreset`):
+  - builds a partial semantic profile and runs `fromSemantic` over the current
+    settings, so only the preset's settings change;
+  - items this build doesn't have are skipped;
+  - items that can't be carried over (for example a channel the light doesn't
+    have) are shown as "not applied" or "partly applied".
+- In the editor header: Save preset (lavender) and Load preset (mint). Save
+  lists every setting grouped by tab. "Changed from default" leaves out
+  calibration (voltage correction, thermal offset).
+
 ## Firmware facts the UI relies on
 
 - **Marker:** the EEPROM starts with the 0xA5 marker at `eepStart` (always 0),
@@ -154,7 +175,6 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 
 ## Ideas not started
 
-- Presets: partial profiles, for example everything except calibration.
 - Use ToyKeeper's exact wording for the tint ramp style options.
 - Drop the bytes-per-line selector.
 - Flash straight from the browser over WebUSB / Web Serial.

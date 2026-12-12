@@ -14,6 +14,9 @@ and save them as an EEPROM `.hex` file ready to flash.
   between releases (for example the Black aux color added on trunk).
 - **Save** as Intel HEX (full EEPROM), raw `.bin`, or a portable settings
   profile (`.json`) that can be applied to any release and light.
+- Presets (`.prst`): save just the settings you pick (for example aux colors and
+  ramp speed) and apply them on top of any file, for any light and release.
+  Before applying, the editor lists what will change and what this light doesn't have.
 
 Everything runs in the browser. Files never leave the device.
 

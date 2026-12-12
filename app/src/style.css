@@ -268,3 +268,20 @@ input[type=range].temp::-moz-range-thumb { width: 16px; height: 16px; border-rad
 .fhelp.unusednote { color: #6B6B66; font-style: italic; }
 @media (max-width: 720px) { .field.unused { margin: 0 -14px; padding: 16px 14px; } }
 .clearrecent { align-self: flex-end; margin-top: 4px; }
+/* presets */
+.btn.presetsave { background: #EEE9FB; border-color: #CDC2EF; color: #4B3A86; }
+.btn.presetload { background: #E2F2EE; border-color: #B3DCD3; color: #1E5E54; }
+.presetlist { max-height: 52vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; padding: 4px 0; }
+.presethead { position: sticky; top: -4px; background: #F7F6F3; padding: 8px 14px; font-weight: 600; font-size: 13px;
+  color: var(--dim, #6B6B66); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); z-index: 1; }
+.presetlist > div:first-child .presethead { border-top: 0; }
+.presetrow { display: grid; grid-template-columns: 22px 1fr minmax(0, 40%); gap: 10px; align-items: center; padding: 7px 14px; cursor: pointer; }
+.presetrow:hover { background: #FAF9F6; }
+.presetrow.on { background: #F5F2FD; }
+.presetrow .pval { color: #4A4A46; font-size: 13.5px; display: inline-flex; gap: 6px; align-items: center; }
+.presetrow.plan { grid-template-columns: 22px 1fr minmax(0, 28%) minmax(0, 28%); cursor: default; }
+.presetrow.plan.same { color: #8A8A84; }
+.presetrow.phdr { grid-template-columns: 22px 1fr minmax(0, 28%) minmax(0, 28%); font-size: 12.5px; color: #8A8A84; font-weight: 600; cursor: default; }
+.presetrow .ferr { margin-top: 2px; }
+.presetfoot { align-items: flex-end; }
+.presetgroup { display: inline-flex; gap: 4px; margin-right: 10px; }

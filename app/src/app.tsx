@@ -7,6 +7,10 @@ import {
   type Release, type Settings, type Target, type Value,
 } from './core/maps';
 import {
+  PRESET_EXT, changedItems, makePreset, parsePreset, planPreset, presetItems, describeItem,
+  type PresetFile,
+} from './core/preset';
+import {
   RAMP_GROUPS, TABS, countInvalid, rampSize, describeValue, loadImage, tabRows, freshSettings, fromSemantic, meaningDiff, meaningSignature, metaFor, toSemantic, validate,
   type Fresh, type Loss, type TabId,
 } from './core/catalog';
@@ -529,7 +533,25 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
   const { doc } = p;
   const b = doc.build;
   const [tab, setTab] = useState<Tab>('ramp');
-  const [dialog, setDialog] = useState<'' | 'export' | 'switch'>(p.switchTo ? 'switch' : '');
+  const [dialog, setDialog] = useState<'' | 'export' | 'switch' | 'presetSave'>(p.switchTo ? 'switch' : '');
+  const [preset, setPreset] = useState<{ file: PresetFile; name: string } | null>(null);
+  const presetInput = useRef<HTMLInputElement>(null);
+  const readPreset = (name: string, text: string) => {
+    try { setPreset({ file: parsePreset(text), name }); }
+    catch (e) { alert(`${name}: ${(e as Error).message}`); }
+  };
+  const openPreset = async () => {
+    const w = window as unknown as { showOpenFilePicker?: (o: unknown) => Promise<{ getFile(): Promise<File> }[]> };
+    if (!w.showOpenFilePicker) return presetInput.current?.click();
+    try {
+      const [h] = await w.showOpenFilePicker({ id: 'anduril-preset', excludeAcceptAllOption: false,
+        types: [{ description: `Anduril preset (*${PRESET_EXT})`, accept: { 'application/json': [PRESET_EXT] } }] });
+      const f = await h.getFile();
+      readPreset(f.name, await f.text());
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') presetInput.current?.click();
+    }
+  };
   const [switchRef] = useState(p.switchTo ?? null);
   useEffect(() => { if (p.switchTo) p.onSwitchShown?.(); }, []);
   const def = useMemo(() => defaultSettings(b), [b]);
@@ -559,8 +581,21 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
           {b.release.unreleased && <span class="pill warnpill">Unreleased</span>}
           {b.release.unofficial && <span class="pill warnpill">Unofficial</span>}
           <div class="grow" />
+          <span class="presetgroup">
+          <button class="btn presetload" onClick={openPreset}
+            title="Apply a preset to this file">Load preset</button>
+          <button class="btn presetsave" onClick={() => setDialog('presetSave')}
+            title="Save some of these settings as a preset you can apply to any light">Save preset</button>
+          </span>
           <button class="btn" onClick={() => { if (confirm('Reset every setting to this build\'s defaults?')) p.setDoc({ ...doc, settings: def, fresh: {} }); }} title="Reset every setting to this build's defaults">Reset all</button>
           <button class="btn primary" onClick={() => setDialog('export')}>Save…</button>
+          <input ref={presetInput} type="file" accept={PRESET_EXT} hidden
+            onChange={async (e) => {
+              const el = e.target as HTMLInputElement;
+              const f = el.files?.[0];
+              el.value = '';
+              if (f) readPreset(f.name, await f.text());
+            }} />
         </div>
         <div class="toprow second">
           <label class="fnamewrap"><span class="sub dim">EEPROM file</span>
@@ -692,6 +727,10 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
         </main>
       </div>
       {dialog === 'export' && <ExportDialog doc={doc} onClose={() => setDialog('')} />}
+      {dialog === 'presetSave' && <SavePresetDialog doc={doc} onClose={() => setDialog('')} />}
+      {preset && <ApplyPresetDialog doc={doc} preset={preset.file} fileName={preset.name}
+        onClose={() => setPreset(null)}
+        onApply={(next) => { p.setDoc({ ...doc, settings: next }); setPreset(null); }} />}
       {dialog === 'switch' && <SwitchDialog maps={p.maps} doc={doc} initialRef={switchRef} onClose={() => setDialog('')}
         onApply={(d) => { p.setDoc(d); setDialog(''); }} />}
     </div>
@@ -988,6 +1027,108 @@ function Losses({ losses }: { losses: Loss[] }) {
       <b>Not carried over ({losses.length})</b>
       <ul>{losses.map((l, i) => <li key={i}>{metaFor(l.key).label}: {l.message}. The target's default is used.</li>)}</ul>
     </div>
+  );
+}
+
+async function saveText(fileName: string, text: string, type: string, desc: string, ext: string) {
+  const w = window as unknown as { showSaveFilePicker?: (o: unknown) => Promise<{ createWritable(): Promise<{ write(d: unknown): Promise<void>; close(): Promise<void> }> }> };
+  if (w.showSaveFilePicker) {
+    try {
+      const h = await w.showSaveFilePicker({ suggestedName: fileName, types: [{ description: desc, accept: { [type]: [ext] } }] });
+      const s = await h.createWritable();
+      await s.write(text);
+      await s.close();
+      return true;
+    } catch (e) { if ((e as Error).name === 'AbortError') return false; }
+  }
+  download(fileName, text, type);
+  return true;
+}
+
+function SavePresetDialog(p: { doc: Doc; onClose: () => void }) {
+  const b = p.doc.build;
+  const items = useMemo(() => presetItems(b), [b]);
+  const changed = useMemo(() => changedItems(b, p.doc.settings), [b, p.doc.settings]);
+  const changedNoCal = items.filter((i) => changed.has(i.id) && !i.calibration).map((i) => i.id);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [name, setName] = useState('my-preset' + PRESET_EXT);
+  const toggle = (id: string) => setSel((old) => { const n = new Set(old); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const fileName = name.trim().replace(/\.(prst|json)$/i, '') + PRESET_EXT;
+  const save = async () => {
+    const preset = makePreset(b, p.doc.settings, sel, fileName.replace(/\.prst$/i, ''));
+    if (await saveText(fileName, JSON.stringify(preset, null, 1), 'application/json', `Anduril preset (*${PRESET_EXT})`, PRESET_EXT)) p.onClose();
+  };
+  return (
+    <Modal onClose={p.onClose} title="Save preset">
+      <p class="dim">Tick the settings to keep in this preset. They are saved by meaning (for example "Low · Green"),
+        so the preset can be applied to any light and release. Settings that light doesn't have are skipped.</p>
+      <div class="inline gap">
+        <button class="btn small" onClick={() => setSel(new Set(changedNoCal))} disabled={!changedNoCal.length}
+          title="Calibration values are left out; tick them yourself if you want them">Changed from default ({changedNoCal.length})</button>
+        <button class="btn small" onClick={() => setSel(new Set(items.filter((i) => !i.calibration).map((i) => i.id)))}>All except calibration</button>
+        <button class="btn small" onClick={() => setSel(new Set())}>None</button>
+        <span class="dim small">{sel.size} selected</span>
+      </div>
+      <div class="presetlist">
+        {TABS.map((t) => {
+          const here = items.filter((i) => i.tab === t.id);
+          if (!here.length) return null;
+          return (
+            <div key={t.id}>
+              <div class="presethead">{t.label}</div>
+              {here.map((it) => (
+                <label key={it.id} class={'presetrow' + (sel.has(it.id) ? ' on' : '')}>
+                  <input type="checkbox" checked={sel.has(it.id)} onChange={() => toggle(it.id)} />
+                  <span class="plabel">{it.label}{it.calibration && <span class="dim small"> (calibration, this light only)</span>}</span>
+                  <span class="pval">{changed.has(it.id) && <span class="dotc" title="changed from default" />}{describeItem(b, it, p.doc.settings)}</span>
+                </label>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+      <div class="inline gap presetfoot">
+        <label class="stack grow"><span class="sub">File name</span>
+          <input class="mono" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} /></label>
+        <button class="btn primary" disabled={!sel.size || !name.trim()} onClick={save}>Save {fileName}</button>
+      </div>
+    </Modal>
+  );
+}
+
+function ApplyPresetDialog(p: { doc: Doc; preset: PresetFile; fileName: string; onClose: () => void; onApply: (next: Settings) => void }) {
+  const b = p.doc.build;
+  const plan = useMemo(() => planPreset(b, p.doc.settings, p.preset), [b, p.doc.settings, p.preset]);
+  const src = p.preset.source;
+  return (
+    <Modal onClose={p.onClose} title={`Load preset ${p.fileName}`}>
+      <p class="dim">Saved {p.preset.saved} from {src.model} {src.name} · {src.release}. {p.preset.items.length} settings in the preset.
+        Applying it to {b.target.name} - {relLabel(b.release)} changes <b>{plan.changes}</b> {plan.changes === 1 ? 'setting' : 'settings'}; everything else stays as it is.</p>
+      <div class="presetlist">
+        {plan.rows.length > 0 && <div class="presetrow phdr"><span /><span class="plabel">Setting</span><span class="pval">Now</span><span class="pval">Preset</span></div>}
+        {plan.rows.map((r) => (
+          <div key={r.item.id} class={'presetrow plan' + (r.same ? ' same' : '')} title={r.wanted ? `Preset: ${r.wanted}` : undefined}>
+            <span>{r.problem ? <span class="bang" title={r.problem}>!</span> : r.same ? '' : '→'}</span>
+            <span class="plabel">{r.item.label}{r.problem && <div class="ferr">{r.problem}</div>}</span>
+            <span class="pval">{r.before}</span>
+            <span class="pval">{r.status === 'not' ? <span class="dim">not applied</span>
+              : r.status === 'same' ? <span class="dim">already set</span> : <b>{r.after}</b>}</span>
+          </div>
+        ))}
+        {plan.skipped.length > 0 && (
+          <>
+            <div class="presethead">Not on this light or release (skipped)</div>
+            {plan.skipped.map((x) => <div key={x.id} class="presetrow plan same"><span /><span class="plabel">{x.label}</span><span /><span /></div>)}
+          </>
+        )}
+      </div>
+      <div class="inline gap presetfoot">
+        <div class="grow" />
+        <button class="btn" onClick={p.onClose}>Cancel</button>
+        <button class="btn primary" disabled={!plan.changes} onClick={() => p.onApply(plan.next)}>
+          {plan.changes ? `Apply ${plan.changes} ${plan.changes === 1 ? 'change' : 'changes'}` : 'Nothing to change'}</button>
+      </div>
+    </Modal>
   );
 }
 
