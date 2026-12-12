@@ -1,0 +1,52 @@
+{
+ "r2023-12-03": {
+  "date": "2023-12-03",
+  "commit": "bc0b462",
+  "unreleased": false
+ },
+ "r2024-04-01": {
+  "date": "2024-04-01",
+  "commit": "54119b9",
+  "unreleased": false
+ },
+ "r2024-04-20": {
+  "date": "2024-04-20",
+  "commit": "72128b6",
+  "unreleased": false
+ },
+ "r2025-04-29": {
+  "date": "2025-04-29",
+  "commit": "5dc0138",
+  "unreleased": false
+ },
+ "r2025-07-07": {
+  "date": "2025-07-07",
+  "commit": "08bad81",
+  "unreleased": false
+ },
+ "r2026-08-11": {
+  "date": "2026-08-11",
+  "commit": "6dec8be",
+  "unreleased": false
+ },
+ "r2026-08-12": {
+  "date": "2026-08-12",
+  "commit": "3057a0d",
+  "unreleased": false
+ },
+ "r2026-09-12": {
+  "date": "2026-09-12",
+  "commit": "5e8e2cc",
+  "unreleased": false
+ },
+ "r2026-10-26": {
+  "date": "2026-10-26",
+  "commit": "71fe301",
+  "unreleased": false
+ },
+ "r2026-12-11": {
+  "date": "2026-12-11",
+  "commit": "3cdc70a",
+  "unreleased": false
+ }
+}

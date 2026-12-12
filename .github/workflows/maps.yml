@@ -1,0 +1,68 @@
+name: Update EEPROM maps
+
+# Rebuilds the maps from ToyKeeper's Anduril repo: every release tag since
+# SINCE, plus trunk when it is ahead of the newest tag.  The unofficial forks
+# in tools/extract/forks.json are rebuilt from the tip of their branch, for
+# the listed lights only.  Commits the result to main when anything changed,
+# which redeploys the site.
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'   # weekly
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  SINCE: '2023-12-01'
+  ATTINY_DFP: Microchip.ATtiny_DFP.3.4.278.atpack
+  AVRDD_DFP: Microchip.AVR-Dx_DFP.2.8.343.atpack
+
+jobs:
+  maps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-avr avr-libc binutils-avr
+          pip install pyelftools
+      - name: Anduril source
+        run: git clone --filter=blob:none https://github.com/ToyKeeper/anduril.git ../anduril
+      - uses: actions/cache@v5
+        with:
+          path: ../dfp-zip
+          key: dfp-${{ env.ATTINY_DFP }}-${{ env.AVRDD_DFP }}
+      - name: Device packs
+        run: |
+          mkdir -p ../dfp-zip ../dfp/attiny1616 ../dfp/avrdd
+          cd ../dfp-zip
+          [ -f "$ATTINY_DFP" ] || curl -fsSLO "https://packs.download.microchip.com/$ATTINY_DFP"
+          [ -f "$AVRDD_DFP" ]  || curl -fsSLO "https://packs.download.microchip.com/$AVRDD_DFP"
+          unzip -qo "$ATTINY_DFP" -d ../dfp/attiny1616
+          unzip -qo "$AVRDD_DFP" -d ../dfp/avrdd
+      - name: Extract maps
+        run: tools/extract/update-maps.sh ../anduril ../dfp "$SINCE"
+      - name: Test against the new maps
+        working-directory: app
+        run: npm ci && npm test
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- app/src/data tools/extract/releases.json tools/extract/forks-meta.json; then
+            echo "maps unchanged"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/data tools/extract/releases.json tools/extract/forks-meta.json
+          git commit -m "Update EEPROM maps"
+          git push
+          # pushes made with GITHUB_TOKEN don't trigger workflows; start the deploy directly
+          gh workflow run deploy.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}

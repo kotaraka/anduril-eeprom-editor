@@ -1,0 +1,82 @@
+# Anduril EEPROM Editor
+
+Edit the settings of a flashlight running [Anduril 2](https://github.com/ToyKeeper/anduril)
+and save them as an EEPROM `.hex` file ready to flash.
+
+- **Open** an EEPROM dump read from a light (`avrdude ... -U eeprom:r:dump.hex:i`).
+  The editor works out which releases the file fits; you pick the light.
+- **New from a release**: choose a release and a light, and every setting starts
+  at that build's factory default.
+- **Edit** with normal controls, grouped in tabs: Ramp, Channels & tint, Strobes,
+  Battery & voltage, Thermal, Aux LEDs, Lockout & tactical, plus a raw byte view.
+- **Switch release or light**: settings are carried over by meaning, not by byte,
+  so aux colors, patterns and channel modes stay the same when the numbering changes
+  between releases (for example the Black aux color added on trunk).
+- **Save** as Intel HEX (full EEPROM), raw `.bin`, or a portable settings
+  profile (`.json`) that can be applied to any release and light.
+
+Everything runs in the browser. Files never leave the device.
+
+## Use it
+
+- Hosted: GitHub Pages for this repo. It installs as an app on Android
+  (Add to Home screen) and on desktop Chrome or Edge, and works offline.
+- Portable: download `anduril-eeprom-editor.html` from the site (or the build
+  artifact) and open it from anywhere. All maps are inside the file.
+
+Flash the firmware before the EEPROM file: a chip erase also clears the EEPROM
+unless the EESAVE fuse is set. The settings only make sense to the firmware
+release and build they were made for; check with `15C` on the light.
+
+## How the maps are made
+
+The EEPROM holds a `0xA5` marker followed by Anduril's `struct Config`. Which
+fields exist, and where, depends on the release and on each light's build flags,
+so the maps are generated from the firmware itself rather than written by hand.
+
+`tools/extract/` compiles every build target of every release with DWARF debug
+info and reads from the result:
+
+- the layout of `struct Config` (names, offsets, sizes)
+- the factory defaults (the initial value of `cfg`)
+- the aux pattern, aux color, channel mode and strobe enums
+- per-channel flags (which channel modes take a tint or color value)
+- ramp size, EEPROM size, wear-levelling and other build values
+
+`tools/extract/update-maps.sh` runs this for every release tag since
+2023-12-01 plus trunk when it is ahead, and packs the results into
+`app/src/data/maps.json`. The *Update EEPROM maps* workflow does this weekly,
+so new releases show up without code changes.
+
+Unofficial forks are listed in `tools/extract/forks.json` and built from the tip
+of their branch for the listed lights only. Currently that is
+[loneoceans/anduril](https://github.com/loneoceans/anduril) for the Hank and
+FireFlies lights with Lume drivers (Lume N1, Lume X1, Lume1, Lume10). Its Lume
+builds store settings differently from ToyKeeper's, so dumps from lights
+running it need its own map. It appears as "Loneoceans (unofficial)" after the
+official releases, and its settings can be moved to an official release.
+
+What each field means and how it is edited lives in `app/src/core/catalog.ts`.
+
+## Develop
+
+```sh
+cd app
+npm install
+npm run dev        # local server
+npm test           # hex round-trip, map checks, release conversion
+npm run build      # dist/ (PWA) and dist-single/index.html (portable)
+```
+
+Regenerating maps locally needs `avr-gcc`, `pyelftools`, a clone of the
+Anduril repo with tags, and the Microchip ATtiny (3.4.278) and AVR-Dx (2.8.343)
+device packs unpacked into `<dfp>/attiny1616` and `<dfp>/avrdd`:
+
+```sh
+tools/extract/update-maps.sh ../anduril ../dfp
+```
+
+## License
+
+GPL-3.0-or-later. The maps and defaults are derived from Anduril,
+© Selene ToyKeeper, GPL-3.0.

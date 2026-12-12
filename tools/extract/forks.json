@@ -1,0 +1,13 @@
+[
+  {
+    "id": "loneoceans",
+    "label": "Loneoceans (unofficial)",
+    "short": "Loneoceans",
+    "repo": "https://github.com/loneoceans/anduril.git",
+    "branch": "trunk",
+    "note": "Hank and FireFlies lights with loneoceans Lume drivers",
+    "models": ["0200", "0201", "0202", "0203", "0204", "0205", "0206",
+               "0281", "0282", "0283", "0284",
+               "0443", "0444", "0451", "0452", "0453", "0461", "0462", "0463"]
+  }
+]

@@ -1,0 +1,63 @@
+name: Release
+
+# Push a tag like v1.0 (or run this workflow by hand with a version) to
+# publish a GitHub Release with the portable single-file build attached.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version tag to create, e.g. v1.1'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Build
+        working-directory: app
+        run: |
+          npm ci
+          npm test
+          # tags may be short (v1.0); npm needs three parts (1.0.0)
+          VER="${TAG#v}"
+          while [ "$(echo "$VER" | tr -cd . | wc -c)" -lt 2 ]; do VER="$VER.0"; done
+          npm version --no-git-tag-version --allow-same-version "$VER" >/dev/null
+          npm run build
+          cp dist-single/index.html "../anduril-eeprom-editor-$TAG.html"
+      - name: Release notes
+        run: |
+          python3 - <<'PY' > notes.md
+          import json, os
+          d = json.load(open('app/src/data/maps.json'))
+          rel = [r for r in d['releases'] if not r['unreleased'] and not r.get('unofficial')]
+          un = [r for r in d['releases'] if r['unreleased']]
+          forks = [r for r in d['releases'] if r.get('unofficial')]
+          print(f"Portable build: download `anduril-eeprom-editor-{os.environ['TAG']}.html` and open it in any browser. Works offline; all maps are inside.\n")
+          print(f"Maps: {len(rel)} releases, {rel[-1]['ref']} to {rel[0]['ref']}" + (f", plus trunk {un[0]['commit']} ({un[0]['date']})" if un else '') + '.')
+          for f in forks:
+              print(f"Unofficial: {f['label']}, commit {f['commit']} ({f['date']}), {len(f['targets'])} lights.")
+          print(f"Lights: {sum(len(r['targets']) for r in d['releases'])} builds.\n")
+          print("Hosted version: https://kotaraka.github.io/anduril-eeprom-editor/")
+          PY
+      - name: Publish
+        run: |
+          if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            git tag "$TAG" && git push origin "$TAG"
+          fi
+          gh release create "$TAG" "anduril-eeprom-editor-$TAG.html" \
+            --title "Kotarak's Anduril EEPROM Editor $TAG" --notes-file notes.md --verify-tag

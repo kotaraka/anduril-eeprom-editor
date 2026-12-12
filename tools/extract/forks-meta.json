@@ -1,0 +1,11 @@
+{
+  "loneoceans": {
+    "date": "2026-10-22",
+    "commit": "028c70c",
+    "unreleased": false,
+    "unofficial": true,
+    "label": "Loneoceans (unofficial)",
+    "short": "Loneoceans",
+    "repo": "https://github.com/loneoceans/anduril.git"
+  }
+}

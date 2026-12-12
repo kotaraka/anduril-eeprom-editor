@@ -1,0 +1,1008 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { parseHex, writeHex, HexError } from './core/hex';
+import {
+  candidatesFor, compatGroups, configFromImage, decodeConfig, defaultSettings, describeReleases, makeBuild, relShort,
+  imageFromSettings, readWearLevel, type Build, type MapFile,
+  type Release, type Settings, type Target, type Value,
+} from './core/maps';
+import {
+  RAMP_GROUPS, TABS, countInvalid, rampSize, describeValue, loadImage, tabRows, freshSettings, fromSemantic, meaningDiff, meaningSignature, metaFor, toSemantic, validate,
+  type Fresh, type Loss, type TabId,
+} from './core/catalog';
+import { FieldEditor, RampGroup } from './fields';
+
+declare const __VERSION__: string;
+
+// ---------- document model ----------
+
+interface Doc {
+  build: Build;
+  settings: Settings;
+  image: Uint8Array | null;   // bytes the file was loaded from (kept outside Config)
+  fileName: string;
+  recordLength: number;
+  fresh?: Record<string, Fresh>;  // settings to review after moving to another release
+  extra?: { from: number; to: number } | null;  // file bytes past the settings, kept as-is
+  marker?: number;   // set when the marker byte was edited on the Raw bytes tab
+}
+
+/** The full EEPROM image for a document, including an edited marker byte. */
+function docImage(d: Doc): Uint8Array {
+  const img = imageFromSettings(d.build, d.settings, d.image ?? undefined);
+  if (d.marker !== undefined) img[d.build.base - 1] = d.marker;
+  return img;
+}
+const markerOk = (d: Doc) => d.marker === undefined || d.marker === 0xa5;
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+function changedKeys(d: Doc) {
+  const def = defaultSettings(d.build);
+  return d.build.fields.map((f) => f.key).filter((k) => !same(d.settings[k], def[k]));
+}
+
+const RECENT_KEY = 'anduril-eeprom-recent';
+export interface PickSel { model: string; ref: string; into: string; target: string }
+// hex is the file as it was opened; sel is what was picked in the Open dialog
+interface Recent { name: string; ref: string; model: string; hex: string; when: number; sel?: PickSel }
+
+function loadRecent(): Recent[] {
+  try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch { return []; }
+}
+function pushRecent(r: Recent) {
+  try {
+    const list = [r, ...loadRecent().filter((x) => x.name !== r.name)].slice(0, 6);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch { /* storage unavailable */ }
+}
+
+function download(name: string, data: BlobPart, type: string) {
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+const relLabel = (r: Release) =>
+  r.unofficial ? r.label ?? r.ref
+  : r.unreleased ? `${r.ref.startsWith('trunk') ? 'trunk ' + (r.commit ?? '') : r.ref} · ${r.date} (unreleased)` : r.ref;
+
+// ---------- app ----------
+
+type Screen =
+  | { id: 'start' }
+  | { id: 'new' }
+  | { id: 'pick'; img: Uint8Array; fileName: string; recordLength: number; preset?: PickSel }
+  | { id: 'profile'; sem: Record<string, unknown>; fileName: string }
+  | { id: 'edit' };
+
+export function App() {
+  const [maps, setMaps] = useState<MapFile | null>(null);
+  const [screen, setScreen] = useState<Screen>({ id: 'start' });
+  const [doc, setDoc] = useState<Doc | null>(null);
+  const [error, setError] = useState('');
+  const [upgrade, setUpgrade] = useState<string | null>(null);
+
+  useEffect(() => {
+    import('./data/maps.json').then((m) => setMaps(m.default as unknown as MapFile));
+  }, []);
+
+  useEffect(() => { window.scrollTo(0, 0); }, [screen.id]);
+
+  if (!maps) return <div class="loading">Loading EEPROM maps…</div>;
+
+  const openText = (name: string, text: string, preset?: PickSel) => {
+    setError('');
+    if (/^\s*\{/.test(text)) {
+      try {
+        const j = JSON.parse(text);
+        if (j.format !== 'anduril-eeprom-profile') throw new Error('not a settings profile');
+        setScreen({ id: 'profile', sem: j.settings, fileName: name });
+      } catch (e) { setError(`${name}: ${(e as Error).message}`); }
+      return;
+    }
+    try {
+      const h = parseHex(text);
+      setScreen({ id: 'pick', img: h.bytes, fileName: name, recordLength: h.recordLength, preset });
+    } catch (e) {
+      setError(`${name}: ${e instanceof HexError ? e.message : 'could not read file'}`);
+    }
+  };
+
+  const openDoc = (d: Doc, file?: { hex: string; sel: PickSel }) => {
+    setDoc(d);
+    setScreen({ id: 'edit' });
+    pushRecent({ name: d.fileName, ref: d.build.release.ref, model: d.build.target.model,
+                 hex: file?.hex ?? writeHex(docImage(d), d.recordLength), sel: file?.sel,
+                 when: Date.now() });
+  };
+
+  return (
+    <>
+      {screen.id === 'start' && <Start maps={maps} onText={openText} error={error}
+        onNew={() => setScreen({ id: 'new' })}
+        onRecent={(r) => openText(r.name, r.hex, r.sel ?? { model: r.model, ref: r.ref, into: r.ref, target: '' })} />}
+      {screen.id === 'new' && <NewDoc maps={maps} onCancel={() => setScreen({ id: 'start' })}
+        onCreate={(b) => openDoc({ build: b, settings: defaultSettings(b), image: null,
+          fileName: `${b.target.name}-${b.release.ref}.eep.hex`, recordLength: 32 })} />}
+      {screen.id === 'pick' && <PickBuild maps={maps} img={screen.img} fileName={screen.fileName} preset={screen.preset}
+        onCancel={() => setScreen({ id: 'start' })}
+        onOpen={(b, up, exact, sel) => {
+          // newest release that has this light supplies defaults for anything the file lacks
+          const latestRel = maps.releases.find((r) => !r.unreleased && !r.unofficial && r.targets.some((t) => t.model === b.target.model));
+          const latest = latestRel ? makeBuild(maps, latestRel, latestRel.targets.find((t) => t.model === b.target.model)!) : null;
+          const r = loadImage(b, screen.img, exact, latest && latest.release.ref === b.release.ref ? b : latest,
+            decodeConfig, defaultSettings);
+          setUpgrade(up);
+          openDoc({ build: b, settings: r.settings, image: screen.img, fileName: screen.fileName,
+            recordLength: screen.recordLength, fresh: r.fresh, extra: r.extra,
+            // keep a missing marker as it is in the file, so it's visible and nothing is silently fixed
+            marker: screen.img[b.base - 1] !== 0xa5 ? screen.img[b.base - 1] : undefined },
+            { hex: writeHex(screen.img, screen.recordLength), sel });
+        }} />}
+      {screen.id === 'profile' && <NewDoc maps={maps} title={`Apply profile ${screen.fileName}`}
+        onCancel={() => setScreen({ id: 'start' })}
+        onCreate={(b) => {
+          const { settings, losses } = fromSemantic(b, screen.sem, defaultSettings(b));
+          openDoc({ build: b, settings, image: null, fresh: freshSettings(null, b, screen.sem, losses),
+                    fileName: screen.fileName.replace(/\.json$/i, '') + '.eep.hex', recordLength: 32 });
+        }} />}
+      {screen.id === 'edit' && doc && <Editor maps={maps} doc={doc} setDoc={setDoc}
+        switchTo={upgrade} onSwitchShown={() => setUpgrade(null)}
+        onHome={() => setScreen({ id: 'start' })} />}
+    </>
+  );
+}
+
+// ---------- start screen ----------
+
+function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew: () => void;
+  onRecent: (r: Recent) => void; error: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const profInput = useRef<HTMLInputElement>(null);
+  const [drag, setDrag] = useState(false);
+  const rel = p.maps.releases.filter((r) => !r.unreleased && !r.unofficial);
+  const forks = p.maps.releases.filter((r) => r.unofficial);
+  const readFiles = (files: FileList | null) => {
+    if (!files?.length) return;
+    const f = files[0];
+    f.text().then((t) => p.onText(f.name, t));
+  };
+  const [recent, setRecent] = useState(loadRecent);
+  // Chrome/Edge: a real file dialog with named filters; .hex/.eep/.json is the
+  // default, then .hex only, then profiles, plus All files
+  const pick = async (kinds: 'hex' | 'json', fallback: HTMLInputElement | null) => {
+    const w = window as unknown as { showOpenFilePicker?: (o: unknown) => Promise<{ getFile(): Promise<File> }[]> };
+    if (!w.showOpenFilePicker) return fallback?.click();
+    const hex = { description: 'EEPROM image (*.hex)', accept: { 'text/plain': ['.hex'] } };
+    const custom = { description: 'EEPROM and profiles (*.hex, *.eep, *.json)', accept: { 'text/plain': ['.hex', '.eep'], 'application/json': ['.json'] } };
+    const json = { description: 'Settings profile (*.json)', accept: { 'application/json': ['.json'] } };
+    try {
+      const [h] = await w.showOpenFilePicker({ id: 'anduril-eeprom', excludeAcceptAllOption: false,
+        types: kinds === 'hex' ? [custom, hex, json] : [json, custom] });
+      const f = await h.getFile();
+      p.onText(f.name, await f.text());
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') fallback?.click();
+    }
+  };
+  return (
+    <div class="page">
+      <header class="top">
+        <span class="brand">Kotarak's Anduril EEPROM Editor</span>
+        <span class="pill mono">maps: {rel.length} releases · {rel[rel.length - 1]?.ref} → {rel[0]?.ref}
+          {p.maps.releases.some((r) => r.unreleased) ? ' + trunk' : ''}{forks.map((r) => ' + ' + relShort(r))}</span>
+      </header>
+      <main class="start"
+        onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={(e) => { e.preventDefault(); setDrag(false); readFiles(e.dataTransfer?.files ?? null); }}>
+        <div class="cards">
+          <button class="card" onClick={p.onNew}>
+            <b>New from a release</b>
+            <span>Pick a release and a light. Every setting starts at that build's defaults.</span>
+          </button>
+          <button class="card" onClick={() => pick('hex', input.current)}>
+            <b>Open EEPROM .hex</b>
+            <span>A dump read from the light with avrdude, or a file saved here.</span>
+          </button>
+        </div>
+        <input ref={input} type="file" accept=".hex,.eep,.json" hidden
+          onChange={(e) => readFiles((e.target as HTMLInputElement).files)} />
+        <input ref={profInput} type="file" accept=".json" hidden
+          onChange={(e) => readFiles((e.target as HTMLInputElement).files)} />
+        <div class={'drop' + (drag ? ' over' : '')}>Drop a .hex anywhere here ·{' '}
+          <button class="linkbtn" onClick={() => pick('json', profInput.current)}>Open a settings profile (.json)</button></div>
+        {p.error && <p class="error">{p.error}</p>}
+        {recent.length > 0 && (
+          <section class="recent">
+            <h2>Recent</h2>
+            {recent.map((r) => (
+              <button key={r.name + r.when} class="recentrow" onClick={() => p.onRecent(r)}>
+                <span class="mono">{r.name}</span>
+                <span class="dim">{r.ref} · {r.model}</span>
+              </button>
+            ))}
+            <button type="button" class="btn small clearrecent"
+              onClick={() => { try { localStorage.removeItem(RECENT_KEY); } catch { /* storage unavailable */ } setRecent([]); }}>
+              Clear recent</button>
+          </section>
+        )}
+        <p class="dim small">Files never leave this device. Maps are generated from
+          ToyKeeper's Anduril source for every release and light. · v{__VERSION__.replace(/\.0$/, '')}</p>
+      </main>
+    </div>
+  );
+}
+
+// ---------- choosing a release + light ----------
+
+/** row tint by maker, from the model number: Hank 0111–0284, Fireflies 0411–0463 */
+function brandClass(model: string) {
+  const n = parseInt(model, 10);
+  if (n >= 111 && n <= 284) return 'hank';
+  if (n >= 411 && n <= 463) return 'ffl';
+  return '';
+}
+
+function LightList(p: { targets: Target[]; value: string | null; onChange: (m: string) => void;
+  note?: (t: Target) => string }) {
+  const [q, setQ] = useState('');
+  const list = p.targets.filter((t) => !q || (t.model + ' ' + t.name).toLowerCase().includes(q.toLowerCase()));
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current?.querySelector('.lightrow.on') as HTMLElement | null;
+    if (el && box.current) box.current.scrollTop = el.offsetTop - box.current.offsetTop - 60;
+  }, [p.targets]);
+  return (
+    <div class="stack gap">
+      <input type="search" placeholder="Search model number or name" value={q}
+        onInput={(e) => setQ((e.target as HTMLInputElement).value)} aria-label="Search lights" />
+      <div class="lightlist" role="listbox" aria-label="Lights" ref={box}>
+        {list.map((t) => (
+          <label key={t.model} class={'lightrow ' + brandClass(t.model) + (p.value === t.model ? ' on' : '')}>
+            <input type="radio" name="light" checked={p.value === t.model} onChange={() => p.onChange(t.model)} />
+            <span class="mono">{t.model}</span>
+            <span class="lname">{t.name}</span>
+            <span class="dim">{t.mcu}</span>
+            {p.note && <span class="dim">{p.note(t)}</span>}
+          </label>
+        ))}
+        {!list.length && <div class="dim pad">No matching lights.</div>}
+      </div>
+    </div>
+  );
+}
+
+function NewDoc(p: { maps: MapFile; onCancel: () => void; onCreate: (b: Build) => void; title?: string }) {
+  const [ref, setRef] = useState(p.maps.releases.find((r) => !r.unreleased && !r.unofficial)!.ref);
+  const rel = p.maps.releases.find((r) => r.ref === ref)!;
+  const [model, setModel] = useState<string | null>(null);
+  const t = rel.targets.find((x) => x.model === model) ?? null;
+  const b = t ? makeBuild(p.maps, rel, t) : null;
+  return (
+    <div class="page center">
+      <div class="dialog wide">
+        <h1>{p.title ?? 'New from a release'}</h1>
+        <p class="dim">All settings start at the chosen build's defaults.</p>
+        <label class="stack">
+          <span class="sub">1. Official ToyKeeper Anduril release</span>
+          <select value={ref} onChange={(e) => setRef((e.target as HTMLSelectElement).value)}>
+            {p.maps.releases.map((r) => <option key={r.ref} value={r.ref}>{relLabel(r)}</option>)}
+          </select>
+          {rel.unofficial && <span class="dim small">Unofficial fork by loneoceans (commit {rel.commit}, {rel.date}): only the Hank and FireFlies lights with Lume drivers.</span>}
+        </label>
+        <span class="sub">2. Light (build target)</span>
+        <LightList targets={rel.targets} value={model} onChange={setModel}
+          note={(x) => `${x.defaults.length / 2} bytes`} />
+        {b && <p class="summary">{rel.ref} · {b.target.model} {b.target.name} · settings at
+          0x{b.base.toString(16).padStart(2, '0')}–0x{(b.base + b.configSize - 1).toString(16).padStart(2, '0')}
+          · {b.fields.length} settings · {b.target.eepromSize}-byte EEPROM
+          {b.target.wl ? ' · wear-levelled memory in lower half' : ''}</p>}
+        <div class="actions">
+          <button class="btn" onClick={p.onCancel}>Cancel</button>
+          <button class="btn primary" disabled={!b} onClick={() => b && p.onCreate(b)}>Create with defaults</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PickBuild(p: { maps: MapFile; img: Uint8Array; fileName: string; preset?: PickSel;
+  onCancel: () => void; onOpen: (b: Build, upgradeTo: string | null, exactFit: boolean, sel: PickSel) => void }) {
+  const cands = useMemo(() => candidatesFor(p.maps, p.img, (b, s) => countInvalid(b, s)), [p.img]);
+  const good = cands.filter((c) => c.exact && c.invalid === 0);
+  // a release date in the file name, e.g. 250707 / 2025-07-07 / 070725
+  const hinted = p.maps.releases.find((r) => {
+    const [y, m, d] = r.date.split('-');
+    const n = p.fileName.replace(/[-_.]/g, '');
+    return n.includes(y + m + d) || n.includes(y.slice(2) + m + d) || n.includes(m + d + y.slice(2));
+  });
+
+  // step 1: every light that exists in any release; the ones the file fits first
+  const lights = useMemo(() => {
+    const all = new Map<string, Target>();
+    for (const r of p.maps.releases) for (const t of r.targets) if (!all.has(t.model)) all.set(t.model, t);
+    const fitRefs = new Map<string, string[]>();
+    for (const c of good) fitRefs.set(c.target.model, [...(fitRefs.get(c.target.model) ?? []), c.release.ref]);
+    return { all: [...all.values()].sort((a, b) => a.model.localeCompare(b.model)), fitRefs };
+  }, [good]);
+  const [showAll, setShowAll] = useState(!good.length);
+  let usedBytes = p.img.length;
+  while (usedBytes > 0 && p.img[usedBytes - 1] === 0xff) usedBytes--;
+  usedBytes = Math.max(0, usedBytes - 1);
+  // when nothing fits exactly: same-size layouts first, then fewest bad values, newest release
+  const near = useMemo(() => {
+    if (good.length) return [];
+    const seen = new Set<string>();
+    return [...cands].sort((a, b) => Math.abs(a.sizeDiff) - Math.abs(b.sizeDiff) || a.invalid - b.invalid ||
+      b.release.date.localeCompare(a.release.date))
+      .filter((c) => { const k = c.layoutKey + c.target.model; if (seen.has(k)) return false; seen.add(k); return true; })
+      .slice(0, 8);
+  }, [cands]);
+  const fitting = lights.all.filter((t) => lights.fitRefs.has(t.model));
+  const listed = showAll ? [...fitting, ...lights.all.filter((x) => !lights.fitRefs.has(x.model))] : fitting;
+  const [model, setModel] = useState<string | null>(null);
+
+  // step 2: the release that wrote the file, for that light
+  const groups = useMemo(() => model ? compatGroups(p.maps, model, meaningSignature, (gb) =>
+    good.some((c) => c.target.model === model && c.release.ref === gb.release.ref)) : [], [model, good]);
+  const fitGroups = groups.filter((g) => g.fits);
+  // a file that fits no release for this light starts as "Unknown": it is then
+  // read straight into the release chosen in step 3
+  const UNKNOWN = '__unknown__';
+  const modelFits = (m: string | null) => !!m && (lights.fitRefs.get(m) ?? []).length > 0;
+  const releasesFor = (m: string | null) => p.maps.releases.filter((r) => r.targets.some((x) => x.model === m));
+  const newestFor = (m: string | null) => (releasesFor(m).find((r) => !r.unreleased && !r.unofficial) ?? releasesFor(m)[0])?.ref ?? '';
+  const pickDefault = (m: string | null) => {
+    if (!m) return null;
+    const refs = lights.fitRefs.get(m) ?? [];
+    if (!refs.length) return UNKNOWN;
+    if (hinted && refs.includes(hinted.ref)) return hinted.ref;
+    // the same bytes fit an official release and a fork: start with the official one
+    const isFork = (r: string) => !!p.maps.releases.find((x) => x.ref === r)?.unofficial;
+    return refs.find((r) => !isFork(r)) ?? refs[0];
+  };
+  const [ref, setRef] = useState<string | null>(null);
+  const [into, setInto] = useState('');
+  const chooseLight = (m: string) => { setModel(m); setRef(pickDefault(m)); setTarget(''); setInto(newestFor(m)); };
+  const unknown = ref === UNKNOWN;
+  const rel = unknown ? p.maps.releases.find((r) => r.ref === into) : ref ? p.maps.releases.find((r) => r.ref === ref) : undefined;
+  const t = rel?.targets.find((x) => x.model === model);
+  const b = rel && t ? makeBuild(p.maps, rel, t) : null;
+  const probs = b ? validate(b, decodeConfig(b, configFromImage(b, p.img))) : [];
+  const wl = b ? readWearLevel(b, p.img) : null;
+  const mine = unknown ? undefined : groups.find((g) => g.releases.some((r) => r.ref === ref));
+  const otherFits = fitGroups.filter((g) => g !== mine);
+
+  // step 3 (optional): move the settings to another release after opening
+  const [target, setTarget] = useState('');
+  // reopening a recent file: start with what was picked last time, if it still applies
+  useLayoutEffect(() => {
+    const ps = p.preset;
+    if (!ps || !lights.all.some((x) => x.model === ps.model)) return;
+    const rels = releasesFor(ps.model).map((r) => r.ref);
+    const okRef = ps.ref === UNKNOWN ? !modelFits(ps.model) : rels.includes(ps.ref);
+    if (!lights.fitRefs.has(ps.model)) setShowAll(true);
+    setModel(ps.model);
+    setRef(okRef ? ps.ref : pickDefault(ps.model));
+    setInto(rels.includes(ps.into) ? ps.into : newestFor(ps.model));
+    setTarget(okRef && rels.includes(ps.target) ? ps.target : '');
+  }, []);
+  const newer = b ? p.maps.releases.filter((r) => r.targets.some((x) => x.model === b.target.model)
+    && !mine?.releases.includes(r)) : [];
+  const lightName = (m: string) => lights.all.find((x) => x.model === m)?.name ?? m;
+
+  return (
+    <div class="page center">
+      <div class="dialog wide">
+        <h1>Open {p.fileName}</h1>
+        <p class="dim">The EEPROM doesn't store which light or release wrote it. Pick the light, check the release it came from,
+          and optionally move the settings to another release.</p>
+
+        <div class="inline between">
+          <span class="sub">1. Light</span>
+          <label class="check small"><input type="checkbox" checked={showAll}
+            onChange={(e) => setShowAll((e.target as HTMLInputElement).checked)} />Show all lights</label>
+        </div>
+        {!good.length && (
+          <div class="lossbox">
+            <b>No release layout fits this file exactly.</b> It was probably written by a custom or unofficial build.
+            {' '}The file uses {usedBytes} bytes of settings after the marker.
+            {near.length > 0 && <>
+              <div class="small" style={{ margin: '8px 0 4px' }}>Closest builds (fewest values out of range):</div>
+              <div class="stack" style={{ gap: '4px' }}>
+                {near.map((c) => (
+                  <button key={c.release.ref + c.target.model} class="nearrow"
+                    onClick={() => { setShowAll(true); setModel(c.target.model); setRef(c.release.ref); setTarget(''); setInto(newestFor(c.target.model)); }}>
+                    <span class="mono">{c.target.model}</span> {c.target.name} · {relShort(c.release)}
+                    <span class="dim"> · {c.invalid ? `${c.invalid} out of range` : 'all values in range'}
+                      {c.sizeDiff ? ` · layout ${Math.abs(c.sizeDiff)} byte${Math.abs(c.sizeDiff) === 1 ? '' : 's'} ${c.sizeDiff > 0 ? 'longer' : 'shorter'}` : ' · same size'}</span>
+                  </button>
+                ))}
+              </div>
+              <div class="small" style={{ marginTop: '6px' }}>Same size with all values in range is usually a safe guess. Check every tab before saving.</div>
+            </>}
+          </div>
+        )}
+        <LightList targets={listed} value={model} onChange={chooseLight}
+          note={(x) => {
+            const r = lights.fitRefs.get(x.model);
+            return r ? `fits ${r.length} release${r.length > 1 ? 's' : ''}` : "doesn't fit";
+          }} />
+
+        {model && (
+          <>
+            <label class="stack">
+              <span class="sub">2. Release that wrote this file</span>
+              <select value={ref ?? ''} onChange={(e) => { setRef((e.target as HTMLSelectElement).value); setTarget(''); }}>
+                {!modelFits(model) && <option value={UNKNOWN}>Unknown (doesn't match any release)</option>}
+                {releasesFor(model).map((r) => (
+                  <option key={r.ref} value={r.ref}>{relLabel(r)}{(lights.fitRefs.get(model) ?? []).includes(r.ref) ? ' · fits' : ''}</option>
+                ))}
+              </select>
+            </label>
+            {b && mine && (
+              <div class="compat">
+                {mine.fits
+                  ? <Check ok>Compatible with <b>{describeReleases(mine.releases, p.maps.releases)}</b> for {model} {lightName(model)}: same layout and meanings.</Check>
+                  : <Check>This file doesn't fit {relLabel(rel!)} for {model}.</Check>}
+                {otherFits.map((g) => (
+                  <div key={g.build.release.ref} class="compatrow">
+                    <Check warn>{mine.fits ? 'Also fits' : 'Fits'} <b>{describeReleases(g.releases, p.maps.releases)}</b>
+                      {mine.fits ? (() => { const d = meaningDiff(mine.build, g.build);
+                        if (!d.length) return <>, with the same layout and meanings.</>;
+                        return <>, but the {d.join(' and ')} {d.length > 1 ? 'differ' : 'differs'} there, so the same bytes mean something else. Check the version on the light with 15C.</>; })() : '.'}</Check>
+                    <button class="btn small" onClick={() => setRef(g.releases[0].ref)}>Use {relShort(g.releases[0])}</button>
+                  </div>
+                ))}
+                {!mine.fits && !otherFits.length && <span class="dim small">No release fits this file for this light. Try another light, or check the values carefully.</span>}
+              </div>
+            )}
+            {unknown && (
+              <label class="stack">
+                <span class="sub">3. Release to load the settings into</span>
+                <select value={into} onChange={(e) => setInto((e.target as HTMLSelectElement).value)}>
+                  {releasesFor(model).map((r) => <option key={r.ref} value={r.ref}>{relLabel(r)}</option>)}
+                </select>
+              </label>
+            )}
+            {b && !mine?.fits && (() => {
+              const missing = b.fields.filter((f) => f.offset + f.size > usedBytes).length;
+              const extraN = usedBytes - b.configSize;
+              return (
+                <div class="lossbox" style={{ background: '#FFF7ED', color: '#7C2D12' }}>
+                  <b>{unknown ? <>Unknown origin: loading into {b.target.model} {b.target.name} · {relLabel(rel!)}:</>
+                    : <>Opening as {b.target.model} {b.target.name} · {relLabel(rel!)} anyway:</>}</b>
+                  <ul>
+                    <li>Settings are read from the file using this build's layout.</li>
+                    {missing > 0 && <li>{missing} setting{missing === 1 ? '' : 's'} past the end of the file will use the default from the newest release with this light, marked in blue.</li>}
+                    {extraN > 0 && <li>The file has {extraN} more byte{extraN === 1 ? '' : 's'} than this layout. {extraN === 1 ? 'It is' : 'They are'} kept unchanged at the end and flagged.</li>}
+                    <li>Check every tab before saving.</li>
+                  </ul>
+                </div>
+              );
+            })()}
+            {b && (
+              <p class={'summary' + (probs.length ? ' warn' : '')}>
+                {probs.length ? `${probs.length} value(s) look wrong for this build: ` +
+                  probs.slice(0, 4).map((x) => metaFor(x.key).label).join(', ') : 'All values are in range for this build.'}
+                {wl !== null ? ` Memorized level ${wl}.` : ''}
+              </p>
+            )}
+            {b && !unknown && newer.length > 0 && (
+              <label class="stack">
+                <span class="sub">3. Move the settings to another release <span class="dim">(optional, e.g. after a firmware upgrade)</span></span>
+                <select value={target} onChange={(e) => setTarget((e.target as HTMLSelectElement).value)}>
+                  <option value="">{rel!.unofficial ? `Stay on ${relShort(rel!)}`
+                    : `No, keep ${mine && mine.releases.length > 1 ? 'this release group' : relLabel(rel!)}`}</option>
+                  {newer.map((r) => <option key={r.ref} value={r.ref}>{relLabel(r)}</option>)}
+                </select>
+                {target && <span class="dim small">Opens the file, then shows what changes in {target} before applying. New settings are marked for review.</span>}
+              </label>
+            )}
+          </>
+        )}
+        <div class="actions">
+          <button class="btn" onClick={p.onCancel}>Cancel</button>
+          <button class="btn primary" disabled={!b} onClick={() => b && p.onOpen(b, unknown ? null : target || null, !!mine?.fits,
+            { model: model!, ref: ref!, into, target: unknown ? '' : target })}>
+            {unknown ? `Open into ${into.startsWith('trunk') ? 'trunk' : into}`
+              : target ? `Open and move to ${target.startsWith('trunk') ? 'trunk' : target}` : 'Open'}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- editor ----------
+
+type Tab = TabId | 'raw';
+
+function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: () => void;
+  switchTo?: string | null; onSwitchShown?: () => void }) {
+  const { doc } = p;
+  const b = doc.build;
+  const [tab, setTab] = useState<Tab>('ramp');
+  const [dialog, setDialog] = useState<'' | 'export' | 'switch'>(p.switchTo ? 'switch' : '');
+  const [switchRef] = useState(p.switchTo ?? null);
+  useEffect(() => { if (p.switchTo) p.onSwitchShown?.(); }, []);
+  const def = useMemo(() => defaultSettings(b), [b]);
+  const changed = changedKeys(doc);
+  const memOff = b.byKey.has('manual_memory') && doc.settings.manual_memory === 0;
+  const tabsHere = TABS.filter((t) => b.fields.some((f) => metaFor(f.key).tab === t.id));
+  const cur = tabsHere.some((t) => t.id === tab) || tab === 'raw' ? tab : tabsHere[0]?.id ?? 'raw';
+  const fresh = doc.fresh ?? {};
+  const set = (k: string, v: Value) => {
+    const f = { ...fresh };
+    delete f[k];
+    p.setDoc({ ...doc, settings: { ...doc.settings, [k]: v }, fresh: f });
+  };
+  const review = (k: string) => { const f = { ...fresh }; delete f[k]; p.setDoc({ ...doc, fresh: f }); };
+  const freshKeys = Object.keys(fresh).filter((k) => b.byKey.has(k));
+  const toReview = freshKeys.filter((k) => fresh[k].kind !== 'options');
+  const problems = validate(b, doc.settings);
+
+  return (
+    <div class="page">
+      <header class="top two">
+        <div class="toprow">
+          <button class="brand homebtn" onClick={p.onHome} title="Back to the start screen">Kotarak's Anduril EEPROM Editor</button>
+          <button class="btn buildbtn" onClick={() => setDialog('switch')} title="Change light or release">
+            {b.target.name} - {b.release.unofficial ? relLabel(b.release) : b.release.unreleased ? `trunk ${b.release.commit} · ${b.release.date}` : b.release.ref}
+          </button>
+          {b.release.unreleased && <span class="pill warnpill">Unreleased</span>}
+          {b.release.unofficial && <span class="pill warnpill">Unofficial</span>}
+          <div class="grow" />
+          <button class="btn" onClick={() => { if (confirm('Reset every setting to this build\'s defaults?')) p.setDoc({ ...doc, settings: def, fresh: {} }); }} title="Reset every setting to this build's defaults">Reset all</button>
+          <button class="btn primary" onClick={() => setDialog('export')}>Save…</button>
+        </div>
+        <div class="toprow second">
+          <label class="fnamewrap"><span class="sub dim">EEPROM file</span>
+            <input class="fname mono" value={doc.fileName} aria-label="EEPROM file name" title={doc.fileName}
+              onInput={(e) => p.setDoc({ ...doc, fileName: (e.target as HTMLInputElement).value })} /></label>
+          <span class="pill accent">{changed.length} changed from default</span>
+          {toReview.length > 0 && (
+            <button class="pill newpill" onClick={() => setTab(metaFor(toReview[0]).tab)}
+              title="Settings that didn't get a value from the file">{toReview.length} new to review</button>
+          )}
+          {problems.length > 0 && <span class="pill errpill" title={problems.map((x) => metaFor(x.key).label).join(', ')}>{problems.length} out of range</span>}
+          {doc.extra && <span class="pill warnpill">{doc.extra.to - doc.extra.from + 1} extra byte{doc.extra.to === doc.extra.from ? '' : 's'} kept</span>}
+          <div class="grow" />
+          <span class="modeltag">Model: <b class="mono">{b.target.model}</b></span>
+        </div>
+      </header>
+      {b.release.unofficial && (
+        <div class="banner">Unofficial firmware: map from the {relShort(b.release)} fork of Anduril, commit {b.release.commit} ({b.release.date}).
+          To move these settings to an official ToyKeeper release after a firmware upgrade, click <b>{b.target.name} - {relLabel(b.release)}</b> above.</div>
+      )}
+      {b.release.unreleased && (
+        <div class="banner">Unreleased map, generated from trunk commit {b.release.commit} ({b.release.date}).
+          It will be replaced when the next release is tagged.</div>
+      )}
+      {!markerOk(doc) && (
+        <div class="banner errbanner">The EEPROM marker isn't 0xA5, so the light will ignore every setting below and use its factory defaults.
+          Fix it on the Raw bytes tab.</div>
+      )}
+      {doc.extra && (
+        <div class="banner">The file has {doc.extra.to - doc.extra.from + 1} byte{doc.extra.to === doc.extra.from ? '' : 's'} after the settings this layout knows
+          (0x{doc.extra.from.toString(16).toUpperCase()}–0x{doc.extra.to.toString(16).toUpperCase()}). {doc.extra.to === doc.extra.from ? 'It is' : 'They are'} kept unchanged when saving and can be edited on the Raw bytes tab.
+          Switching release or light drops them.</div>
+      )}
+      {freshKeys.length > 0 && (
+        <div class="banner newbanner">
+          <span><span class="dotn" /> {toReview.length} setting{toReview.length === 1 ? '' : 's'} didn't get a value from the file and use the default
+            {freshKeys.length > toReview.length ? <> · <span class="doto" /> {freshKeys.length - toReview.length} have new choices</> : null}.
+            Editing a setting, or marking it reviewed, clears its mark.</span>
+          <button class="btn small" onClick={() => p.setDoc({ ...doc, fresh: {} })}>Mark all reviewed</button>
+        </div>
+      )}
+      <div class="body">
+        <nav class="tabs" aria-label="Setting groups">
+          {tabsHere.map((t) => {
+            const n = changed.filter((k) => metaFor(k).tab === t.id).length;
+            const nn = toReview.filter((k) => metaFor(k).tab === t.id).length;
+            const np = problems.filter((x) => metaFor(x.key).tab === t.id).length;
+            return (
+              <button key={t.id} class={'tab' + (cur === t.id ? ' on' : '')} aria-current={cur === t.id ? 'page' : undefined}
+                onClick={() => setTab(t.id)}>{t.label}
+                <span>{np > 0 && <span class="badge errb" title="values out of range">!</span>}{nn > 0 && <span class="badge newb" title="new settings to review">{nn}</span>}{n > 0 && <span class="badge">{n}</span>}</span></button>
+            );
+          })}
+          {(() => {
+            // total of the per-tab counts above
+            const total = changed.filter((k) => tabsHere.some((t) => t.id === metaFor(k).tab)).length;
+            return (
+              <button class={'tab raw' + (cur === 'raw' ? ' on' : '')} onClick={() => setTab('raw')}>Raw bytes
+                <span>{total > 0 && <span class="badge" title="settings changed from default, all tabs">{total}</span>}</span></button>
+            );
+          })()}
+        </nav>
+        <main class="content">
+          {cur === 'raw' ? <RawView doc={doc} setDoc={p.setDoc} /> : (
+            <section class="panel">
+              {tabRows(b, cur).map((key) => {
+                const g = RAMP_GROUPS[key];
+                if (g) {
+                  const ks = ['ramp_floors', 'ramp_ceils', 'ramp_stepss'];
+                  const isChanged = ks.some((k) => (doc.settings[k] as number[])[g.idx] !== (def[k] as number[])[g.idx]);
+                  const fl = (doc.settings.ramp_floors as number[])[g.idx], ce = (doc.settings.ramp_ceils as number[])[g.idx];
+                  const addr = (k: string) => '0x' + (b.base + b.byKey.get(k)!.offset + g.idx).toString(16).toUpperCase().padStart(2, '0');
+                  const fr = ks.map((k) => fresh[k]).find(Boolean);
+                  return (
+                    <div key={key} class="field">
+                      <div class="flabel">
+                        <div class="fname2">{g.label} {isChanged && <span class="dotc" title="changed from default" />}
+                          {fr && <span class={{ new: 'dotn', lost: 'dotl', options: 'doto' }[fr.kind]} title={fr.note} />}</div>
+                        <div class="fmeta mono">floor {addr('ramp_floors')} · ceiling {addr('ramp_ceils')} · steps {addr('ramp_stepss')}</div>
+                        <div class="fhelp">{g.help}</div>
+                        {fl > ce && <div class="ferr">Floor is above the ceiling</div>}
+                      </div>
+                      <div class="fctl">
+                        {(fl > ce || [fl, ce].some((x) => x < 1 || x > rampSize(b))) &&
+                          <span class="bang" title="Out of range: change floor/ceiling to valid levels" aria-label="Needs a valid value">!</span>}
+                        <RampGroup build={b} idx={g.idx} all={doc.settings} def={def} set={set} />
+                        {isChanged && <button class="reset" onClick={() => {
+                          const ns = { ...doc.settings };
+                          for (const k of ks) ns[k] = (ns[k] as number[]).map((y, j) => (j === g.idx ? (def[k] as number[])[j] : y));
+                          p.setDoc({ ...doc, settings: ns });
+                        }}>Reset</button>}
+                      </div>
+                    </div>
+                  );
+                }
+                const f = b.byKey.get(key)!;
+                const m = metaFor(f.key);
+                const isChanged = !same(doc.settings[f.key], def[f.key]);
+                const prob = problems.find((x) => x.key === f.key);
+                const unused = memOff && f.key.startsWith('manual_memory_');
+                return (
+                  <div key={f.key} class={'field' + (unused ? ' unused' : '')}>
+                    <div class="flabel">
+                      <div class="fname2">{m.label} {isChanged && <span class="dotc" title="changed from default" />}
+                        {fresh[f.key] && <span class={{ new: 'dotn', lost: 'dotl', options: 'doto' }[fresh[f.key].kind]} title={fresh[f.key].note} />}</div>
+                      <div class="fmeta mono">{f.raw} · 0x{(b.base + f.offset).toString(16).toUpperCase().padStart(2, '0')}
+                        {f.count > 1 ? `–0x${(b.base + f.offset + f.size - 1).toString(16).toUpperCase().padStart(2, '0')}` : ''}</div>
+                      {m.help && <div class="fhelp">{m.help}</div>}
+                      {unused && <div class="fhelp unusednote">Not in use while manual memory is off (Ramp tab). Still saved.<br />Takes effect once a manual memory level is set.</div>}
+                      {prob && <div class="ferr">{prob.message}</div>}
+                      {fresh[f.key] && (
+                        <div class={'fnew ' + fresh[f.key].kind}>{fresh[f.key].note}
+                          <button class="linkbtn" onClick={() => review(f.key)}>{fresh[f.key].kind === 'options' ? 'Got it' : 'Keep default'}</button></div>
+                      )}
+                    </div>
+                    <div class="fctl">
+                      {prob && <span class="bang" title={`Out of range: ${prob.message}. Change it to a valid value.`} aria-label="Needs a valid value">!</span>}
+                      <FieldEditor build={b} meta={m} raw={f.raw} value={doc.settings[f.key]} def={def[f.key]}
+                        all={doc.settings} set={(v) => set(f.key, v)} />
+                      {isChanged && <button class="reset" onClick={() => set(f.key, def[f.key])}>Reset</button>}
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+          )}
+          {cur !== 'raw' && <Legend changed={changed.length > 0}
+            kinds={new Set(freshKeys.map((k) => fresh[k].kind))} />}
+        </main>
+      </div>
+      {dialog === 'export' && <ExportDialog doc={doc} onClose={() => setDialog('')} />}
+      {dialog === 'switch' && <SwitchDialog maps={p.maps} doc={doc} initialRef={switchRef} onClose={() => setDialog('')}
+        onApply={(d) => { p.setDoc(d); setDialog(''); }} />}
+    </div>
+  );
+}
+
+// ---------- raw bytes ----------
+
+function RawView(p: { doc: Doc; setDoc: (d: Doc) => void }) {
+  const b = p.doc.build;
+  const img = docImage(p.doc);
+  const defImg = imageFromSettings(b, defaultSettings(b));
+  const dead = !markerOk(p.doc);
+  const [sel, setSel] = useState(b.base);
+  const fieldAt = (a: number) => b.fields.find((f) => a >= b.base + f.offset && a < b.base + f.offset + f.size);
+  const sf = fieldAt(sel);
+  const rows = [];
+  for (let r = 0; r < img.length; r += 16) {
+    rows.push(
+      <tr key={r}>
+        <th scope="row">0x{r.toString(16).toUpperCase().padStart(3, '0')}</th>
+        {Array.from({ length: 16 }, (_, c) => {
+          const a = r + c;
+          const inCfg = a >= b.base - 1 && a < b.base + b.configSize;
+          const isMarker = a === b.base - 1;
+          const cls = [a === sel ? 'sel' : '', img[a] !== defImg[a] && inCfg ? 'chg' : '', !inCfg ? 'out' : '',
+                       sf && fieldAt(a) === sf ? 'grp' : '', dead && !isMarker ? 'dead' : '', dead && isMarker ? 'badmarker' : ''].join(' ');
+          return <td key={c} class={cls} onClick={() => setSel(a)}>{img[a].toString(16).toUpperCase().padStart(2, '0')}</td>;
+        })}
+      </tr>,
+    );
+  }
+  const setByte = (v: number) => {
+    if (sel === b.base - 1) {   // the marker: kept separately so it isn't forced back to 0xA5
+      p.setDoc({ ...p.doc, marker: v & 0xff });
+      return;
+    }
+    const n = img.slice();
+    n[sel] = v & 0xff;
+    p.setDoc({ ...p.doc, image: n, settings: decodeConfig(b, configFromImage(b, n)) });
+  };
+  return (
+    <section class="panel">
+      <div class="inline between">
+        <h2>EEPROM image</h2>
+        <span class="dim small">0x{(b.base - 1).toString(16).padStart(2, '0')} = 0xA5 marker · settings 0x{b.base.toString(16).padStart(2, '0')}–0x{(b.base + b.configSize - 1).toString(16).padStart(2, '0')} · highlighted = changed</span>
+      </div>
+      <div class="scrollx">
+        <table class="hex">
+          <thead><tr><th scope="col" style={{ width: '10%' }}>addr</th>{Array.from({ length: 16 }, (_, c) => <th key={c} scope="col" style={{ width: '5.6%' }}>{c.toString(16).toUpperCase()}</th>)}</tr></thead>
+          <tbody>{rows}</tbody>
+        </table>
+      </div>
+      <div class="inline gapl wrap">
+        <div class="stack">
+          <span class="dim small">Selected byte</span>
+          <b class="mono">0x{sel.toString(16).toUpperCase().padStart(2, '0')} · {sel === b.base - 1 ? 'marker' : sf ? sf.raw : 'outside settings'}</b>
+          {sf && <span class="dim small">{metaFor(sf.key).label} · default {JSON.stringify(defaultSettings(b)[sf.key])}</span>}
+        </div>
+        <label class="stack small">Hex
+          <input class="mono num" value={img[sel].toString(16).toUpperCase().padStart(2, '0')} maxLength={2}
+            onChange={(e) => { const v = parseInt((e.target as HTMLInputElement).value, 16); if (!Number.isNaN(v)) setByte(v); }} />
+        </label>
+        <label class="stack small">Decimal
+          <input class="num" type="number" min={0} max={255} value={img[sel]}
+            onChange={(e) => { const v = parseInt((e.target as HTMLInputElement).value, 10); if (!Number.isNaN(v)) setByte(v); }} />
+        </label>
+      </div>
+      {dead ? (
+        <div class="lossbox">
+          <b>The marker at 0x{(b.base - 1).toString(16).padStart(2, '0').toUpperCase()} is 0x{img[b.base - 1].toString(16).padStart(2, '0').toUpperCase()}, not 0xA5.</b>{' '}
+          The light will treat the EEPROM as empty: it ignores every other byte, runs on its built-in factory defaults,
+          and writes those defaults to the EEPROM the next time a setting is saved. Changes to the other bytes have no effect.
+          <div style={{ marginTop: '6px' }}><button class="btn small" onClick={() => p.setDoc({ ...p.doc, marker: undefined })}>Restore 0xA5</button></div>
+        </div>
+      ) : <p class="dim small">Raw edits skip range checks. Values outside a setting's range are flagged when saving.</p>}
+    </section>
+  );
+}
+
+// ---------- save ----------
+
+const AVRDUDE_PART: Record<string, string> = { attiny85: 't85', attiny1634: 't1634', attiny1616: 't1616', avr32dd20: 'avr32dd20' };
+
+function ExportDialog(p: { doc: Doc; onClose: () => void }) {
+  const { doc } = p;
+  const b = doc.build;
+  const [name, setName] = useState(doc.fileName.replace(/\.(json|bin)$/i, '') || 'eeprom.hex');
+  const [fmt, setFmt] = useState<'hex' | 'bin' | 'json'>('hex');
+  const [recLen, setRecLen] = useState(32);   // avrdude's own format
+  const [copied, setCopied] = useState(false);
+  const updi = b.target.mcu === 'attiny1616' || b.target.mcu.startsWith('avr');
+  const [prog, setProg] = useState(updi ? 'serialupdi' : 'usbasp');
+  const img = docImage(doc);
+  const hex = writeHex(img, recLen);
+  const probs = validate(b, doc.settings);
+  const ext = fmt === 'hex' ? (name.match(/\.(hex|eep)$/i) ? '' : '.hex') : fmt === 'bin' ? '.bin' : '.json';
+  const base = name.replace(/\.(hex|eep|bin|json)$/i, '');
+  const fileName = fmt === 'hex' && ext === '' ? name : base + (fmt === 'hex' ? '.hex' : ext);
+  const profile = () => JSON.stringify({ format: 'anduril-eeprom-profile', version: 1,
+    source: { release: b.release.ref, model: b.target.model, name: b.target.name },
+    settings: toSemantic(b, doc.settings) }, null, 1);
+  const save = async () => {
+    const data: string | ArrayBuffer = fmt === 'hex' ? hex : fmt === 'bin' ? img.slice().buffer as ArrayBuffer : profile();
+    const type = fmt === 'json' ? 'application/json' : fmt === 'bin' ? 'application/octet-stream' : 'text/plain';
+    const w = window as unknown as { showSaveFilePicker?: (o: unknown) => Promise<{ createWritable(): Promise<{ write(d: unknown): Promise<void>; close(): Promise<void> }> }> };
+    if (w.showSaveFilePicker) {
+      try {
+        const h = await w.showSaveFilePicker({ suggestedName: fileName });
+        const s = await h.createWritable();
+        await s.write(data);
+        await s.close();
+        p.onClose();
+        return;
+      } catch (e) { if ((e as Error).name === 'AbortError') return; }
+    }
+    download(fileName, data, type);
+    p.onClose();
+  };
+  const cmd = prog === 'usbasp'
+    ? `avrdude -c usbasp -p ${AVRDUDE_PART[b.target.mcu] ?? b.target.mcu} -U eeprom:w:${fileName}:i`
+    : `avrdude -c serialupdi -P COM3 -b 115200 -p ${AVRDUDE_PART[b.target.mcu] ?? b.target.mcu} -U eeprom:w:${fileName}:i`;
+  return (
+    <Modal onClose={p.onClose} title="Save EEPROM image">
+      <p class="dim">{b.release.ref} · {b.target.model} {b.target.name} · {changedKeys(doc).length} settings changed from default</p>
+      <div class="cols">
+        <div class="stack gap">
+          <label class="stack"><span class="sub">File name</span>
+            <input class="mono" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} /></label>
+          <fieldset class="stack">
+            <legend class="sub">Format</legend>
+            <label class="check"><input type="radio" checked={fmt === 'hex'} onChange={() => setFmt('hex')} />Intel HEX, full {b.target.eepromSize}-byte EEPROM</label>
+            <label class="check"><input type="radio" checked={fmt === 'bin'} onChange={() => setFmt('bin')} />Raw binary (.bin)</label>
+            <label class="check"><input type="radio" checked={fmt === 'json'} onChange={() => setFmt('json')} />Settings profile (.json, by name, opens on any release)</label>
+          </fieldset>
+          {fmt === 'hex' && <label class="inline"><span class="sub">Bytes per line</span>
+            <select value={recLen} onChange={(e) => setRecLen(+(e.target as HTMLSelectElement).value)}>
+              <option value={16}>16</option><option value={32}>32 (avrdude)</option></select></label>}
+          <div class="stack">
+            <span class="sub">Checks</span>
+            {markerOk(doc)
+              ? <Check ok>Marker 0xA5 at 0x{(b.base - 1).toString(16).padStart(2, '0')}</Check>
+              : <Check>Marker is 0x{img[b.base - 1].toString(16).padStart(2, '0').toUpperCase()}, not 0xA5: the light will ignore these settings and use its factory defaults.</Check>}
+            <Check ok={!probs.length}>{probs.length ? `${probs.length} setting(s) out of range: ${probs.map((x) => metaFor(x.key).label).join(', ')}` : `All ${b.fields.length} settings in range for this build`}</Check>
+            {doc.extra && <Check warn>{doc.extra.to - doc.extra.from + 1} extra byte(s) from the original file are kept at 0x{doc.extra.from.toString(16).toUpperCase()}–0x{doc.extra.to.toString(16).toUpperCase()}.</Check>}
+            <Check warn>Only valid on firmware built from <b>{b.release.ref}</b> for <b>{b.target.model}</b>. Check with 15C first.</Check>
+          </div>
+          <div class="actions left">
+            <button class={'btn primary ' + (!markerOk(doc) || probs.length ? 'savebad' : 'savegood')} onClick={save}
+              title={!markerOk(doc) || probs.length ? 'Some checks failed. You can still save.' : 'All checks passed'}>
+              Save {fmt === 'json' ? 'profile' : fmt === 'bin' ? '.bin' : '.hex'}</button>
+            {fmt === 'hex' && <button class="btn" onClick={() => navigator.clipboard?.writeText(hex)}>Copy hex</button>}
+          </div>
+        </div>
+        <div class="stack gap">
+          <div class="code"><div class="dim small">Preview</div><pre>{fmt === 'json' ? profile().slice(0, 900) + '\n…' : hex.split('\n').slice(0, 10).join('\n') + (hex.split('\n').length > 11 ? '\n…' : '')}</pre></div>
+          <div class="panel tight">
+            <div class="inline between"><b>Flash it</b>
+              <select value={prog} onChange={(e) => setProg((e.target as HTMLSelectElement).value)} aria-label="Programmer">
+                <option value="usbasp">USBasp</option><option value="serialupdi">SerialUPDI</option></select></div>
+            <div class="cmdwrap">
+              <pre class="cmd">{cmd}</pre>
+              <button type="button" class="copybtn" aria-label="Copy command" title={copied ? 'Copied' : 'Copy command'}
+                onClick={() => { navigator.clipboard?.writeText(cmd).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}>
+                {copied
+                  ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                  : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>}
+              </button>
+            </div>
+            <p class="dim small">Flash the firmware first. A chip erase clears the EEPROM unless the EESAVE fuse is set.
+              {prog === 'serialupdi' ? ' Replace COM3 with your serial port.' : ''}</p>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function Check(p: { ok?: boolean; warn?: boolean; children: ComponentChildren }) {
+  const color = p.warn ? '#B45309' : p.ok ? '#15803D' : '#B91C1C';
+  return (
+    <div class="checkrow">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={color} stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        {p.warn ? <path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+          : p.ok ? <path d="M20 6 9 17l-5-5" /> : <path d="M18 6 6 18M6 6l12 12" />}
+      </svg>
+      <span>{p.children}</span>
+    </div>
+  );
+}
+
+// ---------- switch release / light ----------
+
+function SwitchDialog(p: { maps: MapFile; doc: Doc; initialRef?: string | null; onClose: () => void; onApply: (d: Doc) => void }) {
+  const from = p.doc.build;
+  const [ref, setRef] = useState(p.initialRef ?? from.release.ref);
+  const rel = p.maps.releases.find((r) => r.ref === ref)!;
+  const [model, setModel] = useState<string | null>(rel.targets.some((t) => t.model === from.target.model) ? from.target.model : null);
+  const t = rel.targets.find((x) => x.model === model);
+  const to = t ? makeBuild(p.maps, rel, t) : null;
+  const [mode, setMode] = useState<'meaning' | 'bytes'>('meaning');
+  const conv = useMemo(() => {
+    if (!to) return null;
+    const sem = toSemantic(from, p.doc.settings);
+    const r = fromSemantic(to, sem, defaultSettings(to));
+    const fresh = freshSettings(from, to, sem, r.losses);
+    const rows: { key: string; before: Value; after: Value }[] = [];
+    for (const f of to.fields) {
+      const ff = from.byKey.get(f.key);
+      if (ff && !same(p.doc.settings[f.key], r.settings[f.key]))
+        rows.push({ key: f.key, before: p.doc.settings[f.key], after: r.settings[f.key] });
+    }
+    return { ...r, rows, fresh };
+  }, [to, p.doc]);
+  const sameLayout = to?.layoutKey === from.layoutKey && to.base === from.base;
+  const apply = () => {
+    if (!to || !conv) return;
+    if (mode === 'bytes' && sameLayout) {
+      p.onApply({ ...p.doc, build: to });
+    } else {
+      const same = meaningSignature(from) === meaningSignature(to) && from.target.model === to.target.model;
+      p.onApply({ ...p.doc, build: to, settings: conv.settings, image: null, extra: null,
+                  fresh: same ? p.doc.fresh : { ...conv.fresh } });
+    }
+  };
+  const fmt = (v: Value) => Array.isArray(v) ? '' : typeof v === 'number' ? `0x${v.toString(16).toUpperCase().padStart(2, '0')}` : String(v);
+  return (
+    <Modal onClose={p.onClose} title="Switch release or light">
+      <p class="dim">Now: {relLabel(from.release)} · {from.target.model} {from.target.name}</p>
+      <label class="stack"><span class="sub">Target release</span>
+        <select value={ref} onChange={(e) => { const r = (e.target as HTMLSelectElement).value; setRef(r);
+          const nr = p.maps.releases.find((x) => x.ref === r)!; setModel(nr.targets.some((x) => x.model === from.target.model) ? from.target.model : null); }}>
+          {p.maps.releases.map((r) => <option key={r.ref} value={r.ref}>{relLabel(r)}</option>)}
+        </select></label>
+      <span class="sub">Target light</span>
+      <LightList targets={rel.targets} value={model} onChange={setModel} />
+      {to && conv && (
+        <div class="stack gap">
+          {meaningSignature(from) === meaningSignature(to) && from.target.model === to.target.model
+            ? <Check ok>Compatible: same layout and meanings, so the file doesn't change.</Check>
+            : <Check ok={sameLayout} warn={!sameLayout}>{sameLayout ? `Same layout: ${to.configSize} bytes, every setting at the same address.` : `Different layout: ${from.configSize} → ${to.configSize} bytes. Settings are carried over by name.`}</Check>}
+          {conv.rows.length > 0 && (
+            <div class="scrollx">
+              <table class="list">
+                <thead><tr><th scope="col" style={{ width: '30%' }}>Setting</th><th scope="col" style={{ width: '35%' }}>Now</th><th scope="col" style={{ width: '35%' }}>On target</th></tr></thead>
+                <tbody>{conv.rows.map((r) => <tr key={r.key}><th scope="row">{metaFor(r.key).label}</th>
+                  <td>{describeValue(from, r.key, r.before)} <span class="mono dim small">{fmt(r.before)}</span></td>
+                  <td>{describeValue(to, r.key, r.after)} <span class="mono dim small">{fmt(r.after)}</span></td></tr>)}</tbody>
+              </table>
+            </div>
+          )}
+          {conv.losses.length > 0 && <Losses losses={conv.losses} />}
+          {Object.values(conv.fresh).some((f) => f.kind === 'new') && (
+            <div class="newbox">
+              <b>New in {relShort(to.release)} ({Object.values(conv.fresh).filter((f) => f.kind === 'new').length})</b>
+              <span class="dim small"> These don't exist in the current file. They start at the defaults and are marked for review.</span>
+              <ul>{Object.entries(conv.fresh).filter(([, f]) => f.kind === 'new').map(([k]) => <li key={k}>{metaFor(k).label}: {describeValue(to, k, defaultSettings(to)[k])}</li>)}</ul>
+            </div>
+          )}
+          {sameLayout && conv.rows.length > 0 && (
+            <fieldset class="stack">
+              <legend class="sub">How to convert</legend>
+              <label class={'opt' + (mode === 'meaning' ? ' on' : '')}><input type="radio" checked={mode === 'meaning'} onChange={() => setMode('meaning')} />
+                <span><b>Keep the settings</b> (recommended). Same colors, patterns and channels on the light; the stored numbers change.</span></label>
+              <label class={'opt' + (mode === 'bytes' ? ' on' : '')}><input type="radio" checked={mode === 'bytes'} onChange={() => setMode('bytes')} />
+                <span><b>Keep the bytes.</b> Only if the file was really read from this target and was opened with the wrong release.</span></label>
+            </fieldset>
+          )}
+        </div>
+      )}
+      <div class="actions">
+        <button class="btn" onClick={p.onClose}>Cancel</button>
+        <button class="btn primary" disabled={!to} onClick={apply}>Switch</button>
+      </div>
+    </Modal>
+  );
+}
+
+function Legend(p: { changed: boolean; kinds: Set<string> }) {
+  if (!p.changed && !p.kinds.size) return null;
+  return (
+    <div class="legend" aria-label="Legend">
+      {p.changed && <span><span class="dotc" /> Changed from default</span>}
+      {p.kinds.has('new') && <span><span class="dotn" /> New in this release, set to default</span>}
+      {p.kinds.has('lost') && <span><span class="dotl" /> Couldn't be carried over, set to default</span>}
+      {p.kinds.has('options') && <span><span class="doto" /> Kept your value, new choices available</span>}
+    </div>
+  );
+}
+
+function Losses({ losses }: { losses: Loss[] }) {
+  return (
+    <div class="lossbox">
+      <b>Not carried over ({losses.length})</b>
+      <ul>{losses.map((l, i) => <li key={i}>{metaFor(l.key).label}: {l.message}. The target's default is used.</li>)}</ul>
+    </div>
+  );
+}
+
+function Modal(p: { title: string; onClose: () => void; children: ComponentChildren }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') p.onClose(); };
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, []);
+  return (
+    <div class="scrim" onClick={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
+      <div class="dialog wide" role="dialog" aria-label={p.title}>
+        <div class="inline between"><h1>{p.title}</h1><button class="x" aria-label="Close" onClick={p.onClose}>×</button></div>
+        {p.children}
+      </div>
+    </div>
+  );
+}
