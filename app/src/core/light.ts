@@ -5,9 +5,15 @@
 import {
   ALIASES, candidatesFor, makeBuild, type Build, type MapFile, type Release,
 } from './maps';
-import { countInvalid } from './catalog';
+import { countInvalid, meaningSignature } from './catalog';
 
-export const WIDGET_URL = 'https://zeroflow.github.io/anduril-webflasher/widget/v1/anduril-light.js';
+/** The site that serves the catalog for the portable file (which has no site of its own). */
+export const SITE_URL = 'https://kotaraka.github.io/anduril-eeprom-editor/';
+
+/** Where the widget's catalog is: next to the page, or on the site for the portable file. */
+export function catalogBase(): string {
+  return location.protocol === 'file:' ? SITE_URL + 'catalog/' : new URL('catalog/', location.href).href;
+}
 
 /** The parts of read()'s result we use (docs/widget.md in anduril-webflasher). */
 export interface LightRead {
@@ -74,11 +80,33 @@ export function identify(maps: MapFile, r: LightRead): Identified {
   return { release: rel, build: b, exact, neverSaved, layoutAgrees: agrees, note, preset };
 }
 
+/**
+ * Build dates to pass as write()'s madeFor, best first. The widget only knows
+ * the releases in its own catalog, but it accepts an image made for another
+ * release with the same layout and meanings, so after the build's own date
+ * come the dates of releases whose build for this light is identical.
+ */
+export function madeForDates(maps: MapFile, b: Build): string[] {
+  const sig = meaningSignature(b);
+  const out = [b.release.date];
+  for (const r of maps.releases) {
+    if (r.unreleased || r.unofficial || out.includes(r.date)) continue;
+    const t = r.targets.find((x) => x.model === b.target.model);
+    if (t && meaningSignature(makeBuild(maps, r, t)) === sig) out.push(r.date);
+  }
+  return out;
+}
+
+/** The parts of write()'s result we show. */
+export interface WriteResult {
+  changes: { label: string; from: string; to: string }[];
+}
+
 let loading: Promise<void> | null = null;
 
-/** Load the widget once, on first use. */
-export function loadWidget(url = WIDGET_URL): Promise<void> {
-  loading ??= import(/* @vite-ignore */ url)
+/** Load the bundled widget once, on first use (src/vendor/anduril-light, built from the fork). */
+export function loadWidget(): Promise<void> {
+  loading ??= import('@anduril-light')
     .then(() => customElements.whenDefined('anduril-light'))
     .then(() => undefined)
     .catch((e) => { loading = null; throw e; });

@@ -23,6 +23,16 @@ jobs:
         working-directory: app
     steps:
       - uses: actions/checkout@v6
+      - name: Find the anduril-webflasher commit the widget was built from
+        id: flasher
+        run: echo "commit=$(awk '/^commit/{print $2}' src/vendor/anduril-light/SOURCE)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v6
+        with:
+          repository: kotaraka/anduril-webflasher
+          ref: ${{ steps.flasher.outputs.commit }}
+          path: anduril-webflasher
+      - name: Build the flasher catalog
+        run: ../tools/catalog/build-catalog.sh ../anduril-webflasher
       - uses: actions/setup-node@v6
         with:
           node-version: 22

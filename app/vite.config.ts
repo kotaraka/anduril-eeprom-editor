@@ -2,7 +2,13 @@ import { defineConfig } from 'vite';
 import preact from '@preact/preset-vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { VitePWA } from 'vite-plugin-pwa';
+import { fileURLToPath } from 'node:url';
 import pkg from './package.json';
+
+// the bundled <anduril-light> widget; WIDGET_DEV points at a development build
+// with the widget's fake lights, for local tests only
+const widget = process.env.WIDGET_DEV
+  || fileURLToPath(new URL('./src/vendor/anduril-light/anduril-light.js', import.meta.url));
 
 // `vite build`            -> dist/ (hosted PWA)
 // `vite build --mode single` -> dist-single/index.html (one portable file, maps inlined)
@@ -10,6 +16,7 @@ export default defineConfig(({ mode }) => {
   const single = mode === 'single';
   return {
     base: './',
+    resolve: { alias: { '@anduril-light': widget } },
     define: { __SINGLE__: JSON.stringify(single), __VERSION__: JSON.stringify(pkg.version) },
     plugins: [
       preact(),
@@ -31,8 +38,17 @@ export default defineConfig(({ mode }) => {
                 { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' },
               ],
             },
-            workbox: { globPatterns: ['**/*.{js,css,html,svg,png,json}'],
-                       maximumFileSizeToCacheInBytes: 4 * 1024 * 1024 },
+            workbox: {
+              globPatterns: ['**/*.{js,css,html,svg,png,json}'],
+              // the widget's catalog is large: kept after first use instead of up front
+              globIgnores: ['catalog/**'],
+              maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+              runtimeCaching: [{
+                urlPattern: ({ url }) => url.pathname.includes('/catalog/'),
+                handler: 'StaleWhileRevalidate',
+                options: { cacheName: 'flasher-catalog', expiration: { maxEntries: 2000 } },
+              }],
+            },
           }),
     ],
     build: single

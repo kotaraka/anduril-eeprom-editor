@@ -10,7 +10,7 @@ import {
   PRESET_EXT, changedItems, makePreset, parsePreset, planPreset, presetItems, describeItem,
   type PresetFile,
 } from './core/preset';
-import { identify, loadWidget, type Identified, type LightRead } from './core/light';
+import { catalogBase, identify, layoutAgrees, loadWidget, madeForDates, type Identified, type LightRead, type WriteResult } from './core/light';
 import {
   RAMP_GROUPS, TABS, countInvalid, rampSize, describeValue, loadImage, tabRows, freshSettings, fromSemantic, meaningDiff, meaningSignature, metaFor, toSemantic, validate,
   type Fresh, type Loss, type TabId,
@@ -74,9 +74,12 @@ function download(name: string, data: BlobPart, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+// newest official ToyKeeper release, marked "(Latest)" in release lists
+let latestRef = '';
 const relLabel = (r: Release) =>
   r.unofficial ? r.label ?? r.ref
-  : r.unreleased ? `${r.ref.startsWith('trunk') ? 'trunk ' + (r.commit ?? '') : r.ref} · ${r.date} (unreleased)` : r.ref;
+  : r.unreleased ? `${r.ref.startsWith('trunk') ? 'trunk ' + (r.commit ?? '') : r.ref} · ${r.date} (unreleased)`
+  : r.ref === latestRef ? `${r.ref} (Latest)` : r.ref;
 
 // ---------- app ----------
 
@@ -96,7 +99,11 @@ export function App() {
   const [upgrade, setUpgrade] = useState<string | null>(null);
 
   useEffect(() => {
-    import('./data/maps.json').then((m) => setMaps(m.default as unknown as MapFile));
+    import('./data/maps.json').then((m) => {
+      const mf = m.default as unknown as MapFile;
+      latestRef = mf.releases.find((r) => !r.unreleased && !r.unofficial)?.ref ?? '';
+      setMaps(mf);
+    });
   }, []);
 
   useEffect(() => { window.scrollTo(0, 0); }, [screen.id]);
@@ -342,7 +349,10 @@ function NewDoc(p: { maps: MapFile; onCancel: () => void; onCreate: (b: Build) =
 
 // ---------- read from light (zeroflow's <anduril-light> widget) ----------
 
-interface LightElement extends HTMLElement { read(o?: unknown): Promise<LightRead> }
+interface LightElement extends HTMLElement {
+  read(o?: unknown): Promise<LightRead>;
+  write(o: { eeprom: Uint8Array; madeFor: { model: string; build: string } }): Promise<WriteResult>;
+}
 
 // One element for the whole session: moving it keeps its connection and backup,
 // removing it from the page would end them.
@@ -350,6 +360,7 @@ let lightEl: LightElement | null = null;
 function lightElement(): LightElement {
   if (!lightEl) {
     lightEl = document.createElement('anduril-light') as LightElement;
+    lightEl.setAttribute('catalog', catalogBase());
     const holder = document.createElement('div');
     holder.id = 'light-holder';
     holder.hidden = true;
@@ -366,32 +377,56 @@ function ReadLight(p: { maps: MapFile; onCancel: () => void; onOpen: (r: LightRe
   const [err, setErr] = useState('');
   const [res, setRes] = useState<{ r: LightRead; id: Identified } | null>(null);
   const supported = 'serial' in navigator || 'usb' in navigator;
+  const pending = useRef(false);
 
-  useEffect(() => {
-    let live = true;
-    loadWidget().then(() => {
-      if (!live) return;
-      box.current?.appendChild(lightElement());
-      setReady(true);
-    }).catch(() => live && setErr('Could not load the flasher widget from zeroflow.github.io. Reading a light needs an internet connection.'));
-    return () => {
-      live = false;
-      if (lightEl) document.getElementById('light-holder')?.appendChild(lightEl);
-    };
-  }, []);
-
-  const read = async () => {
-    setErr(''); setRes(null); setBusy(true);
+  // collect: picking up a read the widget's own key started; it may still be
+  // finishing, so 'busy' is retried quietly for a few seconds
+  const read = async (collect = false) => {
+    if (pending.current) return;
+    pending.current = true;
+    setErr(''); setBusy(true);
     try {
-      const r = await lightElement().read();
-      setRes({ r, id: identify(p.maps, r) });
-    } catch (e) {
-      const code = (e as { code?: string }).code;
-      if (code !== 'cancelled' && code !== 'no-adapter') setErr((e as Error).message || String(e));
+      for (let tries = 0; ; tries++) {
+        try {
+          const r = await lightElement().read();
+          setRes({ r, id: identify(p.maps, r) });
+          break;
+        } catch (e) {
+          const code = (e as { code?: string }).code;
+          if (collect && code === 'busy' && tries < 40) { await new Promise((ok) => setTimeout(ok, 150)); continue; }
+          if (code !== 'cancelled' && code !== 'no-adapter' && !(collect && code === 'busy')) setErr((e as Error).message || String(e));
+          break;
+        }
+      }
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   };
+
+  useEffect(() => {
+    let live = true;
+    const el = lightElement();
+    // The widget's own connect key reads the light without telling the page.
+    // When it gets there, ask for the result: read() reuses that backup, so
+    // nothing is read twice and no device chooser opens.
+    const onState = (e: Event) => {
+      const phase = (e as CustomEvent<{ phase: string }>).detail?.phase;
+      if (phase === 'ready' && !pending.current) read(true);
+      if (phase === 'idle' && !pending.current) setRes(null);   // "start over"
+    };
+    el.addEventListener('state', onState);
+    loadWidget().then(() => {
+      if (!live) return;
+      box.current?.appendChild(el);
+      setReady(true);
+    }).catch(() => live && setErr('Could not load the flasher widget.'));
+    return () => {
+      live = false;
+      el.removeEventListener('state', onState);
+      document.getElementById('light-holder')?.appendChild(el);
+    };
+  }, []);
 
   const r = res?.r, id = res?.id;
   const how = r?.evidence === 'identical' ? 'firmware identical to the official build'
@@ -401,7 +436,7 @@ function ReadLight(p: { maps: MapFile; onCancel: () => void; onOpen: (r: LightRe
     <div class="page center">
       <div class="dialog wide">
         <h1>Read from light</h1>
-        <p class="dim">Connect the light with a UPDI adapter (Web Serial) or a USBasp clip (WebUSB), then press <b>Read light</b>.
+        <p class="dim">Connect the light with a UPDI adapter (Web Serial) or a USBasp clip (WebUSB), then press <b>Read light</b> (or the adapter key in the panel).
           The flasher widget by zeroflow reads the light and makes a full backup; nothing is written.
           The model and build date the light reports pick the map.</p>
         {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge (Firefox: UPDI only).</div>}
@@ -417,13 +452,126 @@ function ReadLight(p: { maps: MapFile; onCancel: () => void; onOpen: (r: LightRe
         )}
         <div class="actions">
           <button class="btn" onClick={p.onCancel}>Back</button>
-          <button class={'btn' + (r ? '' : ' primary')} disabled={!ready || busy} onClick={read}>
+          <button class={'btn' + (r ? '' : ' primary')} disabled={!ready || busy} onClick={() => read()}>
             {busy ? 'Reading…' : r ? 'Read again' : 'Read light'}</button>
           {r && id && <button class="btn primary" onClick={() => p.onOpen(r, id)}>
             {id.exact ? `Open in ${relShort(id.release!)}` : 'Choose the release…'}</button>}
         </div>
+        <LightCredit />
       </div>
     </div>
+  );
+}
+
+/** Put the shared widget element into a box while the component is shown. */
+function useLightWidget(box: { current: HTMLDivElement | null }) {
+  const [ready, setReady] = useState(false);
+  const [loadErr, setLoadErr] = useState('');
+  useEffect(() => {
+    let live = true;
+    const el = lightElement();
+    loadWidget().then(() => {
+      if (!live) return;
+      box.current?.appendChild(el);
+      setReady(true);
+    }).catch(() => live && setLoadErr('Could not load the flasher widget.'));
+    return () => {
+      live = false;
+      document.getElementById('light-holder')?.appendChild(el);
+    };
+  }, []);
+  return { ready, loadErr };
+}
+
+const LightCredit = () => (
+  <p class="dim small lightcredit">Reading and writing the light's EEPROM is provided by zeroflow's{' '}
+    <a href="https://github.com/zeroflow/anduril-webflasher" target="_blank" rel="noopener noreferrer">anduril-webflasher</a>{' '}
+    widget (MIT licence), built into this editor.<br />
+    This editor only shows and edits the settings it returns.<br />
+    <a href="https://zeroflow.github.io/anduril-webflasher/" target="_blank" rel="noopener noreferrer">Anduril Web Flasher</a> by Zeroflow</p>
+);
+
+const WRITE_HINTS: Record<string, string> = {
+  'unknown-build': 'Use the avrdude command in Save… to write it instead.',
+  mismatch: 'The light runs a different build than this file was made for. Switch to the light\'s release first (Read from light shows which one), or use avrdude.',
+  'light-changed': 'The light\'s settings changed after it was read. Nothing was written; press Write again.',
+};
+
+function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const { ready, loadErr } = useLightWidget(box);
+  const b = p.doc.build;
+  const probs = validate(b, p.doc.settings);
+  const marker = markerOk(p.doc);
+  const bad = !marker || probs.length > 0;
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [done, setDone] = useState<WriteResult | null>(null);
+  const supported = 'serial' in navigator || 'usb' in navigator;
+
+  const write = async () => {
+    setErr(''); setDone(null); setBusy(true);
+    const eeprom = docImage(p.doc);
+    try {
+      const el = lightElement();
+      const tryWrite = async (build: string) => {
+        try {
+          setDone(await el.write({ eeprom, madeFor: { model: b.target.model, build } }));
+          return true;
+        } catch (e) {
+          if ((e as { code?: string }).code === 'unknown-build') { setErr((e as Error).message); return false; }
+          throw e;
+        }
+      };
+      // the build's own date first; releases with an identical build after it,
+      // for when the widget's catalog doesn't list this one
+      const dates = madeForDates(p.maps, b);
+      for (const build of dates) if (await tryWrite(build)) return;
+      // Still unknown: read the light, and if its settings layout is the same
+      // as this file's, make the image for the light's own build. The widget
+      // accepts that for builds it knows only by their default values.
+      const light = await el.read();
+      if (light.model === b.target.model && light.build && !dates.includes(light.build)
+          && light.layout && layoutAgrees(b, light.layout) && await tryWrite(light.build)) return;
+    } catch (e) {
+      const code = (e as { code?: string }).code ?? '';
+      if (code === 'cancelled' || code === 'no-adapter') setErr('');
+      else setErr(((e as Error).message || String(e)) + (WRITE_HINTS[code] ? ' ' + WRITE_HINTS[code] : ''));
+      return;
+    } finally {
+      setBusy(false);
+    }
+    setErr((m) => m + ' ' + WRITE_HINTS['unknown-build']);
+  };
+
+  return (
+    <Modal onClose={p.onClose} title="Write to light">
+      <p class="dim">Writes these settings ({b.target.model} {b.target.name} · {relLabel(b.release)}) to the connected light.
+        The flasher widget reads the light first and keeps a backup, checks that its firmware matches this file,
+        lists every change and waits for you to press <b>write</b> in its panel. Afterwards it reads the settings back to verify them.</p>
+      {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge (Firefox: UPDI only).</div>}
+      <ul class="checks">
+        <li class={marker ? 'ok' : 'bad'}>{marker ? '✓' : '✗'} Marker byte is 0xA5{marker ? '' : ` (it is 0x${(p.doc.marker ?? 0).toString(16).toUpperCase().padStart(2, '0')}: the light would ignore these settings; fix it on the Raw bytes tab)`}</li>
+        <li class={probs.length ? 'bad' : 'ok'}>{probs.length ? `✗ ${probs.length} value${probs.length === 1 ? '' : 's'} out of range: ${probs.map((x) => metaFor(x.key).label).join(', ')}` : '✓ All values in range'}</li>
+      </ul>
+      {bad && <div class="banner">Some checks failed. The flasher widget refuses images like this, so fix them first.</div>}
+      <div ref={box} class="lightbox">{!ready && !loadErr && <span class="dim small">Loading the flasher widget…</span>}</div>
+      {(loadErr || err) && <p class="error">{loadErr || err}</p>}
+      {done && (
+        <div class="lightresult good">
+          <div><b>{done.changes.length ? `Written and verified: ${done.changes.length} setting${done.changes.length === 1 ? '' : 's'} changed` : 'Nothing to write: the light already has these settings'}</b></div>
+          {done.changes.slice(0, 40).map((c, i) => <div key={i} class="small">{c.label}: {c.from} → {c.to}</div>)}
+          {done.changes.length > 0 && <div class="small dim">The light starts with the new settings once it is disconnected from the adapter.</div>}
+        </div>
+      )}
+      <div class="actions">
+        <button class="btn" onClick={p.onClose}>Close</button>
+        <button class={'btn primary ' + (bad ? 'savebad' : 'savegood')} disabled={!ready || busy} onClick={write}
+          title={bad ? 'Some checks failed: the flasher widget will refuse this image' : 'All checks passed'}>
+          {busy ? 'Writing…' : done ? 'Write again' : 'Write to light'}</button>
+      </div>
+      <LightCredit />
+    </Modal>
   );
 }
 
@@ -643,7 +791,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
   const { doc } = p;
   const b = doc.build;
   const [tab, setTab] = useState<Tab>('ramp');
-  const [dialog, setDialog] = useState<'' | 'export' | 'switch' | 'presetSave'>(p.switchTo ? 'switch' : '');
+  const [dialog, setDialog] = useState<'' | 'export' | 'switch' | 'presetSave' | 'write'>(p.switchTo ? 'switch' : '');
   const [preset, setPreset] = useState<{ file: PresetFile; name: string } | null>(null);
   const presetInput = useRef<HTMLInputElement>(null);
   const readPreset = (name: string, text: string) => {
@@ -691,6 +839,9 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
           {b.release.unreleased && <span class="pill warnpill">Unreleased</span>}
           {b.release.unofficial && <span class="pill warnpill">Unofficial</span>}
           <div class="grow" />
+          <button class={'btn primary' + (!markerOk(doc) || problems.length ? ' savebad' : '')} onClick={() => setDialog('write')}
+            title={!markerOk(doc) || problems.length ? 'Some checks failed (marker or values out of range): the light will refuse this image'
+              : 'Write these settings to a light over UPDI or USBasp'}>Write to light</button>
           <span class="presetgroup">
           <button class="btn presetload" onClick={openPreset}
             title="Apply a preset to this file">Load preset</button>
@@ -710,6 +861,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
         <div class="toprow second">
           <label class="fnamewrap"><span class="sub dim">EEPROM file</span>
             <input class="fname mono" value={doc.fileName} aria-label="EEPROM file name" title={doc.fileName}
+              style={{ '--fn': Math.max(doc.fileName.length, 12) } as Record<string, number>}
               onInput={(e) => p.setDoc({ ...doc, fileName: (e.target as HTMLInputElement).value })} /></label>
           <span class="pill accent">{changed.length} changed from default</span>
           {toReview.length > 0 && (
@@ -839,6 +991,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
       </div>
       {dialog === 'export' && <ExportDialog doc={doc} onClose={() => setDialog('')} />}
       {dialog === 'presetSave' && <SavePresetDialog doc={doc} onClose={() => setDialog('')} />}
+      {dialog === 'write' && <WriteLight maps={p.maps} doc={doc} onClose={() => setDialog('')} />}
       {preset && <ApplyPresetDialog doc={doc} preset={preset.file} fileName={preset.name}
         onClose={() => setPreset(null)}
         onApply={(next) => { p.setDoc({ ...doc, settings: next }); setPreset(null); }} />}

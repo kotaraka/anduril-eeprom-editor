@@ -3,3 +3,4 @@ app/dist/
 app/dist-single/
 __pycache__/
 *.pyc
+app/public/catalog/

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, imageFromSettings, type Build, type MapFile } from '../src/core/maps';
-import { identify, layoutAgrees, type LightRead } from '../src/core/light';
+import { identify, layoutAgrees, madeForDates, type LightRead } from '../src/core/light';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
 
@@ -64,5 +64,21 @@ describe('read from light', () => {
     const id = identify(maps, light(b, { model: '9999' }));
     expect(id.preset).toBeUndefined();
     expect(id.note).toMatch(/9999/);
+  });
+});
+
+describe('write to light', () => {
+  it('names the build itself first, then identical releases', () => {
+    const b = findBuild(maps, 'r2024-04-20', '0135')!;
+    const dates = madeForDates(maps, b);
+    expect(dates[0]).toBe('2024-04-20');
+    for (const d of dates.slice(1)) {
+      const r = maps.releases.find((x) => x.date === d)!;
+      expect(r.unofficial).toBeFalsy();
+    }
+  });
+
+  it('offers nothing else for a fork build that matches no release', () => {
+    expect(madeForDates(maps, findBuild(maps, 'loneoceans', '0200')!)).toEqual(['2026-10-22']);
   });
 });

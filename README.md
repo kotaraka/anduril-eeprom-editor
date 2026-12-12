@@ -20,10 +20,18 @@ and save them as an EEPROM `.hex` file ready to flash.
 
 - **Read from light** over UPDI or a USBasp clip, using zeroflow's
   [`<anduril-light>`](https://github.com/zeroflow/anduril-webflasher/blob/main/docs/widget.md)
-  flasher widget. The light's model and build date pick the map, and the EEPROM
-  opens straight in the matching release. The widget also makes a full backup
-  (save ZIP). It is loaded from zeroflow.github.io only when you use it, so this
-  needs an internet connection and Chrome or Edge (Firefox: UPDI only).
+  flasher widget (MIT), built into the editor from the fork
+  [kotaraka/anduril-webflasher](https://github.com/kotaraka/anduril-webflasher).
+  The light's model and build date pick the map, and the EEPROM opens straight
+  in the matching release. The widget also makes a full backup (save ZIP).
+  Needs Chrome or Edge (Firefox: UPDI only).
+- **Write to light** with the same widget: it checks the light's firmware
+  against the file, lists every change for you to confirm, writes only what
+  changed and reads it back to verify. The editor gives the widget a catalog
+  with every release in its maps (all official releases since r2023-12-03, and
+  the Loneoceans Lume builds), so it recognises those builds by their default
+  settings in flash. Other builds are refused; use the avrdude command from
+  Save… for those.
 
 Everything runs in the browser. Files never leave the device.
 

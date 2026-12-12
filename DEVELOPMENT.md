@@ -4,8 +4,8 @@ Working notes for picking the project up again: where things stand, how the
 pieces fit, the firmware details the UI depends on, and what is still open.
 
 Site: https://kotaraka.github.io/anduril-eeprom-editor/  
-Version: 1.5.0 (`app/package.json`). The app shows it on the start screen.
-Tags with releases (portable HTML attached): `v1.1` (before presets), `v1.2` (presets), `v1.5` (read from light).
+Version: 1.6.0 (`app/package.json`). The app shows it on the start screen.
+Tags with releases (portable HTML attached): `v1.1` (before presets), `v1.2` (presets), `v1.5` (read from light). 1.6.0: widget bundled from the fork, own catalog (not tagged yet).
 
 ## Status (2026-12-12)
 
@@ -107,13 +107,31 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   lists every setting grouped by tab. "Changed from default" leaves out
   calibration (voltage correction, thermal offset).
 
-## Read from light (zeroflow's widget)
+## Read and write a light (zeroflow's widget, bundled)
 
-- `app/src/core/light.ts` and `ReadLight` in `app.tsx`. The widget module
-  (`WIDGET_URL`, zeroflow.github.io, `widget/v1`) is imported the first time the
-  screen opens. One `<anduril-light>` element is kept for the whole session
-  (parked in a hidden `#light-holder` div between screens), so its connection
-  and backup survive for a later write.
+- The widget is built from the fork `kotaraka/anduril-webflasher` (MIT, no
+  code changes so far; same commit as upstream 9c1a9dd) and committed in
+  `app/src/vendor/anduril-light/` with its LICENSE and a `SOURCE` file naming
+  the commit. Update: `tools/widget/update-widget.sh <fork checkout>` (sync the
+  fork with upstream on GitHub first). Vite aliases `@anduril-light` to it, so
+  it is a lazy chunk on the site and inlined in the portable file.
+- Catalog: the widget identifies a light by its flash. Either identical to a
+  release hex, or containing a build's default settings exactly once
+  ("layout-only" releases). `tools/catalog/make-catalog.py` copies the fork's
+  `public/` catalog and adds a layout-only release for every other release in
+  `maps.json` and for Loneoceans (tag `loneoceans`), converted from our layouts:
+  `u16` when the element size is 2, `i8` when signed, else `u8`; facts from the
+  traits' enums without sentinels, only when a stored setting uses them.
+  `make-catalog.py <fork>/public maps.json out --check` rebuilds the fork's own
+  releases and compares: 345 of 348 identical (the 3 missing are a devkit build
+  we don't map). The deploy workflow checks out the fork at the `SOURCE` commit
+  and runs `tools/catalog/build-catalog.sh` into `app/public/catalog/`
+  (gitignored, ~15 MB, mostly the fork's release hex files). The service worker
+  caches it on use, not up front. The element gets `catalog=` the site's
+  `catalog/` (the portable file uses the hosted site's).
+- `app/src/core/light.ts` and `ReadLight` in `app.tsx`. One `<anduril-light>`
+  element is kept for the whole session (parked in a hidden `#light-holder` div
+  between screens), so its connection and backup survive for a later write.
 - `identify()` turns `read()`'s result into a map:
   - finds the release whose date is the light's build date, for its model;
   - checks the widget's layout (when it has one) field by field against ours;
@@ -121,18 +139,26 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   On an exact fit it opens straight in the editor; otherwise it goes to the
   Open dialog preselected. A light that never saved (no 0xA5) opens with its
   build's defaults and a note.
-- Testing without hardware: in the widget repo run `npm ci --ignore-scripts &&
-  npx vite --port 5174`. Serve the app (`npx vite preview`), and in Playwright
-  route `https://zeroflow.github.io/**` to localhost:5174 (strip
-  `/anduril-webflasher`, add `access-control-allow-origin: *`, block service
-  workers). Open the app with the widget's fake-light query, e.g.
-  `?fake=attiny1634&hex=hank-emisar-2ch-fet&settings=saved`,
-  `?fake=avr32dd20&hex=hank-lume-x1` (never saved), or
-  `?fake=attiny1634&vendor=hank-emisar-d4v2&settings=saved` (vendor build).
-- Writing to the light is not built yet. The widget's `write()` only accepts
-  builds in its catalog (r2025-07-07, r2026-09-12, r2026-10-26, r2026-12-11, or
-  an identical layout). A request for an EEPROM-only write for other builds is
-  drafted for the author.
+- Write to light: a header button (brown like Save…, red when the marker isn't
+  0xA5 or a value is out of range) opens `WriteLight`. It passes `docImage(doc)`
+  and `madeFor: {model, build}`. `madeForDates()` tries the build's own date
+  first, then the dates of releases whose build for that light is identical.
+  If all are `unknown-build`, it reads the light and, when the light's model is
+  the file's and the widget's layout agrees with ours (`layoutAgrees`), tries
+  the light's own build. The widget accepts an image made for the light's own
+  version string when it matched the light by defaults. The user confirms
+  inside the widget, which writes only the changed bytes and verifies them.
+- Testing without hardware: build the widget with its fake lights,
+  `tools/widget/update-widget.sh <fork> --dev /tmp/wdev`, then
+  `WIDGET_DEV=/tmp/wdev/anduril-light.js npx vite build` with the catalog built,
+  and `npx vite preview`. Open the app with a fake-light query, for example:
+  - `?fake=attiny1634&hex=hank-emisar-2ch-fet&settings=saved` (current release)
+  - `?fake=avr32dd20&hex=hank-lume-x1` (never saved)
+  - `?fake=attiny1634&vendor=hank-emisar-2ch&release=r2024-04-20&date=2024-04-20&settings=saved`
+    (older release, from our layout-only catalog)
+  - `?fake=avr32dd20&vendor=hank-lume-n1&release=loneoceans&date=2026-10-22&settings=saved`
+  Never deploy a `WIDGET_DEV` build. In Playwright, press the widget's own keys
+  (connect, then write in its panel).
 
 ## Firmware facts the UI relies on
 

@@ -217,12 +217,13 @@ input[type=range].chcycle { appearance: none; height: 10px; border-radius: 6px; 
 .toprow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .toprow.second { gap: 8px 10px; }
 .fnamewrap { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex: 0 1 auto; }
-.toprow.second .fname { width: 340px; max-width: 60vw; border-color: var(--line); background: #fff; }
+/* desktop: as wide as the name (monospace, so 1ch per character) */
+.toprow.second .fname { width: calc(var(--fn, 30) * 1ch + 24px); min-width: 200px; max-width: 75vw; border-color: var(--line); background: #fff; }
 .buildbtn { font-weight: 600; padding: 8px 16px; }
 .errpill { background: #FEE2E2; color: #991B1B; font-weight: 600; }
 @media (max-width: 720px) {
   .toprow .grow { display: block; }
-  .toprow.second .fname { width: 100%; max-width: none; }
+  .toprow.second .fname { width: 100%; min-width: 0; max-width: none; }
   .fnamewrap { flex: 1 1 100%; }
 }
 .fnamewrap .sub { white-space: nowrap; }
@@ -290,3 +291,7 @@ input[type=range].temp::-moz-range-thumb { width: 16px; height: 16px; border-rad
 anduril-light { --anduril-accent: var(--accent); --anduril-font: inherit; display: block; }
 .lightresult { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; background: #FBFAF7; }
 .lightresult.good { border-color: #86C99A; background: #F1F9F3; }
+.lightcredit { margin: 4px 0 0; border-top: 1px solid var(--line); padding-top: 12px; }
+.checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.checks .ok { color: #15803D; }
+.checks .bad { color: #DC2626; }
