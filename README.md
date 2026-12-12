@@ -18,6 +18,13 @@ and save them as an EEPROM `.hex` file ready to flash.
   ramp speed) and apply them on top of any file, for any light and release.
   Before applying, the editor lists what will change and what this light doesn't have.
 
+- **Read from light** over UPDI or a USBasp clip, using zeroflow's
+  [`<anduril-light>`](https://github.com/zeroflow/anduril-webflasher/blob/main/docs/widget.md)
+  flasher widget. The light's model and build date pick the map, and the EEPROM
+  opens straight in the matching release. The widget also makes a full backup
+  (save ZIP). It is loaded from zeroflow.github.io only when you use it, so this
+  needs an internet connection and Chrome or Edge (Firefox: UPDI only).
+
 Everything runs in the browser. Files never leave the device.
 
 ## Use it

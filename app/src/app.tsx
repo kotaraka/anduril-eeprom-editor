@@ -10,6 +10,7 @@ import {
   PRESET_EXT, changedItems, makePreset, parsePreset, planPreset, presetItems, describeItem,
   type PresetFile,
 } from './core/preset';
+import { identify, loadWidget, type Identified, type LightRead } from './core/light';
 import {
   RAMP_GROUPS, TABS, countInvalid, rampSize, describeValue, loadImage, tabRows, freshSettings, fromSemantic, meaningDiff, meaningSignature, metaFor, toSemantic, validate,
   type Fresh, type Loss, type TabId,
@@ -29,6 +30,7 @@ interface Doc {
   fresh?: Record<string, Fresh>;  // settings to review after moving to another release
   extra?: { from: number; to: number } | null;  // file bytes past the settings, kept as-is
   marker?: number;   // set when the marker byte was edited on the Raw bytes tab
+  note?: string;     // one-line info banner, e.g. about where the file came from
 }
 
 /** The full EEPROM image for a document, including an edited marker byte. */
@@ -83,6 +85,7 @@ type Screen =
   | { id: 'new' }
   | { id: 'pick'; img: Uint8Array; fileName: string; recordLength: number; preset?: PickSel }
   | { id: 'profile'; sem: Record<string, unknown>; fileName: string }
+  | { id: 'light' }
   | { id: 'edit' };
 
 export function App() {
@@ -118,6 +121,20 @@ export function App() {
     }
   };
 
+  const openPicked = (b: Build, up: string | null, exact: boolean, sel: PickSel,
+                      img: Uint8Array, fileName: string, recordLength: number) => {
+    // newest release that has this light supplies defaults for anything the file lacks
+    const latestRel = maps!.releases.find((r) => !r.unreleased && !r.unofficial && r.targets.some((t) => t.model === b.target.model));
+    const latest = latestRel ? makeBuild(maps!, latestRel, latestRel.targets.find((t) => t.model === b.target.model)!) : null;
+    const r = loadImage(b, img, exact, latest && latest.release.ref === b.release.ref ? b : latest,
+      decodeConfig, defaultSettings);
+    setUpgrade(up);
+    openDoc({ build: b, settings: r.settings, image: img, fileName, recordLength,
+      fresh: r.fresh, extra: r.extra,
+      // keep a missing marker as it is in the file, so it's visible and nothing is silently fixed
+      marker: img[b.base - 1] !== 0xa5 ? img[b.base - 1] : undefined },
+      { hex: writeHex(img, recordLength), sel });
+  };
   const openDoc = (d: Doc, file?: { hex: string; sel: PickSel }) => {
     setDoc(d);
     setScreen({ id: 'edit' });
@@ -130,24 +147,26 @@ export function App() {
     <>
       {screen.id === 'start' && <Start maps={maps} onText={openText} error={error}
         onNew={() => setScreen({ id: 'new' })}
+        onLight={() => setScreen({ id: 'light' })}
         onRecent={(r) => openText(r.name, r.hex, r.sel ?? { model: r.model, ref: r.ref, into: r.ref, target: '' })} />}
       {screen.id === 'new' && <NewDoc maps={maps} onCancel={() => setScreen({ id: 'start' })}
         onCreate={(b) => openDoc({ build: b, settings: defaultSettings(b), image: null,
           fileName: `${b.target.name}-${b.release.ref}.eep.hex`, recordLength: 32 })} />}
       {screen.id === 'pick' && <PickBuild maps={maps} img={screen.img} fileName={screen.fileName} preset={screen.preset}
         onCancel={() => setScreen({ id: 'start' })}
-        onOpen={(b, up, exact, sel) => {
-          // newest release that has this light supplies defaults for anything the file lacks
-          const latestRel = maps.releases.find((r) => !r.unreleased && !r.unofficial && r.targets.some((t) => t.model === b.target.model));
-          const latest = latestRel ? makeBuild(maps, latestRel, latestRel.targets.find((t) => t.model === b.target.model)!) : null;
-          const r = loadImage(b, screen.img, exact, latest && latest.release.ref === b.release.ref ? b : latest,
-            decodeConfig, defaultSettings);
-          setUpgrade(up);
-          openDoc({ build: b, settings: r.settings, image: screen.img, fileName: screen.fileName,
-            recordLength: screen.recordLength, fresh: r.fresh, extra: r.extra,
-            // keep a missing marker as it is in the file, so it's visible and nothing is silently fixed
-            marker: screen.img[b.base - 1] !== 0xa5 ? screen.img[b.base - 1] : undefined },
-            { hex: writeHex(screen.img, screen.recordLength), sel });
+        onOpen={(b, up, exact, sel) => openPicked(b, up, exact, sel, screen.img, screen.fileName, screen.recordLength)} />}
+      {screen.id === 'light' && <ReadLight maps={maps} onCancel={() => setScreen({ id: 'start' })}
+        onOpen={(r, id) => {
+          const fileName = [r.model ?? 'light', r.name, r.build].filter(Boolean).join('-') + '.hex';
+          const b = id.build;
+          if (id.exact && b && id.preset && id.neverSaved) {
+            // a light that never saved runs on its build's defaults: show those, with the marker set
+            openDoc({ build: b, settings: defaultSettings(b), image: r.eeprom, fileName, recordLength: 32,
+              note: `This light has never saved its settings (no 0xA5 marker), so it runs on the ${relShort(b.release)} defaults shown here. Saving or writing adds the marker.` },
+              { hex: writeHex(r.eeprom, 32), sel: id.preset });
+          }
+          else if (id.exact && b && id.preset) openPicked(b, null, true, id.preset, r.eeprom, fileName, 32);
+          else setScreen({ id: 'pick', img: r.eeprom, fileName, recordLength: 32, preset: id.preset });
         }} />}
       {screen.id === 'profile' && <NewDoc maps={maps} title={`Apply profile ${screen.fileName}`}
         onCancel={() => setScreen({ id: 'start' })}
@@ -165,7 +184,7 @@ export function App() {
 
 // ---------- start screen ----------
 
-function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew: () => void;
+function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew: () => void; onLight: () => void;
   onRecent: (r: Recent) => void; error: string }) {
   const input = useRef<HTMLInputElement>(null);
   const profInput = useRef<HTMLInputElement>(null);
@@ -214,6 +233,10 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
           <button class="card" onClick={() => pick('hex', input.current)}>
             <b>Open EEPROM .hex</b>
             <span>A dump read from the light with avrdude, or a file saved here.</span>
+          </button>
+          <button class="card" onClick={p.onLight}>
+            <b>Read from light</b>
+            <span>Connect over UPDI or a USBasp clip. Reads the EEPROM, identifies the light and opens it in the right map.</span>
           </button>
         </div>
         <input ref={input} type="file" accept=".hex,.eep,.json" hidden
@@ -311,6 +334,93 @@ function NewDoc(p: { maps: MapFile; onCancel: () => void; onCreate: (b: Build) =
         <div class="actions">
           <button class="btn" onClick={p.onCancel}>Cancel</button>
           <button class="btn primary" disabled={!b} onClick={() => b && p.onCreate(b)}>Create with defaults</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- read from light (zeroflow's <anduril-light> widget) ----------
+
+interface LightElement extends HTMLElement { read(o?: unknown): Promise<LightRead> }
+
+// One element for the whole session: moving it keeps its connection and backup,
+// removing it from the page would end them.
+let lightEl: LightElement | null = null;
+function lightElement(): LightElement {
+  if (!lightEl) {
+    lightEl = document.createElement('anduril-light') as LightElement;
+    const holder = document.createElement('div');
+    holder.id = 'light-holder';
+    holder.hidden = true;
+    holder.appendChild(lightEl);
+    document.body.appendChild(holder);
+  }
+  return lightEl;
+}
+
+function ReadLight(p: { maps: MapFile; onCancel: () => void; onOpen: (r: LightRead, id: Identified) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [res, setRes] = useState<{ r: LightRead; id: Identified } | null>(null);
+  const supported = 'serial' in navigator || 'usb' in navigator;
+
+  useEffect(() => {
+    let live = true;
+    loadWidget().then(() => {
+      if (!live) return;
+      box.current?.appendChild(lightElement());
+      setReady(true);
+    }).catch(() => live && setErr('Could not load the flasher widget from zeroflow.github.io. Reading a light needs an internet connection.'));
+    return () => {
+      live = false;
+      if (lightEl) document.getElementById('light-holder')?.appendChild(lightEl);
+    };
+  }, []);
+
+  const read = async () => {
+    setErr(''); setRes(null); setBusy(true);
+    try {
+      const r = await lightElement().read();
+      setRes({ r, id: identify(p.maps, r) });
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code !== 'cancelled' && code !== 'no-adapter') setErr((e as Error).message || String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const r = res?.r, id = res?.id;
+  const how = r?.evidence === 'identical' ? 'firmware identical to the official build'
+    : r?.evidence === 'defaults' ? 'firmware recognised by its default settings'
+    : 'firmware not in the flasher\'s catalog';
+  return (
+    <div class="page center">
+      <div class="dialog wide">
+        <h1>Read from light</h1>
+        <p class="dim">Connect the light with a UPDI adapter (Web Serial) or a USBasp clip (WebUSB), then press <b>Read light</b>.
+          The flasher widget by zeroflow reads the light and makes a full backup; nothing is written.
+          The model and build date the light reports pick the map.</p>
+        {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge (Firefox: UPDI only).</div>}
+        <div ref={box} class="lightbox">{!ready && !err && <span class="dim small">Loading the flasher widget…</span>}</div>
+        {err && <p class="error">{err}</p>}
+        {r && id && (
+          <div class={'lightresult' + (id.exact ? ' good' : '')}>
+            <div><b>{r.model ?? 'Unknown model'}</b> {r.name ?? ''} · {r.mcu} · build {r.build ?? 'unknown'}</div>
+            <div class="small dim">{how}{r.serial ? ` · serial ${r.serial}` : ''}{r.catalogError ? ` · catalog: ${r.catalogError}` : ''}</div>
+            <div>{id.note}</div>
+            <div class="small dim">Use <b>save ZIP</b> in the panel above to keep the full backup (firmware and settings).</div>
+          </div>
+        )}
+        <div class="actions">
+          <button class="btn" onClick={p.onCancel}>Back</button>
+          <button class={'btn' + (r ? '' : ' primary')} disabled={!ready || busy} onClick={read}>
+            {busy ? 'Reading…' : r ? 'Read again' : 'Read light'}</button>
+          {r && id && <button class="btn primary" onClick={() => p.onOpen(r, id)}>
+            {id.exact ? `Open in ${relShort(id.release!)}` : 'Choose the release…'}</button>}
         </div>
       </div>
     </div>
@@ -612,6 +722,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
           <span class="modeltag">Model: <b class="mono">{b.target.model}</b></span>
         </div>
       </header>
+      {doc.note && <div class="banner">{doc.note}</div>}
       {b.release.unofficial && (
         <div class="banner">Unofficial firmware: map from the {relShort(b.release)} fork of Anduril, commit {b.release.commit} ({b.release.date}).
           To move these settings to an official ToyKeeper release after a firmware upgrade, click <b>{b.target.name} - {relLabel(b.release)}</b> above.</div>
@@ -949,10 +1060,10 @@ function SwitchDialog(p: { maps: MapFile; doc: Doc; initialRef?: string | null; 
   const apply = () => {
     if (!to || !conv) return;
     if (mode === 'bytes' && sameLayout) {
-      p.onApply({ ...p.doc, build: to });
+      p.onApply({ ...p.doc, build: to, note: undefined });
     } else {
       const same = meaningSignature(from) === meaningSignature(to) && from.target.model === to.target.model;
-      p.onApply({ ...p.doc, build: to, settings: conv.settings, image: null, extra: null,
+      p.onApply({ ...p.doc, build: to, note: undefined, settings: conv.settings, image: null, extra: null,
                   fresh: same ? p.doc.fresh : { ...conv.fresh } });
     }
   };

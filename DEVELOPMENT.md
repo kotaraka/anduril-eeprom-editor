@@ -4,8 +4,8 @@ Working notes for picking the project up again: where things stand, how the
 pieces fit, the firmware details the UI depends on, and what is still open.
 
 Site: https://kotaraka.github.io/anduril-eeprom-editor/  
-Version: 1.2.0 (`app/package.json`). The app shows it on the start screen.
-Tag `v1.1` (commit 50e49cb) is the last version before presets; its release has the portable HTML.
+Version: 1.5.0 (`app/package.json`). The app shows it on the start screen.
+Tags with releases (portable HTML attached): `v1.1` (before presets), `v1.2` (presets), `v1.5` (read from light).
 
 ## Status (2026-12-12)
 
@@ -14,7 +14,7 @@ Tag `v1.1` (commit 50e49cb) is the last version before presets; its release has 
   builds, all compiling with 0 errors.
 - Plus one unofficial entry, "Loneoceans (unofficial)": the loneoceans fork
   (trunk 028c70c), 19 Hank/FireFlies Lume lights only. See *Unofficial forks*.
-- 39 tests pass (`npm test`), and the coverage audit runs over every build.
+- 46 tests pass (`npm test`), and the coverage audit runs over every build.
 - Deploys to Pages on every push to `main`.
 - Not done yet:
   - No GitHub release yet: run the *Release* workflow by hand with version `1.0`.
@@ -106,6 +106,33 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 - In the editor header: Save preset (lavender) and Load preset (mint). Save
   lists every setting grouped by tab. "Changed from default" leaves out
   calibration (voltage correction, thermal offset).
+
+## Read from light (zeroflow's widget)
+
+- `app/src/core/light.ts` and `ReadLight` in `app.tsx`. The widget module
+  (`WIDGET_URL`, zeroflow.github.io, `widget/v1`) is imported the first time the
+  screen opens. One `<anduril-light>` element is kept for the whole session
+  (parked in a hidden `#light-holder` div between screens), so its connection
+  and backup survive for a later write.
+- `identify()` turns `read()`'s result into a map:
+  - finds the release whose date is the light's build date, for its model;
+  - checks the widget's layout (when it has one) field by field against ours;
+  - checks that the EEPROM fits.
+  On an exact fit it opens straight in the editor; otherwise it goes to the
+  Open dialog preselected. A light that never saved (no 0xA5) opens with its
+  build's defaults and a note.
+- Testing without hardware: in the widget repo run `npm ci --ignore-scripts &&
+  npx vite --port 5174`. Serve the app (`npx vite preview`), and in Playwright
+  route `https://zeroflow.github.io/**` to localhost:5174 (strip
+  `/anduril-webflasher`, add `access-control-allow-origin: *`, block service
+  workers). Open the app with the widget's fake-light query, e.g.
+  `?fake=attiny1634&hex=hank-emisar-2ch-fet&settings=saved`,
+  `?fake=avr32dd20&hex=hank-lume-x1` (never saved), or
+  `?fake=attiny1634&vendor=hank-emisar-d4v2&settings=saved` (vendor build).
+- Writing to the light is not built yet. The widget's `write()` only accepts
+  builds in its catalog (r2025-07-07, r2026-09-12, r2026-10-26, r2026-12-11, or
+  an identical layout). A request for an EEPROM-only write for other builds is
+  drafted for the author.
 
 ## Firmware facts the UI relies on
 

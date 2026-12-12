@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Reading a light with zeroflow's <anduril-light> widget, and finding the
+// map for what it returned.
+
+import {
+  ALIASES, candidatesFor, makeBuild, type Build, type MapFile, type Release,
+} from './maps';
+import { countInvalid } from './catalog';
+
+export const WIDGET_URL = 'https://zeroflow.github.io/anduril-webflasher/widget/v1/anduril-light.js';
+
+/** The parts of read()'s result we use (docs/widget.md in anduril-webflasher). */
+export interface LightRead {
+  model: string | null;
+  build: string | null;          // YYYY-MM-DD from the version string
+  mcu: string;
+  name: string | null;
+  serial: string | null;
+  eeprom: Uint8Array;
+  layout: { eepStart: number; size: number; fields: { name: string; offset: number; type: string; count: number }[] } | null;
+  evidence: 'identical' | 'defaults' | null;
+  catalogError: string | null;
+}
+
+export interface Identified {
+  release: Release | null;
+  build: Build | null;
+  exact: boolean;               // the EEPROM fits this map with nothing out of range
+  neverSaved?: boolean;         // no 0xA5 marker: the light runs on the build's defaults
+  layoutAgrees: boolean | null; // the flasher's layout for this build matches ours (null: it had none)
+  note: string;                 // one line for the user
+  preset?: { model: string; ref: string; into: string; target: string };
+}
+
+const TYPE_SIZE: Record<string, number> = { u8: 1, i8: 1, u16: 2, i16: 2, u32: 4, i32: 4 };
+
+/** Does the flasher's layout put every field where ours does? */
+export function layoutAgrees(b: Build, layout: NonNullable<LightRead['layout']>): boolean {
+  if (layout.eepStart + 1 !== b.base || layout.size !== b.configSize) return false;
+  return layout.fields.every((f) => {
+    const ours = b.byKey.get(ALIASES[f.name] ?? f.name);
+    const size = (TYPE_SIZE[f.type] ?? 0) * f.count;
+    return !!ours && ours.offset === f.offset && (!size || ours.size === size);
+  });
+}
+
+/** Pick the release and light the editor should open a read EEPROM with. */
+export function identify(maps: MapFile, r: LightRead): Identified {
+  const model = r.model;
+  if (!model || !maps.releases.some((x) => x.targets.some((t) => t.model === model))) {
+    return { release: null, build: null, exact: false, layoutAgrees: null,
+             note: model ? `Model ${model} is not in the editor's maps.` : 'The light did not report a model number.' };
+  }
+  // official releases first, then unreleased, then forks (maps.releases is already in that order)
+  const rel = maps.releases.find((x) => x.date === r.build && x.targets.some((t) => t.model === model)) ?? null;
+  if (!rel) {
+    return { release: null, build: null, exact: false, layoutAgrees: null,
+             note: `No release from ${r.build ?? 'an unknown date'} for model ${model}; choose the release in the next step.`,
+             preset: { model, ref: '', into: '', target: '' } };
+  }
+  const b = makeBuild(maps, rel, rel.targets.find((t) => t.model === model)!);
+  const agrees = r.layout ? layoutAgrees(b, r.layout) : null;
+  const neverSaved = r.eeprom[b.base - 1] !== 0xa5;
+  const c = candidatesFor(maps, r.eeprom, countInvalid)
+    .find((x) => x.release.ref === rel.ref && x.target.model === model);
+  const fits = neverSaved || (!!c && c.exact && c.invalid === 0);
+  const exact = fits && agrees !== false;
+  const preset = { model, ref: rel.ref, into: rel.ref, target: '' };
+  const note = agrees === false
+    ? `The flasher's layout for this build differs from the ${rel.ref} map; check the release in the next step.`
+    : !fits ? `The EEPROM doesn't fit the ${rel.ref} map cleanly; check the release in the next step.`
+    : neverSaved ? `The light has never saved its settings, so it runs on the ${rel.ref} defaults.`
+    : `Matches the ${rel.ref} map for model ${model}.`;
+  return { release: rel, build: b, exact, neverSaved, layoutAgrees: agrees, note, preset };
+}
+
+let loading: Promise<void> | null = null;
+
+/** Load the widget once, on first use. */
+export function loadWidget(url = WIDGET_URL): Promise<void> {
+  loading ??= import(/* @vite-ignore */ url)
+    .then(() => customElements.whenDefined('anduril-light'))
+    .then(() => undefined)
+    .catch((e) => { loading = null; throw e; });
+  return loading;
+}

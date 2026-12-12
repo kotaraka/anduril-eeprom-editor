@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { defaultSettings, findBuild, imageFromSettings, type Build, type MapFile } from '../src/core/maps';
+import { identify, layoutAgrees, type LightRead } from '../src/core/light';
+
+const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
+
+// the flasher's layout format, made from one of our builds
+const flasherLayout = (b: Build) => ({
+  eepStart: b.base - 1, size: b.configSize,
+  fields: b.fields.map((f) => ({ name: f.raw, offset: f.offset, type: (f.signed ? 'i' : 'u') + 8 * (f.esize || f.size), count: f.count })),
+});
+
+const light = (b: Build, over: Partial<LightRead> = {}): LightRead => ({
+  model: b.target.model, build: b.release.date, mcu: b.target.mcu, name: b.target.name, serial: null,
+  eeprom: imageFromSettings(b, defaultSettings(b)), layout: flasherLayout(b), evidence: 'identical', catalogError: null, ...over,
+});
+
+describe('read from light', () => {
+  const b = findBuild(maps, 'r2026-12-11', '0135')!;
+
+  it('agrees with a layout made the flasher\'s way', () => {
+    expect(layoutAgrees(b, flasherLayout(b))).toBe(true);
+    const moved = flasherLayout(b);
+    moved.fields[3] = { ...moved.fields[3], offset: moved.fields[3].offset + 1 };
+    expect(layoutAgrees(b, moved)).toBe(false);
+  });
+
+  it('opens straight in the release the build date names', () => {
+    const id = identify(maps, light(b));
+    expect(id.exact).toBe(true);
+    expect(id.release!.ref).toBe('r2026-12-11');
+    expect(id.preset).toEqual({ model: '0135', ref: 'r2026-12-11', into: 'r2026-12-11', target: '' });
+  });
+
+  it('treats a light that never saved its settings as a fit', () => {
+    const id = identify(maps, light(b, { eeprom: new Uint8Array(b.target.eepromSize).fill(0xff) }));
+    expect(id.exact).toBe(true);
+    expect(id.note).toMatch(/never saved/);
+  });
+
+  it('asks for the release when the build date is not a release', () => {
+    const id = identify(maps, light(b, { build: '2026-11-30' }));
+    expect(id.exact).toBe(false);
+    expect(id.preset).toEqual({ model: '0135', ref: '', into: '', target: '' });
+  });
+
+  it('asks when the flasher\'s layout disagrees with the map', () => {
+    const lay = flasherLayout(b);
+    lay.size += 1;
+    const id = identify(maps, light(b, { layout: lay }));
+    expect(id.exact).toBe(false);
+    expect(id.layoutAgrees).toBe(false);
+  });
+
+  it('works without a layout from the flasher (build not in its catalog)', () => {
+    const old = findBuild(maps, 'r2023-12-03', '0135')!;
+    const id = identify(maps, light(old, { layout: null, evidence: null }));
+    expect(id.exact).toBe(true);
+    expect(id.layoutAgrees).toBe(null);
+  });
+
+  it('reports an unknown model', () => {
+    const id = identify(maps, light(b, { model: '9999' }));
+    expect(id.preset).toBeUndefined();
+    expect(id.note).toMatch(/9999/);
+  });
+});

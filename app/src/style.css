@@ -285,3 +285,8 @@ input[type=range].temp::-moz-range-thumb { width: 16px; height: 16px; border-rad
 .presetrow .ferr { margin-top: 2px; }
 .presetfoot { align-items: flex-end; }
 .presetgroup { display: inline-flex; gap: 4px; margin-right: 10px; }
+/* read from light */
+.lightbox { min-height: 60px; }
+anduril-light { --anduril-accent: var(--accent); --anduril-font: inherit; display: block; }
+.lightresult { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; background: #FBFAF7; }
+.lightresult.good { border-color: #86C99A; background: #F1F9F3; }
