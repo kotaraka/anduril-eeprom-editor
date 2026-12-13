@@ -361,3 +361,8 @@ anduril-light { --anduril-accent: var(--accent); --anduril-font: inherit; displa
   .hdractions .btn { padding: 9px 6px; font-size: 14px; }
 }
 @media (min-width: 721px) { .hdractions .hreset { grid-column: 2; } }
+.rawline { grid-column: 1 / 3; display: flex; justify-content: space-between; align-items: center; }
+@media (min-width: 721px) {
+  .tab.raw { row-gap: 0; }
+  .rawline { margin: 12px -14px 0; padding: 10px 14px 0; border-top: 1px solid var(--line); }
+}

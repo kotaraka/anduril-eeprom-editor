@@ -945,8 +945,8 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
             return (
               <button class={'tab raw' + (cur === 'raw' ? ' on' : '')} onClick={() => setTab('raw')}><span class="tablabel"><TabIcon id="raw" />Raw bytes</span>
                 <span />
-                <span class="rawchanged">changed from default</span>
-                <span class="badge" title="settings changed from default, all tabs">{total}</span></button>
+                <span class="rawline"><span class="rawchanged">changed from default</span>
+                  <span class="badge" title="settings changed from default, all tabs">{total}</span></span></button>
             );
           })()}
         </nav>
