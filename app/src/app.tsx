@@ -908,7 +908,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
       </header>
       {doc.note && <div class="banner">{doc.note}</div>}
       {b.release.unofficial && (
-        <div class="banner">Unofficial firmware: map from the {relShort(b.release)} fork of Anduril, commit {b.release.commit} ({b.release.date}).
+        <div class="banner">Unofficial firmware: map from the {relShort(b.release).replace(/ \d{4}$/, '')} fork of Anduril, commit {b.release.commit} ({b.release.date}){b.release.label?.includes('before') ? ', the layout of lights built before February 2026' : ''}.
           To move these settings to an official ToyKeeper release after a firmware upgrade, click <b>{b.target.name} - {relLabel(b.release)}</b> above.</div>
       )}
       {b.release.unreleased && (
