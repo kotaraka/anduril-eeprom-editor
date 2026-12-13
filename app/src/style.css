@@ -366,5 +366,4 @@ anduril-light { --anduril-accent: var(--accent); --anduril-font: inherit; displa
   .tab.raw { row-gap: 0; }
   .rawline { margin: 12px -14px 0; padding: 10px 14px 0; border-top: 1px solid var(--line); }
 }
-.startcredit { margin-bottom: -14px; }
 .startcredit a { color: inherit; }

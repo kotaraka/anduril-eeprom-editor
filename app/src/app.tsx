@@ -285,8 +285,8 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
               Clear recent</button>
           </section>
         )}
-        <p class="dim small startcredit"><a href="https://zeroflow.github.io/anduril-webflasher/" target="_blank" rel="noopener noreferrer">Anduril Web Flasher</a> by Zeroflow</p>
-        <p class="dim small">Files never leave this device. Maps are generated from
+        <p class="dim small startcredit"><a href="https://zeroflow.github.io/anduril-webflasher/" target="_blank" rel="noopener noreferrer">Anduril Web Flasher</a> by Zeroflow<br />
+          Files never leave this device. Maps are generated from
           ToyKeeper's Anduril source for every release and light. · v{__VERSION__.replace(/\.0$/, '')}{__BUILD__ && ` (${__BUILD__})`}</p>
       </main>
     </div>
