@@ -285,6 +285,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
               Clear recent</button>
           </section>
         )}
+        <p class="dim small startcredit"><a href="https://zeroflow.github.io/anduril-webflasher/" target="_blank" rel="noopener noreferrer">Anduril Web Flasher</a> by Zeroflow</p>
         <p class="dim small">Files never leave this device. Maps are generated from
           ToyKeeper's Anduril source for every release and light. · v{__VERSION__.replace(/\.0$/, '')}{__BUILD__ && ` (${__BUILD__})`}</p>
       </main>
@@ -505,9 +506,8 @@ function useLightWidget(box: { current: HTMLDivElement | null }) {
 const LightCredit = () => (
   <p class="dim small lightcredit">Reading and writing the light's EEPROM is provided by zeroflow's{' '}
     <a href="https://github.com/zeroflow/anduril-webflasher" target="_blank" rel="noopener noreferrer">anduril-webflasher</a>{' '}
-    widget (<a href="https://github.com/zeroflow/anduril-webflasher/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT licence</a>), built into this editor.<br />
-    This editor only shows and edits the settings it returns.<br />
-    <a href="https://zeroflow.github.io/anduril-webflasher/" target="_blank" rel="noopener noreferrer">Anduril Web Flasher</a> by Zeroflow</p>
+    widget (MIT licence), built into this editor.<br />
+    This editor only shows and edits the settings it returns.</p>
 );
 
 const WRITE_HINTS: Record<string, string> = {
