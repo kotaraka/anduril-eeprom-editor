@@ -531,16 +531,17 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
   const [err, setErr] = useState('');
   const [done, setDone] = useState<EepromWriteResult | null>(null);
   const [plan, setPlan] = useState<Extract<LightWritePlan, { ok: true }> | null>(null);
+  const [report, setReport] = useState('');
   const supported = 'serial' in navigator || 'usb' in navigator;
 
   const write = async () => {
-    setErr(''); setDone(null); setPlan(null); setBusy(true);
+    setErr(''); setReport(''); setDone(null); setPlan(null); setBusy(true);
     try {
       const el = lightElement();
       // the image is made for the firmware the light runs, so read it first (reused by the write)
       const r = await el.read();
       const pl = planLightWrite(p.maps, b, p.doc.settings, r);
-      if (!pl.ok) { setErr(pl.reason); return; }
+      if (!pl.ok) { setErr(pl.reason); setReport(pl.report ?? ''); return; }
       setPlan(pl);
       if (pl.problems.length) { setErr(`Not written: ${pl.problems.join('; ')}.`); return; }
       const res = await el.writeEeprom({ eeprom: pl.eeprom, madeFor: pl.madeFor, note: pl.note,
@@ -570,7 +571,8 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
       </ul>
       {bad && <div class="banner">Some checks failed. The flasher widget refuses images like this, so fix them first.</div>}
       <div ref={box} class="lightbox">{!ready && !loadErr && <span class="dim small">Loading the flasher widget…</span>}</div>
-      {(loadErr || err) && <p class="error">{loadErr || err}</p>}
+      {(loadErr || err) && <p class="error">{loadErr || err}
+        {report && <> <a href={report} target="_blank" rel="noopener noreferrer">Report this build</a> so the editor can learn it.</>}</p>}
       {plan && (plan.convertedFrom || plan.layoutMode === 'advise') && (
         <div class="banner">
           {plan.convertedFrom && <>The light runs {relLabel(plan.build.release)}, so the settings were carried over from {relLabel(plan.convertedFrom.release)} by meaning

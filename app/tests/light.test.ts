@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, imageFromSettings, type Build, type MapFile } from '../src/core/maps';
-import { buildText, commitOf, identify, layoutAgrees, lightDefaults, madeForDates, planLightWrite, segmentHex, type LightRead } from '../src/core/light';
+import { buildText, commitOf, identify, layoutAgrees, lightDefaults, madeForDates, planLightWrite, reportUrl, segmentHex, type LightRead } from '../src/core/light';
 import { parseHex } from '../src/core/hex';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
@@ -201,5 +201,39 @@ describe('planLightWrite (writeEeprom)', () => {
     expect(lines[0].slice(0, 9)).toBe(':10000300');
     expect(lines.at(-2)!.slice(0, 9)).toBe(':05002300');
     expect(lines.at(-1)).toBe(':00000001FF');
+  });
+});
+
+describe('a Loneoceans commit newer than the maps', () => {
+  const lo = findBuild(maps, 'loneoceans', '0461')!;
+  const blank = new Uint8Array(lo.target.eepromSize).fill(0xff);
+  const unknown = (eeprom: Uint8Array) => light(lo, { build: '0.1a2b3c4', layout: null, evidence: null as never, eeprom, serial: 'SECRET1' });
+
+  it('is only a best guess on read when the light never saved', () => {
+    const id = identify(maps, unknown(blank));
+    expect(id.release!.ref).toBe('loneoceans');
+    expect(id.exact).toBe(false);
+    expect(id.note).toMatch(/best guess/);
+  });
+
+  it('is refused on write when the light never saved, with a report link', () => {
+    const p = planLightWrite(maps, lo, defaultSettings(lo), unknown(blank));
+    expect(p.ok).toBe(false);
+    if (p.ok) return;
+    expect(p.reason).toMatch(/newer than the editor's maps/);
+    expect(p.reason).not.toMatch(/workflow/i);
+    expect(p.report).toMatch(/^https:\/\/github\.com\/kotaraka\/anduril-eeprom-editor\/issues\/new\?title=/);
+    expect(decodeURIComponent(p.report!)).toMatch(/0461\.0\.1a2b3c4/);
+  });
+
+  it('is written in advise mode when the light\'s saved settings fit the map', () => {
+    const p = planLightWrite(maps, lo, defaultSettings(lo), unknown(imageFromSettings(lo, defaultSettings(lo))));
+    expect(p.ok && p.layoutMode).toBe('advise');
+  });
+
+  it('reports the version, not the serial number', () => {
+    const u = decodeURIComponent(reportUrl(unknown(blank)));
+    expect(u).toMatch(/Version string: 0461\.0\.1a2b3c4/);
+    expect(u).not.toMatch(/SECRET1/);
   });
 });

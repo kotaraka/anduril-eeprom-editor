@@ -5,10 +5,13 @@ name: Update EEPROM maps
 # in tools/extract/forks.json are rebuilt from the tip of their branch, for
 # the listed lights only.  Commits the result to main when anything changed,
 # which redeploys the site.
+#
+# It runs daily, but the scheduled run only rebuilds when ToyKeeper's tags or
+# trunk, or a fork's branch, moved since the last build (upstream-state.txt).
 
 on:
   schedule:
-    - cron: '17 6 * * 1'   # weekly
+    - cron: '17 6 * * *'   # daily; skipped when nothing moved upstream
   workflow_dispatch:
 
 permissions:
@@ -25,21 +28,42 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: What moved upstream
+        id: up
+        run: |
+          {
+            git ls-remote https://github.com/ToyKeeper/anduril.git 'refs/tags/r2*' refs/heads/trunk
+            python3 -c "import json; [print(f['repo'], f.get('commit') or f['branch']) for f in json.load(open('tools/extract/forks.json'))]" |
+              while read -r repo ref; do
+                if [ ${#ref} -eq 40 ]; then echo "$ref pinned $repo"; else git ls-remote "$repo" "refs/heads/$ref"; fi
+              done
+          } | sort > tools/extract/upstream-state.txt
+          # (git status, not git diff: the first run's file isn't tracked yet)
+          if [ "${{ github.event_name }}" = schedule ] && [ -z "$(git status --porcelain -- tools/extract/upstream-state.txt)" ]; then
+            echo "nothing moved upstream since the last build"; echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v6
+        if: steps.up.outputs.run == 'true'
         with:
           node-version: 22
       - name: Toolchain
+        if: steps.up.outputs.run == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-avr avr-libc binutils-avr
           pip install pyelftools
       - name: Anduril source
+        if: steps.up.outputs.run == 'true'
         run: git clone --filter=blob:none https://github.com/ToyKeeper/anduril.git ../anduril
       - uses: actions/cache@v5
+        if: steps.up.outputs.run == 'true'
         with:
           path: ../dfp-zip
           key: dfp-${{ env.ATTINY_DFP }}-${{ env.AVRDD_DFP }}
       - name: Device packs
+        if: steps.up.outputs.run == 'true'
         run: |
           mkdir -p ../dfp-zip ../dfp/attiny1616 ../dfp/avrdd
           cd ../dfp-zip
@@ -48,18 +72,28 @@ jobs:
           unzip -qo "$ATTINY_DFP" -d ../dfp/attiny1616
           unzip -qo "$AVRDD_DFP" -d ../dfp/avrdd
       - name: Extract maps
+        if: steps.up.outputs.run == 'true'
         run: tools/extract/update-maps.sh ../anduril ../dfp "$SINCE"
       - name: Test against the new maps
+        if: steps.up.outputs.run == 'true'
         working-directory: app
         run: npm ci && npm test
       - name: Commit if changed
+        if: steps.up.outputs.run == 'true'
         run: |
-          if git diff --quiet -- app/src/data tools/extract/releases.json tools/extract/forks-meta.json tools/extract/forks-history.json; then
-            echo "maps unchanged"; exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app/src/data tools/extract/releases.json tools/extract/forks-meta.json tools/extract/forks-history.json
+          if git diff --quiet -- app/src/data tools/extract/releases.json tools/extract/forks-meta.json tools/extract/forks-history.json; then
+            echo "maps unchanged"
+            # remember what was built, so the next scheduled run can skip
+            if [ -n "$(git status --porcelain -- tools/extract/upstream-state.txt)" ]; then
+              git add tools/extract/upstream-state.txt
+              git commit -m "Maps checked against upstream: unchanged"
+              git push
+            fi
+            exit 0
+          fi
+          git add app/src/data tools/extract/releases.json tools/extract/forks-meta.json tools/extract/forks-history.json tools/extract/upstream-state.txt
           git commit -m "Update EEPROM maps"
           git push
           # pushes made with GITHUB_TOKEN don't trigger workflows; start the deploy directly

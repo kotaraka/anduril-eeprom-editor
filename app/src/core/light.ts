@@ -3,7 +3,7 @@
 // map for what it returned.
 
 import {
-  ALIASES, candidatesFor, configFromImage, decodeConfig, defaultSettings, imageFromSettings, makeBuild,
+  ALIASES, candidatesFor, configFromImage, decodeConfig, defaultSettings, imageFromSettings, makeBuild, relShort,
   type Build, type MapFile, type Release, type Settings,
 } from './maps';
 import { countInvalid, fromSemantic, meaningSignature, metaFor, toSemantic, validate } from './catalog';
@@ -78,6 +78,9 @@ function forkFits(maps: MapFile, rel: Release, model: string, r: LightRead): boo
   return !!c && c.exact && c.invalid === 0;
 }
 
+/** A fork's name without the year of an older layout ("Loneoceans 2025" -> "Loneoceans"). */
+const forkName = (rel: Release) => relShort(rel).replace(/ \d{4}$/, '');
+
 export function identify(maps: MapFile, r: LightRead): Identified {
   const model = r.model;
   if (!model || !maps.releases.some((x) => x.targets.some((t) => t.model === model))) {
@@ -108,9 +111,14 @@ export function identify(maps: MapFile, r: LightRead): Identified {
   const c = candidatesFor(maps, r.eeprom, countInvalid)
     .find((x) => x.release.ref === rel.ref && x.target.model === model);
   const fits = neverSaved || (!!c && c.exact && c.invalid === 0);
-  const exact = fits && agrees !== false;
+  // a fork commit the widget doesn't recognise is newer than the maps: its layout is a guess,
+  // which only a saved EEPROM that fits the map can confirm
+  const guess = !!commit && !r.layout && neverSaved;
+  const exact = fits && agrees !== false && !guess;
   const preset = { model, ref: rel.ref, into: rel.ref, target: '' };
-  const note = agrees === false
+  const note = guess
+    ? `The flasher doesn't recognise this ${forkName(rel)} build (commit ${commit}), which is likely newer than the editor's maps, and the light has never saved settings that could confirm the layout. The ${relShort(rel)} map is a best guess; check the release in the next step.`
+    : agrees === false
     ? `The flasher's layout for this build differs from the ${rel.ref} map; check the release in the next step.`
     : !fits ? `The EEPROM doesn't fit the ${rel.ref} map cleanly; check the release in the next step.`
     : neverSaved ? `The light has never saved its settings, so it runs on the ${rel.ref} defaults.`
@@ -175,7 +183,7 @@ export interface PlannedChange { label: string; from: string; to: string }
 
 /** What Write To Light sends to the widget's writeEeprom(), or why the editor won't. */
 export type LightWritePlan =
-  | { ok: false; reason: string }
+  | { ok: false; reason: string; report?: string }   // report: a link to tell the editor's author
   | {
       ok: true;
       build: Build;                     // the map of the firmware the light runs
@@ -208,8 +216,17 @@ function lightSettings(b: Build, r: LightRead): Settings {
   return r.eeprom[b.base - 1] === 0xa5 ? decodeConfig(b, configFromImage(b, r.eeprom)) : lightDefaults(b, r);
 }
 
+/** A new issue on the editor's repo about a build it doesn't know, with the light's version filled in. */
+export function reportUrl(r: LightRead): string {
+  const version = `${r.model}.${r.build}`;
+  const body = `The flasher widget didn't recognise this build, and the editor has no map it can confirm.\n\n`
+    + `- Model: ${r.model}${r.name ? ` (${r.name})` : ''}\n- Version string: ${version}\n- MCU: ${r.mcu}\n\n(Reported from Write To Light.)`;
+  return 'https://github.com/kotaraka/anduril-eeprom-editor/issues/new?title='
+    + encodeURIComponent(`Unknown build: ${r.model} ${buildText(r.build)}`) + '&body=' + encodeURIComponent(body);
+}
+
 /** Which map describes the firmware the light runs, for a file made with build `b`. */
-function lightBuild(maps: MapFile, b: Build, r: LightRead): Build | string {
+function lightBuild(maps: MapFile, b: Build, r: LightRead): Build | { reason: string; report?: string } {
   const model = r.model!;
   const of = (rel: Release) => makeBuild(maps, rel, rel.targets.find((t) => t.model === model)!);
   if (r.layout) {
@@ -218,15 +235,22 @@ function lightBuild(maps: MapFile, b: Build, r: LightRead): Build | string {
     const id = identify(maps, r);
     if (id.release && layoutAgrees(of(id.release), r.layout)) return of(id.release);
     const any = maps.releases.find((rel) => rel.targets.some((t) => t.model === model) && layoutAgrees(of(rel), r.layout!));
-    return any ? of(any) : `The flasher's settings layout for this light's firmware (${model} ${buildText(r.build)}) differs from every map in the editor.`;
+    return any ? of(any) : { reason: `The flasher's settings layout for this light's firmware (${model} ${buildText(r.build)}) differs from every map in the editor.`, report: reportUrl(r) };
   }
   // the widget doesn't know this firmware: the editor's map for it has to come from its version
   const id = identify(maps, r);
+  const commit = commitOf(r.build);
+  if (id.release && commit && !id.exact) {
+    // a fork commit newer than the maps: only a saved EEPROM that fits the map confirms its layout
+    return { reason: `The flasher doesn't recognise this ${forkName(id.release)} build (${model} commit ${commit}), which is newer than the editor's maps, `
+      + `and the light's memory can't confirm which settings layout it uses. The maps are updated daily, so try again in a day or two, `
+      + `or save the file and write it with avrdude.`, report: reportUrl(r) };
+  }
   if (id.release) return of(id.release);
   // or the file's own build, when the light's EEPROM is laid out exactly like it
   const c = candidatesFor(maps, r.eeprom, countInvalid).find((x) => x.release.ref === b.release.ref && x.target.model === model);
   if (r.eeprom[b.base - 1] === 0xa5 && c && c.exact && c.invalid === 0) return b;
-  return `Neither the flasher nor the editor knows the settings of this light's firmware (${model} ${buildText(r.build)}). Save the file and write it with avrdude instead.`;
+  return { reason: `Neither the flasher nor the editor knows the settings of this light's firmware (${model} ${buildText(r.build)}). Save the file and write it with avrdude instead.`, report: reportUrl(r) };
 }
 
 /**
@@ -241,7 +265,7 @@ export function planLightWrite(maps: MapFile, b: Build, s: Settings, r: LightRea
   }
   if (!r.build) return { ok: false, reason: 'The light reports no firmware version, so the image cannot be made for it.' };
   const t = lightBuild(maps, b, r);
-  if (typeof t === 'string') return { ok: false, reason: t };
+  if ('reason' in t) return { ok: false, ...t };
 
   const now = lightSettings(t, r);
   let settings = s, convertedFrom: Build | null = null, lost: string[] = [];

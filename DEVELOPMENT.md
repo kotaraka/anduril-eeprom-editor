@@ -88,6 +88,11 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   - a fork is always its own compatibility group;
   - on a tie the official release is picked first;
   - the Move box says "Stay on Loneoceans" when the file came from the fork.
+- The Maps workflow runs daily, but a scheduled run first lists ToyKeeper's tags
+  and trunk and each fork's branch (`git ls-remote`) into
+  `tools/extract/upstream-state.txt` and stops when that file is unchanged, so
+  it only rebuilds after something moved upstream. Run it by hand to force a
+  rebuild.
 - Loneoceans history (checked 2026-12-13 over all 24 commits since July 2024):
   - Layout changed once, at 30c0e77 (2026-02-15, "roll in some Anduril
     updates"), for every model that existed then (0281, 0282, 0443, 0444,
@@ -196,6 +201,11 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
      list of changes against the light's settings (max 500 characters);
   4. the result shows the widget's changes when `layoutChecked`, else the
      editor's, plus any `layoutWarnings`.
+  A fork commit the widget doesn't recognise (newer than the maps) is a guess:
+  `identify()` sends it to the Open dialog when the light never saved, and
+  `planLightWrite()` refuses it unless the light's saved EEPROM fits the map
+  exactly. Refusals carry `reportUrl()`, a prefilled new issue on the repo
+  (model, version string, MCU; never the serial).
   The old `write()` with `madeForDates()` retries is no longer used
   (`madeForDates` is kept, with its tests).
 - Testing without hardware: build the widget with its fake lights,
