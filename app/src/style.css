@@ -334,3 +334,4 @@ anduril-light { --anduril-accent: var(--accent); --anduril-font: inherit; displa
 /* ramp rows: floor and ceiling line up across rows; the third column fits its content */
 @media (min-width: 721px) { .rampgrid { grid-template-columns: 110px 110px auto; } }
 @media (max-width: 720px) { .inline.nowrap { flex-wrap: wrap; } }
+.infoicon { width: 15px; height: 15px; vertical-align: -3px; margin-right: 5px; flex: none; }

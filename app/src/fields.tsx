@@ -2,6 +2,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Build, Settings, Value } from './core/maps';
+import { TabIcon } from './icons';
 import {
   AW2016_ROWS, COLOR_SWATCH, PATTERN_HELP, aux1Join, aux1Patterns, aux1Split,
   auxColors, auxPatterns, auxrgbJoin, auxrgbSplit, channels, d4kHueText, rampSize, stepLevels, strobesInOrder,
@@ -498,7 +499,7 @@ export function RampGroup(p: { build: Build; idx: number; all: Settings; def: Se
             <span class="inline nowrap">
               <Num value={get('ramp_stepss')} min={1} max={rs} label={`${label} steps`}
                 changed={get('ramp_stepss') !== dget('ramp_stepss')} onInput={(n) => put('ramp_stepss', n)} />
-              {p.idx === 1 && <button type="button" class="btn small" onClick={(e) => { e.preventDefault(); setShowLevels(true); }}>Ramp levels</button>}
+              {p.idx === 1 && <button type="button" class="btn small" onClick={(e) => { e.preventDefault(); setShowLevels(true); }}><TabIcon id="info" cls="infoicon" />Ramp levels</button>}
             </span></label>
       )}
       {showLevels && <StepLevelsDialog floor={get('ramp_floors')} ceil={get('ramp_ceils')} steps={get('ramp_stepss')}

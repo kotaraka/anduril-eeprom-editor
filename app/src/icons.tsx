@@ -14,11 +14,12 @@ const PATHS: Record<string, JSX.Element> = {
   battery: <><rect x="2.5" y="7" width="17" height="10" rx="2" /><path d="M21.5 10.5v3" />
     <path d="M6.5 10.5v3M10 10.5v3M13.5 10.5v3" /></>,
   thermal: <><path d="M10 13.6V5a2 2 0 0 1 4 0v8.6a4 4 0 1 1-4 0z" /><path d="M12 9.5v6.5" /><path d="M17 6h2M17 9.5h2" /></>,
+  info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5" /><circle cx="12" cy="7.8" r="0.6" /></>,
   raw: <><rect x="6.5" y="4" width="11" height="16" rx="2" />
     <path d="M3.5 8h3M3.5 12h3M3.5 16h3M17.5 8h3M17.5 12h3M17.5 16h3" /><circle cx="9.5" cy="7.5" r="0.6" /></>,
 };
 
-export const TabIcon = ({ id }: { id: string }) => (
-  <svg class="tabicon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+export const TabIcon = ({ id, cls = 'tabicon' }: { id: string; cls?: string }) => (
+  <svg class={cls} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
     stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{PATHS[id]}</svg>
 );
