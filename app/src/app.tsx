@@ -44,6 +44,7 @@ interface Doc {
   extra?: { from: number; to: number } | null;  // file bytes past the settings, kept as-is
   marker?: number;   // set when the marker byte was edited on the Raw bytes tab
   note?: string;     // one-line info banner, e.g. about where the file came from
+  blankLight?: boolean; // read from a light with no 0xA5 marker; the note goes once it is written
 }
 
 /** The full EEPROM image for a document, including an edited marker byte. */
@@ -182,7 +183,8 @@ export function App() {
           if (id.exact && b && id.preset && id.neverSaved) {
             // a light that never saved runs on its build's defaults: show those, with the marker set
             openDoc({ build: b, settings: defaultSettings(b), image: r.eeprom, fileName, recordLength: 32,
-              note: `This light has never saved its settings (no 0xA5 marker), so it runs on the ${relShort(b.release)} defaults shown here. Saving or writing adds the marker.` },
+              note: `This light has never saved its settings (no 0xA5 marker), so it runs on the ${relShort(b.release)} defaults shown here. Saving or writing adds the marker.`,
+              blankLight: true },
               { hex: writeHex(r.eeprom, 32), sel: id.preset });
           }
           else if (id.exact && b && id.preset) openPicked(b, null, true, id.preset, r.eeprom, fileName, 32);
@@ -511,7 +513,7 @@ const WRITE_HINTS: Record<string, string> = {
   'light-changed': 'The light\'s settings changed after it was read. Nothing was written; press Write again.',
 };
 
-function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void }) {
+function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const { ready, loadErr } = useLightWidget(box);
   const b = p.doc.build;
@@ -531,6 +533,7 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void }) {
       const tryWrite = async (build: string) => {
         try {
           setDone(await el.write({ eeprom, madeFor: { model: b.target.model, build } }));
+          p.onWritten?.();
           return true;
         } catch (e) {
           if ((e as { code?: string }).code === 'unknown-build') { setErr((e as Error).message); return false; }
@@ -1008,7 +1011,8 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
       </div>
       {dialog === 'export' && <ExportDialog doc={doc} onClose={() => setDialog('')} />}
       {dialog === 'presetSave' && <SavePresetDialog doc={doc} onClose={() => setDialog('')} />}
-      {dialog === 'write' && <WriteLight maps={p.maps} doc={doc} onClose={() => setDialog('')} />}
+      {dialog === 'write' && <WriteLight maps={p.maps} doc={doc} onClose={() => setDialog('')}
+        onWritten={() => { if (doc.blankLight) p.setDoc({ ...doc, note: undefined, blankLight: undefined }); }} />}
       {preset && <ApplyPresetDialog doc={doc} preset={preset.file} fileName={preset.name}
         onClose={() => setPreset(null)}
         onApply={(next) => { p.setDoc({ ...doc, settings: next }); setPreset(null); }} />}
@@ -1230,10 +1234,10 @@ function SwitchDialog(p: { maps: MapFile; doc: Doc; initialRef?: string | null; 
   const apply = () => {
     if (!to || !conv) return;
     if (mode === 'bytes' && sameLayout) {
-      p.onApply({ ...p.doc, build: to, note: undefined });
+      p.onApply({ ...p.doc, build: to, note: undefined, blankLight: undefined });
     } else {
       const same = meaningSignature(from) === meaningSignature(to) && from.target.model === to.target.model;
-      p.onApply({ ...p.doc, build: to, note: undefined, settings: conv.settings, image: null, extra: null,
+      p.onApply({ ...p.doc, build: to, note: undefined, blankLight: undefined, settings: conv.settings, image: null, extra: null,
                   fresh: same ? p.doc.fresh : { ...conv.fresh } });
     }
   };
