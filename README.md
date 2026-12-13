@@ -80,7 +80,7 @@ built before February 2026 use an older Loneoceans layout, listed as
 Loneoceans has no release tags, so a light can carry the defaults of any commit.
 `tools/extract/fork-history.py` builds every commit since July 2024 and records
 each distinct set of defaults in `forks-history.json`; the flasher catalog gets
-one entry per version, so the widget recognises lights built from any of them.
+one entry per version, so the widget recognizes lights built from any of them.
 
 What each field means and how it is edited lives in `app/src/core/catalog.ts`.
 

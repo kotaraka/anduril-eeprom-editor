@@ -111,18 +111,18 @@ export function identify(maps: MapFile, r: LightRead): Identified {
   const c = candidatesFor(maps, r.eeprom, countInvalid)
     .find((x) => x.release.ref === rel.ref && x.target.model === model);
   const fits = neverSaved || (!!c && c.exact && c.invalid === 0);
-  // a fork commit the widget doesn't recognise is newer than the maps: its layout is a guess,
+  // a fork commit the widget doesn't recognize is newer than the maps: its layout is a guess,
   // which only a saved EEPROM that fits the map can confirm
   const guess = !!commit && !r.layout && neverSaved;
   const exact = fits && agrees !== false && !guess;
   const preset = { model, ref: rel.ref, into: rel.ref, target: '' };
   const note = guess
-    ? `The flasher doesn't recognise this ${forkName(rel)} build (commit ${commit}), which is likely newer than the editor's maps, and the light has never saved settings that could confirm the layout. The ${relShort(rel)} map is a best guess; check the release in the next step.`
+    ? `The flasher doesn't recognize this ${forkName(rel)} build (commit ${commit}), which is likely newer than the editor's maps, and the light has never saved settings that could confirm the layout. The ${relShort(rel)} map is a best guess; check the release in the next step.`
     : agrees === false
-    ? `The flasher's layout for this build differs from the ${rel.ref} map; check the release in the next step.`
-    : !fits ? `The EEPROM doesn't fit the ${rel.ref} map cleanly; check the release in the next step.`
-    : neverSaved ? `The light has never saved its settings, so it runs on the ${rel.ref} defaults.`
-    : `Matches the ${rel.ref} map for model ${model}.`;
+    ? `The flasher's layout for this build differs from the ${relShort(rel)} map; check the release in the next step.`
+    : !fits ? `The EEPROM doesn't fit the ${relShort(rel)} map cleanly; check the release in the next step.`
+    : neverSaved ? `The light has never saved its settings, so it runs on the ${relShort(rel)} defaults.`
+    : `Matches the ${relShort(rel)} map for model ${model}.`;
   return { release: rel, build: b, exact, neverSaved, layoutAgrees: agrees, note, preset };
 }
 
@@ -219,7 +219,7 @@ function lightSettings(b: Build, r: LightRead): Settings {
 /** A new issue on the editor's repo about a build it doesn't know, with the light's version filled in. */
 export function reportUrl(r: LightRead): string {
   const version = `${r.model}.${r.build}`;
-  const body = `The flasher widget didn't recognise this build, and the editor has no map it can confirm.\n\n`
+  const body = `The flasher widget didn't recognize this build, and the editor has no map it can confirm.\n\n`
     + `- Model: ${r.model}${r.name ? ` (${r.name})` : ''}\n- Version string: ${version}\n- MCU: ${r.mcu}\n\n(Reported from Write To Light.)`;
   return 'https://github.com/kotaraka/anduril-eeprom-editor/issues/new?title='
     + encodeURIComponent(`Unknown build: ${r.model} ${buildText(r.build)}`) + '&body=' + encodeURIComponent(body);
@@ -242,7 +242,7 @@ function lightBuild(maps: MapFile, b: Build, r: LightRead): Build | { reason: st
   const commit = commitOf(r.build);
   if (id.release && commit && !id.exact) {
     // a fork commit newer than the maps: only a saved EEPROM that fits the map confirms its layout
-    return { reason: `The flasher doesn't recognise this ${forkName(id.release)} build (${model} commit ${commit}), which is newer than the editor's maps, `
+    return { reason: `The flasher doesn't recognize this ${forkName(id.release)} build (${model} commit ${commit}), which is newer than the editor's maps, `
       + `and the light's memory can't confirm which settings layout it uses. The maps are updated daily, so try again in a day or two, `
       + `or save the file and write it with avrdude.`, report: reportUrl(r) };
   }

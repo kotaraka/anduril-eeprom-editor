@@ -201,7 +201,7 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
      list of changes against the light's settings (max 500 characters);
   4. the result shows the widget's changes when `layoutChecked`, else the
      editor's, plus any `layoutWarnings`.
-  A fork commit the widget doesn't recognise (newer than the maps) is a guess:
+  A fork commit the widget doesn't recognize (newer than the maps) is a guess:
   `identify()` sends it to the Open dialog when the light never saved, and
   `planLightWrite()` refuses it unless the light's saved EEPROM fits the map
   exactly. Refusals carry `reportUrl()`, a prefilled new issue on the repo

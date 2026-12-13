@@ -453,7 +453,7 @@ function ReadLight(p: { maps: MapFile; onCancel: () => void; onOpen: (r: LightRe
 
   const r = res?.r, id = res?.id;
   const how = r?.evidence === 'identical' ? 'firmware identical to the official build'
-    : r?.evidence === 'defaults' ? 'firmware recognised by its default settings'
+    : r?.evidence === 'defaults' ? 'firmware recognized by its default settings'
     : 'firmware not in the flasher\'s catalog';
   return (
     <div class="page center">
