@@ -797,3 +797,15 @@ export function loadImage(
   }
   return { settings, fresh, extra, fileBytes };
 }
+
+/**
+ * Levels of a stepped ramp, as Anduril's nearest_level() places them: from
+ * the floor to the ceiling (not turbo), floor + i * (ceil - floor) / (steps - 1)
+ * rounded down; a one-step ramp sits halfway between floor and ceiling.
+ */
+export function stepLevels(floor: number, ceil: number, steps: number): number[] {
+  if (steps < 1) return [];
+  if (steps === 1) return [(floor + ceil) >> 1];
+  const range = ceil - floor;
+  return Array.from({ length: steps }, (_, i) => floor + Math.floor((i * range) / (steps - 1)));
+}

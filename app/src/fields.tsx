@@ -1,10 +1,10 @@
 // Editors for each kind of setting.
 import type { JSX } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Build, Settings, Value } from './core/maps';
 import {
   AW2016_ROWS, COLOR_SWATCH, PATTERN_HELP, aux1Join, aux1Patterns, aux1Split,
-  auxColors, auxPatterns, auxrgbJoin, auxrgbSplit, channels, d4kHueText, rampSize, strobesInOrder,
+  auxColors, auxPatterns, auxrgbJoin, auxrgbSplit, channels, d4kHueText, rampSize, stepLevels, strobesInOrder,
   voltCorr, type FieldMeta,
 } from './core/catalog';
 
@@ -479,8 +479,9 @@ export function RampGroup(p: { build: Build; idx: number; all: Settings; def: Se
   const dget = (k: string) => (p.def[k] as number[])[p.idx];
   const put = (k: string, n: number) => p.set(k, (p.all[k] as number[]).map((y, j) => (j === p.idx ? n : y)));
   const label = ['Smooth', 'Stepped', 'Simple UI'][p.idx];
+  const [showLevels, setShowLevels] = useState(false);
   return (
-    <div class="grid3">
+    <div class="grid3 rampgrid">
       <label class="stack"><span class="sub">Floor <span class="dim">({dget('ramp_floors')})</span></span>
         <Num value={get('ramp_floors')} min={1} max={rs} label={`${label} floor`}
           changed={get('ramp_floors') !== dget('ramp_floors')} onInput={(n) => put('ramp_floors', n)} /></label>
@@ -494,9 +495,45 @@ export function RampGroup(p: { build: Build; idx: number; all: Settings; def: Se
             onChange={(n) => put('ramp_stepss', n)} /></label>
       ) : (
         <label class="stack"><span class="sub">Steps <span class="dim">({dget('ramp_stepss')})</span></span>
-          <Num value={get('ramp_stepss')} min={1} max={rs} label={`${label} steps`}
-            changed={get('ramp_stepss') !== dget('ramp_stepss')} onInput={(n) => put('ramp_stepss', n)} /></label>
+            <span class="inline nowrap">
+              <Num value={get('ramp_stepss')} min={1} max={rs} label={`${label} steps`}
+                changed={get('ramp_stepss') !== dget('ramp_stepss')} onInput={(n) => put('ramp_stepss', n)} />
+              {p.idx === 1 && <button type="button" class="btn small" onClick={(e) => { e.preventDefault(); setShowLevels(true); }}>Ramp levels</button>}
+            </span></label>
       )}
+      {showLevels && <StepLevelsDialog floor={get('ramp_floors')} ceil={get('ramp_ceils')} steps={get('ramp_stepss')}
+        onClose={() => setShowLevels(false)} />}
+    </div>
+  );
+}
+
+const MAX_LINES = 30;
+
+/** Which ramp level each step of the stepped ramp lands on (at most 30 lines). */
+function StepLevelsDialog(p: { floor: number; ceil: number; steps: number; onClose: () => void }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') p.onClose(); };
+    addEventListener('keydown', k);
+    return () => removeEventListener('keydown', k);
+  }, []);
+  const lv = stepLevels(p.floor, p.ceil, p.steps);
+  // more than 30 steps: the first 29, then the last one
+  const rows = lv.length <= MAX_LINES ? lv.map((l, i) => [i + 1, l])
+    : [...lv.slice(0, MAX_LINES - 1).map((l, i) => [i + 1, l]), [lv.length, lv[lv.length - 1]]];
+  const cut = lv.length > MAX_LINES;
+  return (
+    <div class="scrim" onClick={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
+      <div class="dialog steplevels" role="dialog" aria-label="Stepped ramp levels">
+        <h2>Stepped ramp levels</h2>
+        <p class="dim small">{p.steps === 1 ? `One step: halfway between floor ${p.floor} and ceiling ${p.ceil}.`
+          : `${p.steps} steps from floor ${p.floor} to ceiling ${p.ceil}.`}{cut && ` Steps ${MAX_LINES}–${lv.length - 1} are not listed.`}</p>
+        <table class="list">
+          <thead><tr><th>Step</th><th>Ramp level</th></tr></thead>
+          <tbody>{rows.map(([n, l], i) => (
+            <tr key={n} class={cut && i === rows.length - 1 ? 'laststep' : ''}><td>{n}</td><td>{l}</td></tr>))}</tbody>
+        </table>
+        <div class="actions"><button class="btn" onClick={p.onClose}>Close</button></div>
+      </div>
     </div>
   );
 }
