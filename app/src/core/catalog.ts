@@ -259,7 +259,7 @@ export const FIELDS: FieldMeta[] = [
     kind: 'select', options: STYLE_2C },
   { key: 'simple_ui_active', tab: 'ramp', label: 'Simple UI active', kind: 'bool',
     help: 'Off = Advanced UI' },
-  { key: 'dont_ramp_after_moon', tab: 'ramp', label: 'Ramp up after moonlight (hold from off)',
+  { key: 'dont_ramp_after_moon', tab: 'ramp', label: 'Ramp up after moonlight (hold from Off)',
     kind: 'bool', invert: true },
   { key: 'smooth_steps_style', tab: 'ramp', label: 'Smooth steps (fade between levels)',
     kind: 'bool' },
@@ -729,6 +729,11 @@ const TAB_ORDER: Partial<Record<TabId, string[]>> = {
          'manual_memory_timer', 'jump_start_level'],
 };
 
+/** Rows shown at the bottom of a tab, in this order, after all others. */
+const TAB_LAST: Partial<Record<TabId, string[]>> = {
+  channels: ['manual_memory_channel_mode', 'manual_memory_channel_args'],
+};
+
 const RAMP_ARRAYS = ['ramp_floors', 'ramp_ceils', 'ramp_stepss'];
 
 /** Rows to show on a tab, in display order: field keys, or ramp group ids. */
@@ -740,8 +745,10 @@ export function tabRows(b: Build, tab: TabId): string[] {
     if (k in RAMP_GROUPS) { if (grouped) out.push(k); }
     else if (here.includes(k)) out.push(k);
   }
+  const last = TAB_LAST[tab] ?? [];
   for (const k of here)
-    if (!out.includes(k) && !(grouped && RAMP_ARRAYS.includes(k))) out.push(k);
+    if (!out.includes(k) && !last.includes(k) && !(grouped && RAMP_ARRAYS.includes(k))) out.push(k);
+  for (const k of last) if (here.includes(k)) out.push(k);
   return out;
 }
 
