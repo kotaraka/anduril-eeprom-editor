@@ -60,6 +60,15 @@ export const buildText = (build: string | null): string => {
   return c ? `commit ${c}` : build ?? 'unknown';
 };
 
+/** The light's model in fork release `rel` agrees with the widget's layout and holds its EEPROM exactly. */
+function forkFits(maps: MapFile, rel: Release, model: string, r: LightRead): boolean {
+  const t = rel.targets.find((x) => x.model === model);
+  if (!t || !r.layout || !layoutAgrees(makeBuild(maps, rel, t), r.layout)) return false;
+  if (r.eeprom[makeBuild(maps, rel, t).base - 1] !== 0xa5) return true;
+  const c = candidatesFor(maps, r.eeprom, countInvalid).find((x) => x.release.ref === rel.ref && x.target.model === model);
+  return !!c && c.exact && c.invalid === 0;
+}
+
 export function identify(maps: MapFile, r: LightRead): Identified {
   const model = r.model;
   if (!model || !maps.releases.some((x) => x.targets.some((t) => t.model === model))) {
@@ -71,7 +80,11 @@ export function identify(maps: MapFile, r: LightRead): Identified {
   const commit = commitOf(r.build);
   const rel = (commit
     ? maps.releases.find((x) => x.unofficial && x.targets.some((t) => t.model === model))
-    : maps.releases.find((x) => x.date === r.build && x.targets.some((t) => t.model === model))) ?? null;
+    : maps.releases.find((x) => x.date === r.build && x.targets.some((t) => t.model === model))
+      // A fork built in a checkout with ToyKeeper's tags reports the nearest tag's date
+      // (Loneoceans: 2023-12-03+N), which no release with its model has: a fork release
+      // whose layout and EEPROM fit the light exactly is the one.
+      ?? maps.releases.find((x) => x.unofficial && forkFits(maps, x, model, r))) ?? null;
   if (!rel) {
     return { release: null, build: null, exact: false, layoutAgrees: null,
              note: commit ? `No unofficial release with model ${model} for build commit ${commit}; choose the release in the next step.`

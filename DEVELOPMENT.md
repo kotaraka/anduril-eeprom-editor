@@ -144,6 +144,10 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   release, and `write()` accepts an image made for that build. In the editor,
   `commitOf()` / `buildText()` handle it and `identify()` opens such a light in
   the unofficial release that has its model.
+  Built in a checkout that has ToyKeeper's tags, a fork reports the nearest
+  tag instead (Loneoceans: `0461.2023-12-03+36`, `#1` when dirty). No release
+  with such a model has that date, so `identify()` then takes a fork release
+  whose layout and EEPROM fit the light exactly (`forkFits`).
 - `identify()` turns `read()`'s result into a map:
   - finds the release whose date is the light's build date, for its model;
   - checks the widget's layout (when it has one) field by field against ours;

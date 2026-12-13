@@ -97,6 +97,18 @@ describe('fork build without release tags (MODEL.0.<hash>)', () => {
     expect(buildText('0.7b19a51')).toBe('commit 7b19a51');
   });
 
+  it('opens a build dated by ToyKeeper\'s nearest tag (2023-12-03+36) in the Loneoceans release', () => {
+    const id = identify(maps, light(b, { build: '2023-12-03', eeprom, evidence: 'defaults' }));
+    expect(id.release!.ref).toBe(lone.ref);
+    expect(id.exact).toBe(true);
+  });
+
+  it('does not take the fork release when the EEPROM does not fit it', () => {
+    const bad = eeprom.slice(); bad[1] = 0xee; bad[2] = 0xee;
+    const id = identify(maps, light(b, { build: '2023-12-03', eeprom: bad, evidence: 'defaults' }));
+    expect(id.release).toBe(null);
+  });
+
   it('opens straight in the Loneoceans release', () => {
     const id = identify(maps, light(b, { build: '0.7b19a51', eeprom, evidence: 'defaults' }));
     expect(id.release!.ref).toBe(lone.ref);
