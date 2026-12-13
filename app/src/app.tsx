@@ -887,7 +887,8 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
               if (f) readPreset(f.name, await f.text());
             }} />
         <div class="toprow second">
-          <label class="fnamewrap"><span class="sub dim">EEPROM file</span>
+          <span class="modeltag">Model: <b class="mono">{b.target.model}</b></span>
+          <label class="fnamewrap"><span class="sub dim">EEPROM File</span>
             <input class="fname mono" value={doc.fileName} aria-label="EEPROM file name" title={doc.fileName}
               style={{ '--fn': Math.max(doc.fileName.length, 12) } as Record<string, number>}
               onInput={(e) => p.setDoc({ ...doc, fileName: (e.target as HTMLInputElement).value })} /></label>
@@ -897,7 +898,6 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
           )}
           {problems.length > 0 && <span class="pill errpill" title={problems.map((x) => metaFor(x.key).label).join(', ')}>{problems.length} out of range</span>}
           {doc.extra && <span class="pill warnpill">{doc.extra.to - doc.extra.from + 1} extra byte{doc.extra.to === doc.extra.from ? '' : 's'} kept</span>}
-          <span class="modeltag">Model: <b class="mono">{b.target.model}</b></span>
         </div>
         </div>
       </header>
