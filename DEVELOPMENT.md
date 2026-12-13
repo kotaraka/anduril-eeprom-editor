@@ -133,9 +133,10 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 
 ## Read and write a light (zeroflow's widget, bundled)
 
-- The widget is built from the fork `kotaraka/anduril-webflasher` (MIT). One
-  change on top of upstream 9c1a9dd: it reads `MODEL.0.<hash>` version strings
-  (see below) and committed in
+- The widget is built from the fork `kotaraka/anduril-webflasher` (MIT),
+  currently identical to upstream zeroflow/anduril-webflasher 2dc033b. The fork's
+  `MODEL.0.<hash>` change (see below) was taken upstream as d4fb7a8; upstream
+  also added `writeEeprom()` with layout modes, not used by the editor yet and committed in
   `app/src/vendor/anduril-light/` with its LICENSE and a `SOURCE` file naming
   the commit. Update: `tools/widget/update-widget.sh <fork checkout>` (sync the
   fork with upstream on GitHub first). Vite aliases `@anduril-light` to it, so
