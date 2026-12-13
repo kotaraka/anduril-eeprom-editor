@@ -47,6 +47,9 @@ interface Doc {
   blankLight?: boolean; // read from a light with no 0xA5 marker; the note goes once it is written
 }
 
+/** MCU name as the maker writes it: attiny1634 → ATtiny1634, avr32dd20 → AVR32DD20. */
+const mcuName = (m: string) => m.startsWith('attiny') ? 'ATtiny' + m.slice(6) : m.toUpperCase();
+
 /** The full EEPROM image for a document, including an edited marker byte. */
 function docImage(d: Doc): Uint8Array {
   const img = imageFromSettings(d.build, d.settings, d.image ?? undefined);
@@ -1072,7 +1075,7 @@ function RawView(p: { doc: Doc; setDoc: (d: Doc) => void }) {
   return (
     <section class="panel">
       <div class="inline between">
-        <h2>EEPROM image</h2>
+        <h2>EEPROM Image<span class="dim small mcutag">{mcuName(b.target.mcu)}</span></h2>
         <span class="dim small">0x{(b.base - 1).toString(16).padStart(2, '0')} = 0xA5 marker · settings 0x{b.base.toString(16).padStart(2, '0')}–0x{(b.base + b.configSize - 1).toString(16).padStart(2, '0')} · highlighted = changed</span>
       </div>
       <div class="scrollx">

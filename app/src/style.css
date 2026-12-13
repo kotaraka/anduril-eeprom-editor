@@ -379,3 +379,4 @@ input.changed:not(:disabled) { background: #FFFAF3; }
   .rawline { display: none; }
   .rawbadge { display: inline; }
 }
+.mcutag { font-weight: 400; margin-left: 1.2em; }
