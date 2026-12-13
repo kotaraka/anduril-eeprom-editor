@@ -290,7 +290,10 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
         )}
         <p class="dim small startcredit"><a href="https://zeroflow.github.io/anduril-webflasher/" target="_blank" rel="noopener noreferrer">Anduril Web Flasher</a> by Zeroflow<br />
           Files never leave this device. Maps are generated from
-          ToyKeeper's Anduril source for every release and light. · v{__VERSION__.replace(/\.0$/, '')}{__BUILD__ && ` (${__BUILD__})`}</p>
+          ToyKeeper's Anduril source for every release and light. · v{__VERSION__.replace(/\.0$/, '')}{__BUILD__ && ` (${__BUILD__})`}<br />
+          Free software under the <a href="https://github.com/kotaraka/anduril-eeprom-editor/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GNU GPL v3</a>,
+          provided as is, without warranty · <a href="https://github.com/kotaraka/anduril-eeprom-editor" target="_blank" rel="noopener noreferrer">source code</a>.<br />
+          Includes zeroflow's anduril-webflasher widget (MIT licence); Anduril and the Loneoceans fork are GPL v3.</p>
       </main>
     </div>
   );
