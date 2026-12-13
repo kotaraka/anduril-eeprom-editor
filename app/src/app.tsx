@@ -111,6 +111,8 @@ export function App() {
   const [doc, setDoc] = useState<Doc | null>(null);
   const [error, setError] = useState('');
   const [upgrade, setUpgrade] = useState<string | null>(null);
+  // the loaded preset stays loaded across files, until another is loaded
+  const [loadedPreset, setLoadedPreset] = useState<LoadedPreset | null>(null);
 
   useEffect(() => {
     import('./data/maps.json').then((m) => {
@@ -198,6 +200,7 @@ export function App() {
                     fileName: screen.fileName.replace(/\.json$/i, '') + '.eep.hex', recordLength: 32 });
         }} />}
       {screen.id === 'edit' && doc && <Editor maps={maps} doc={doc} setDoc={setDoc}
+        preset={loadedPreset} setPreset={setLoadedPreset}
         switchTo={upgrade} onSwitchShown={() => setUpgrade(null)}
         onHome={() => setScreen({ id: 'start' })} />}
     </>
@@ -803,17 +806,20 @@ function PickBuild(p: { maps: MapFile; img: Uint8Array; fileName: string; preset
 // ---------- editor ----------
 
 type Tab = TabId | 'raw';
+type LoadedPreset = { file: PresetFile; name: string };
 
 function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: () => void;
+  preset: LoadedPreset | null; setPreset: (x: LoadedPreset) => void;
   switchTo?: string | null; onSwitchShown?: () => void }) {
   const { doc } = p;
   const b = doc.build;
   const [tab, setTab] = useState<Tab>('ramp');
   const [dialog, setDialog] = useState<'' | 'export' | 'switch' | 'presetSave' | 'write'>(p.switchTo ? 'switch' : '');
-  const [preset, setPreset] = useState<{ file: PresetFile; name: string } | null>(null);
+  const { preset } = p;
+  const [applying, setApplying] = useState<'' | 'load' | 'again'>('');
   const presetInput = useRef<HTMLInputElement>(null);
   const readPreset = (name: string, text: string) => {
-    try { setPreset({ file: parsePreset(text), name }); }
+    try { p.setPreset({ file: parsePreset(text), name }); setApplying('load'); }
     catch (e) { alert(`${name}: ${(e as Error).message}`); }
   };
   const openPreset = async () => {
@@ -849,15 +855,16 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
   return (
     <div class="page">
       <header class="top two">
-        <div class="toprow">
+        <div class="hdrgrid">
+        <div class="toprow hleft">
           <button class="brand homebtn" onClick={p.onHome} title="Back to the start screen">Kotarak's Anduril EEPROM Editor</button>
           <button class="btn buildbtn" onClick={() => setDialog('switch')} title="Change light or release">
             {b.target.name} - {b.release.unofficial ? relLabel(b.release) : b.release.unreleased ? `trunk ${b.release.commit} · ${b.release.date}` : b.release.ref}
           </button>
           {b.release.unreleased && <span class="pill warnpill">Unreleased</span>}
           {b.release.unofficial && <span class="pill warnpill">Unofficial</span>}
-          <div class="grow" />
-          <span class="hdractions">
+        </div>
+          <div class="hdractions">
           <button class={'btn primary' + (!markerOk(doc) || problems.length ? ' savebad' : '')} onClick={() => setDialog('write')}
             title={!markerOk(doc) || problems.length ? 'Some checks failed (marker or values out of range): the light will refuse this image'
               : 'Write these settings to a light over UPDI or USBasp'}>Write to light</button>
@@ -869,7 +876,12 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
           </span>
           <button class="btn" onClick={() => { if (confirm('Reset every setting to this build\'s defaults?')) p.setDoc({ ...doc, settings: def, fresh: {} }); }} title="Reset every setting to this build's defaults"><span class="lg">Reset all</span><span class="sh">R</span></button>
           <button class="btn primary" onClick={() => setDialog('export')}>Save…</button>
-          </span>
+          <button class="btn presetload applybtn" disabled={!preset} onClick={() => setApplying('again')}
+            title={preset ? `Apply ${preset.name} to this file again` : 'Load a preset first'}>Apply preset</button>
+          <span class={'presetbox' + (preset ? '' : ' none')} title={preset?.name}>
+            {preset ? preset.name.replace(/\.prst$/i, '') : 'No Preset Loaded'}</span>
+          <span class="modeltag d">Model: <b class="mono">{b.target.model}</b></span>
+          </div>
           <input ref={presetInput} type="file" accept={acceptFor(PRESET_EXT)} hidden
             onChange={async (e) => {
               const el = e.target as HTMLInputElement;
@@ -877,7 +889,6 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
               el.value = '';
               if (f) readPreset(f.name, await f.text());
             }} />
-        </div>
         <div class="toprow second">
           <label class="fnamewrap"><span class="sub dim">EEPROM file</span>
             <input class="fname mono" value={doc.fileName} aria-label="EEPROM file name" title={doc.fileName}
@@ -890,8 +901,8 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
           )}
           {problems.length > 0 && <span class="pill errpill" title={problems.map((x) => metaFor(x.key).label).join(', ')}>{problems.length} out of range</span>}
           {doc.extra && <span class="pill warnpill">{doc.extra.to - doc.extra.from + 1} extra byte{doc.extra.to === doc.extra.from ? '' : 's'} kept</span>}
-          <div class="grow" />
-          <span class="modeltag">Model: <b class="mono">{b.target.model}</b></span>
+          <span class="modeltag m">Model: <b class="mono">{b.target.model}</b></span>
+        </div>
         </div>
       </header>
       {doc.note && <div class="banner">{doc.note}</div>}
@@ -1013,9 +1024,9 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
       {dialog === 'presetSave' && <SavePresetDialog doc={doc} onClose={() => setDialog('')} />}
       {dialog === 'write' && <WriteLight maps={p.maps} doc={doc} onClose={() => setDialog('')}
         onWritten={() => { if (doc.blankLight) p.setDoc({ ...doc, note: undefined, blankLight: undefined }); }} />}
-      {preset && <ApplyPresetDialog doc={doc} preset={preset.file} fileName={preset.name}
-        onClose={() => setPreset(null)}
-        onApply={(next) => { p.setDoc({ ...doc, settings: next }); setPreset(null); }} />}
+      {applying && preset && <ApplyPresetDialog doc={doc} preset={preset.file} fileName={preset.name} again={applying === 'again'}
+        onClose={() => setApplying('')}
+        onApply={(next) => { p.setDoc({ ...doc, settings: next }); setApplying(''); }} />}
       {dialog === 'switch' && <SwitchDialog maps={p.maps} doc={doc} initialRef={switchRef} onClose={() => setDialog('')}
         onApply={(d) => { p.setDoc(d); setDialog(''); }} />}
     </div>
@@ -1381,13 +1392,13 @@ function SavePresetDialog(p: { doc: Doc; onClose: () => void }) {
   );
 }
 
-function ApplyPresetDialog(p: { doc: Doc; preset: PresetFile; fileName: string; onClose: () => void; onApply: (next: Settings) => void }) {
+function ApplyPresetDialog(p: { doc: Doc; preset: PresetFile; fileName: string; again?: boolean; onClose: () => void; onApply: (next: Settings) => void }) {
   const b = p.doc.build;
   const plan = useMemo(() => planPreset(b, p.doc.settings, p.preset), [b, p.doc.settings, p.preset]);
-  const src = p.preset.source;
+  const src = p.preset.source as PresetFile['source'] | undefined;
   return (
-    <Modal onClose={p.onClose} title={`Load preset ${p.fileName}`}>
-      <p class="dim">Saved {p.preset.saved} from {src.model} {src.name} · {src.release}. {p.preset.items.length} settings in the preset.
+    <Modal onClose={p.onClose} title={`${p.again ? 'Apply' : 'Load'} preset ${p.fileName}`}>
+      <p class="dim">{src ? `Saved ${p.preset.saved ?? ''} from ${src.model} ${src.name} · ${src.release}. ` : ''}{p.preset.items.length} settings in the preset.
         Applying it to {b.target.name} - {relLabel(b.release)} changes <b>{plan.changes}</b> {plan.changes === 1 ? 'setting' : 'settings'}; everything else stays as it is.</p>
       <div class="presetlist">
         {plan.rows.length > 0 && <div class="presetrow phdr"><span /><span class="plabel">Setting</span><span class="pval">Now</span><span class="pval">Preset</span></div>}

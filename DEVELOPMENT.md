@@ -97,6 +97,9 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   - the three ramp arrays are split per ramp (`ramp_stepss.0` = smooth ramp
     speed, `.1` stepped, `.2` Simple UI);
   - the button LED is split into `aux1_mode.off` and `aux1_mode.lockout`.
+- The loaded preset lives in `App` (`loadedPreset`), so it stays loaded when another file is
+  opened. Its name shows in the header box under Load/Save preset ("No Preset Loaded" when
+  none); Apply preset (under Write to light) reopens the apply dialog for the current file.
 - Applying a preset (`planPreset`):
   - builds a partial semantic profile and runs `fromSemantic` over the current
     settings, so only the preset's settings change;
