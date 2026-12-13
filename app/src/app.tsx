@@ -456,8 +456,8 @@ function ReadLight(p: { maps: MapFile; onCancel: () => void; onOpen: (r: LightRe
       <div class="dialog wide">
         <h1>Read from light</h1>
         <p class="mobilenote">At this time Android browsers are not supported for read/write operations. Use ZFlasher AVR app instead.</p>
-        <p class="dim">Connect the light with a UPDI adapter (Web Serial) or a USBasp clip (WebUSB), then press <b>Read light</b> (or the adapter key in the panel).
-          The flasher widget by zeroflow reads the light and makes a full backup; nothing is written.
+        <p class="dim">Connect the light with a UPDI programmer (Web Serial) or a USBasp programmer (WebUSB), then press <b>Read light</b> (or the corresponding adapter button in the widget panel).
+          The flasher widget reads the light and makes a full backup; nothing is written.
           The model and build date the light reports pick the map.</p>
         {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge (Firefox: UPDI only).</div>}
         <div ref={box} class="lightbox">{!ready && !err && <span class="dim small">Loading the flasher widget…</span>}</div>
