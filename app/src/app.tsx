@@ -246,7 +246,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
     <div class="page">
       <header class="top">
         <span class="brand">Kotarak's Anduril EEPROM Editor</span>
-        <span class="pill mono">maps: {rel.length} releases · {rel[rel.length - 1]?.ref} → {rel[0]?.ref}
+        <span class="pill mono">maps: {rel.length} releases · ToyKeeper {rel[rel.length - 1]?.ref} → {rel[0]?.ref}
           {p.maps.releases.some((r) => r.unreleased) ? ' + trunk' : ''}{forks.map((r) => ' + ' + relShort(r))}</span>
       </header>
       <main class="start"
