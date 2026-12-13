@@ -358,3 +358,7 @@ anduril-light { --anduril-accent: var(--accent); --anduril-font: inherit; displa
 }
 .hdrgrid .presetbox { margin-right: 10px; }
 @media (max-width: 720px) { .hdrgrid .presetbox { margin-right: 0; } }
+/* raw bytes tab: a second line with the total changed from default */
+.tab.raw { display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 2px; }
+.rawchanged { font-size: 12px; color: var(--accent); padding-left: 28px; white-space: nowrap; }
+@media (min-width: 721px) { .rawchanged { padding-left: 33px; } }

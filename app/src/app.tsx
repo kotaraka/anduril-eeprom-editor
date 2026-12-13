@@ -894,7 +894,6 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
             <input class="fname mono" value={doc.fileName} aria-label="EEPROM file name" title={doc.fileName}
               style={{ '--fn': Math.max(doc.fileName.length, 12) } as Record<string, number>}
               onInput={(e) => p.setDoc({ ...doc, fileName: (e.target as HTMLInputElement).value })} /></label>
-          <span class="pill accent">{changed.length} changed from default</span>
           {toReview.length > 0 && (
             <button class="pill newpill" onClick={() => setTab(metaFor(toReview[0]).tab)}
               title="Settings that didn't get a value from the file">{toReview.length} new to review</button>
@@ -948,7 +947,9 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
             const total = changed.filter((k) => tabsHere.some((t) => t.id === metaFor(k).tab)).length;
             return (
               <button class={'tab raw' + (cur === 'raw' ? ' on' : '')} onClick={() => setTab('raw')}><span class="tablabel"><TabIcon id="raw" />Raw bytes</span>
-                <span>{total > 0 && <span class="badge" title="settings changed from default, all tabs">{total}</span>}</span></button>
+                <span />
+                <span class="rawchanged">changed from default</span>
+                <span class="badge" title="settings changed from default, all tabs">{total}</span></button>
             );
           })()}
         </nav>
