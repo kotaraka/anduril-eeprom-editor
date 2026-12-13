@@ -943,10 +943,13 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
             // total of the per-tab counts above
             const total = changed.filter((k) => tabsHere.some((t) => t.id === metaFor(k).tab)).length;
             return (
+              <>
               <button class={'tab raw' + (cur === 'raw' ? ' on' : '')} onClick={() => setTab('raw')}><span class="tablabel"><TabIcon id="raw" />Raw Bytes</span>
-                <span />
-                <span class="rawline"><span class="rawchanged">changed from default</span>
-                  <span class="badge" title="settings changed from default, all tabs">{total}</span></span></button>
+                <span class="badge rawbadge">{total > 0 ? total : ''}</span></button>
+              {/* not part of the tab, so it isn't highlighted with it */}
+              <div class="rawline"><span class="rawchanged">changed from default</span>
+                <span class="badge" title="settings changed from default, all tabs">{total}</span></div>
+              </>
             );
           })()}
         </nav>

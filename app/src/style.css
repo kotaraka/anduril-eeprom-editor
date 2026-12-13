@@ -351,7 +351,6 @@ anduril-light { --anduril-accent: var(--accent); --anduril-font: inherit; displa
   .hdrgrid .hdractions { grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 6px; }
 }
 /* raw bytes tab: a second line with the total changed from default */
-.tab.raw { display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 9px; }
 .rawchanged { font-size: 12px; color: var(--accent); white-space: nowrap; }
 /* header buttons: Reset All | Write to light | Save…  over  preset box | Apply | Load | Save Preset */
 .hdrgrid .hdractions .btn { justify-self: stretch; }
@@ -361,10 +360,7 @@ anduril-light { --anduril-accent: var(--accent); --anduril-font: inherit; displa
   .hdractions .btn { padding: 9px 6px; font-size: 14px; }
 }
 @media (min-width: 721px) { .hdractions .hreset { grid-column: 2; } }
-.rawline { grid-column: 1 / 3; display: flex; justify-content: space-between; align-items: center; }
 @media (min-width: 721px) {
-  .tab.raw { row-gap: 0; }
-  .rawline { margin: 12px -14px 0; padding: 10px 14px 0; border-top: 1px solid var(--line); }
 }
 .startcredit a { color: inherit; }
 /* the file name box matches the preset box: same font, size and padding */
@@ -375,3 +371,11 @@ anduril-light { --anduril-accent: var(--accent); --anduril-font: inherit; displa
 .fctl > .reset { margin-left: auto; align-self: center; }
 /* changed number boxes get the same tint as changed drop-downs */
 input.changed:not(:disabled) { background: #FFFAF3; }
+/* changed-from-default total under the Raw Bytes tab (desktop); on phones the tab shows the number */
+.rawline { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; padding: 10px 14px 0; border-top: 1px solid var(--line); }
+.rawline .badge { margin-left: 8px; }
+.rawbadge { display: none; }
+@media (max-width: 720px) {
+  .rawline { display: none; }
+  .rawbadge { display: inline; }
+}
