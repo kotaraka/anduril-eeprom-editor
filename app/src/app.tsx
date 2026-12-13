@@ -10,7 +10,7 @@ import {
   PRESET_EXT, changedItems, makePreset, parsePreset, planPreset, presetItems, describeItem,
   type PresetFile,
 } from './core/preset';
-import { buildText, catalogBase, commitOf, identify, layoutAgrees, lightDefaults, loadWidget, madeForDates, type Identified, type LightRead, type WriteResult } from './core/light';
+import { buildText, catalogBase, commitOf, identify, lightDefaults, loadWidget, planLightWrite, type EepromWriteResult, type Identified, type LightRead, type LightWritePlan } from './core/light';
 import {
   RAMP_GROUPS, TABS, countInvalid, rampSize, describeValue, loadImage, tabRows, freshSettings, fromSemantic, meaningDiff, meaningSignature, metaFor, toSemantic, validate,
   type Fresh, type Loss, type TabId,
@@ -373,7 +373,8 @@ function NewDoc(p: { maps: MapFile; onCancel: () => void; onCreate: (b: Build) =
 
 interface LightElement extends HTMLElement {
   read(o?: unknown): Promise<LightRead>;
-  write(o: { eeprom: Uint8Array; madeFor: { model: string; build: string } }): Promise<WriteResult>;
+  writeEeprom(o: { eeprom: string | Uint8Array; madeFor: { model: string; build: string }; note?: string;
+    version?: 'strict' | 'warn'; layoutMode?: 'enforce' | 'advise' | 'skip' }): Promise<EepromWriteResult>;
 }
 
 // One element for the whole session: moving it keeps its connection and backup,
@@ -528,42 +529,28 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
   const bad = !marker || probs.length > 0;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [done, setDone] = useState<WriteResult | null>(null);
+  const [done, setDone] = useState<EepromWriteResult | null>(null);
+  const [plan, setPlan] = useState<Extract<LightWritePlan, { ok: true }> | null>(null);
   const supported = 'serial' in navigator || 'usb' in navigator;
 
   const write = async () => {
-    setErr(''); setDone(null); setBusy(true);
-    const eeprom = docImage(p.doc);
+    setErr(''); setDone(null); setPlan(null); setBusy(true);
     try {
       const el = lightElement();
-      // refusals of builds the catalog doesn't know are only shown if every attempt fails
-      let refused = '';
-      const tryWrite = async (build: string) => {
-        try {
-          setDone(await el.write({ eeprom, madeFor: { model: b.target.model, build } }));
-          p.onWritten?.();
-          return true;
-        } catch (e) {
-          if ((e as { code?: string }).code === 'unknown-build') { refused ||= (e as Error).message; return false; }
-          throw e;
-        }
-      };
-      // the build's own date first; releases with an identical build after it,
-      // for when the widget's catalog doesn't list this one
-      const dates = madeForDates(p.maps, b);
-      for (const build of dates) if (await tryWrite(build)) return;
-      // Still unknown: read the light, and if its settings layout is the same
-      // as this file's, make the image for the light's own build. The widget
-      // accepts that for builds it knows only by their default values.
-      const light = await el.read();
-      if (light.model === b.target.model && light.build && !dates.includes(light.build)
-          && light.layout && layoutAgrees(b, light.layout) && await tryWrite(light.build)) return;
-      setErr(refused + ' ' + WRITE_HINTS['unknown-build']);
+      // the image is made for the firmware the light runs, so read it first (reused by the write)
+      const r = await el.read();
+      const pl = planLightWrite(p.maps, b, p.doc.settings, r);
+      if (!pl.ok) { setErr(pl.reason); return; }
+      setPlan(pl);
+      if (pl.problems.length) { setErr(`Not written: ${pl.problems.join('; ')}.`); return; }
+      const res = await el.writeEeprom({ eeprom: pl.eeprom, madeFor: pl.madeFor, note: pl.note,
+                                          version: 'strict', layoutMode: pl.layoutMode });
+      setDone(res);
+      if (res.bytes.length) p.onWritten?.();
     } catch (e) {
       const code = (e as { code?: string }).code ?? '';
       if (code === 'cancelled' || code === 'no-adapter') setErr('');
       else setErr(((e as Error).message || String(e)) + (WRITE_HINTS[code] ? ' ' + WRITE_HINTS[code] : ''));
-      return;
     } finally {
       setBusy(false);
     }
@@ -573,8 +560,9 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
     <Modal onClose={p.onClose} title="Write to light">
       <p class="mobilenote">At this time Android browsers are not supported for read/write operations. Use ZFlasher AVR app instead.</p>
       <p class="dim">Writes these settings ({b.target.model} {b.target.name} · {relLabel(b.release)}) to the connected light.
-        The flasher widget reads the light first and keeps a backup, checks that its firmware matches this file,
-        lists every change and waits for you to press <b>write</b> in its panel. Afterwards it reads the settings back to verify them.</p>
+        The flasher widget reads the light first and keeps a backup. The editor then makes the image for the exact firmware
+        the light runs (carrying the settings over by meaning if it runs another release), the widget lists every change
+        and waits for you to press <b>write</b> in its panel. Afterwards it reads the settings back to verify them.</p>
       {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge (Firefox: UPDI only).</div>}
       <ul class="checks">
         <li class={marker ? 'ok' : 'bad'}>{marker ? '✓' : '✗'} Marker byte is 0xA5{marker ? '' : ` (it is 0x${(p.doc.marker ?? 0).toString(16).toUpperCase().padStart(2, '0')}: the light would ignore these settings; fix it on the Raw Bytes tab)`}</li>
@@ -583,13 +571,26 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
       {bad && <div class="banner">Some checks failed. The flasher widget refuses images like this, so fix them first.</div>}
       <div ref={box} class="lightbox">{!ready && !loadErr && <span class="dim small">Loading the flasher widget…</span>}</div>
       {(loadErr || err) && <p class="error">{loadErr || err}</p>}
-      {done && (
-        <div class="lightresult good">
-          <div><b>{done.changes.length ? `Written and verified: ${done.changes.length} setting${done.changes.length === 1 ? '' : 's'} changed` : 'Nothing to write: the light already has these settings'}</b></div>
-          {done.changes.slice(0, 40).map((c, i) => <div key={i} class="small">{c.label}: {c.from} → {c.to}</div>)}
-          {done.changes.length > 0 && <div class="small dim">The light starts with the new settings once it is disconnected from the adapter.</div>}
+      {plan && (plan.convertedFrom || plan.layoutMode === 'advise') && (
+        <div class="banner">
+          {plan.convertedFrom && <>The light runs {relLabel(plan.build.release)}, so the settings were carried over from {relLabel(plan.convertedFrom.release)} by meaning
+            {plan.lost.length ? `; ${plan.lost.length} could not be and stay as the light has them: ${plan.lost.join('; ')}` : ''}.<br /></>}
+          {plan.layoutMode === 'advise' && <>The flasher doesn't know this firmware's settings ({plan.madeFor.model} {buildText(plan.madeFor.build)}), so it writes
+            the bytes the editor made with its {relLabel(plan.build.release)} map and asks you to confirm them. The editor checked the marker and every value.</>}
         </div>
       )}
+      {done && (() => {
+        const list = done.layoutChecked ? done.changes : plan?.changes ?? [];
+        return (
+          <div class="lightresult good">
+            <div><b>{!done.bytes.length ? 'Nothing to write: the light already has these settings'
+              : `Written and verified: ${list.length} setting${list.length === 1 ? '' : 's'} changed`}</b></div>
+            {done.bytes.length > 0 && list.slice(0, 40).map((c, i) => <div key={i} class="small">{c.label}: {c.from} → {c.to}</div>)}
+            {done.layoutWarnings.map((w, i) => <div key={'w' + i} class="small dim">{w}</div>)}
+            {done.bytes.length > 0 && <div class="small dim">The light starts with the new settings once it is disconnected from the adapter.</div>}
+          </div>
+        );
+      })()}
       <div class="actions">
         <button class="btn" onClick={p.onClose}>Close</button>
         <button class={'btn primary ' + (bad ? 'savebad' : 'savegood')} disabled={!ready || busy} onClick={write}

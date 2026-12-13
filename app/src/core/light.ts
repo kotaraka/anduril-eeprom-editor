@@ -3,9 +3,11 @@
 // map for what it returned.
 
 import {
-  ALIASES, candidatesFor, decodeConfig, defaultSettings, makeBuild, type Build, type MapFile, type Release, type Settings,
+  ALIASES, candidatesFor, configFromImage, decodeConfig, defaultSettings, imageFromSettings, makeBuild,
+  type Build, type MapFile, type Release, type Settings,
 } from './maps';
-import { countInvalid, meaningSignature } from './catalog';
+import { countInvalid, fromSemantic, meaningSignature, metaFor, toSemantic, validate } from './catalog';
+import { describeItem, presetItems } from './preset';
 
 /** The site that serves the catalog for the portable file (which has no site of its own). */
 export const SITE_URL = 'https://kotaraka.github.io/anduril-eeprom-editor/';
@@ -138,6 +140,14 @@ export interface WriteResult {
   changes: { label: string; from: string; to: string }[];
 }
 
+/** The parts of writeEeprom()'s result we show. */
+export interface EepromWriteResult extends WriteResult {
+  bytes: { offset: number; old: number; new: number }[];  // the bytes written
+  layoutChecked: boolean;      // the flasher checked the image against its own layout (changes by meaning)
+  versionCheck: 'match' | 'differs' | 'missing';
+  layoutWarnings: string[];    // advise mode: what the flasher could not check
+}
+
 let loading: Promise<void> | null = null;
 
 /** Load the bundled widget once, on first use (src/vendor/anduril-light, built from the fork). */
@@ -158,4 +168,109 @@ export function lightDefaults(b: Build, r: LightRead): Settings {
   if (!hex || hex.length !== 2 * b.configSize || !layoutAgrees(b, r.layout!)) return defaultSettings(b);
   const cfg = new Uint8Array(hex.match(/../g)!.map((x) => parseInt(x, 16)));
   return decodeConfig(b, cfg);
+}
+
+/** One setting the write changes on the light, as people read it. */
+export interface PlannedChange { label: string; from: string; to: string }
+
+/** What Write To Light sends to the widget's writeEeprom(), or why the editor won't. */
+export type LightWritePlan =
+  | { ok: false; reason: string }
+  | {
+      ok: true;
+      build: Build;                     // the map of the firmware the light runs
+      settings: Settings;               // the settings to write, in that map
+      convertedFrom: Build | null;      // the file's build, when its settings were carried over
+      lost: string[];                   // settings that could not be carried over (kept as on the light)
+      layoutMode: 'enforce' | 'advise'; // enforce: the widget knows this firmware's settings
+      madeFor: { model: string; build: string };
+      eeprom: string;                   // Intel HEX of the marker and the settings block only
+      changes: PlannedChange[];         // against the light's current settings
+      note: string;                     // the changes as text for the widget's confirmation
+      problems: string[];               // the editor's own checks of the image, empty when it passes
+    };
+
+/** Intel HEX of bytes [from, to) of an image: the widget leaves every other byte as it is on the light. */
+export function segmentHex(img: Uint8Array, from: number, to: number, rec = 32): string {
+  const h = (n: number) => n.toString(16).toUpperCase().padStart(2, '0');
+  const out: string[] = [];
+  for (let a = from; a < to; a += rec) {
+    const chunk = img.subarray(a, Math.min(a + rec, to));
+    const bytes = [chunk.length, (a >> 8) & 0xff, a & 0xff, 0, ...chunk];
+    const sum = bytes.reduce((x, y) => (x + y) & 0xff, 0);
+    out.push(':' + bytes.map(h).join('') + h((-sum) & 0xff));
+  }
+  return out.concat(':00000001FF').join('\n') + '\n';
+}
+
+/** The settings a light holds now in build `b` (its defaults when it never saved). */
+function lightSettings(b: Build, r: LightRead): Settings {
+  return r.eeprom[b.base - 1] === 0xa5 ? decodeConfig(b, configFromImage(b, r.eeprom)) : lightDefaults(b, r);
+}
+
+/** Which map describes the firmware the light runs, for a file made with build `b`. */
+function lightBuild(maps: MapFile, b: Build, r: LightRead): Build | string {
+  const model = r.model!;
+  const of = (rel: Release) => makeBuild(maps, rel, rel.targets.find((t) => t.model === model)!);
+  if (r.layout) {
+    // the widget knows the light's settings: a map has to agree with them field by field
+    if (layoutAgrees(b, r.layout)) return b;
+    const id = identify(maps, r);
+    if (id.release && layoutAgrees(of(id.release), r.layout)) return of(id.release);
+    const any = maps.releases.find((rel) => rel.targets.some((t) => t.model === model) && layoutAgrees(of(rel), r.layout!));
+    return any ? of(any) : `The flasher's settings layout for this light's firmware (${model} ${buildText(r.build)}) differs from every map in the editor.`;
+  }
+  // the widget doesn't know this firmware: the editor's map for it has to come from its version
+  const id = identify(maps, r);
+  if (id.release) return of(id.release);
+  // or the file's own build, when the light's EEPROM is laid out exactly like it
+  const c = candidatesFor(maps, r.eeprom, countInvalid).find((x) => x.release.ref === b.release.ref && x.target.model === model);
+  if (r.eeprom[b.base - 1] === 0xa5 && c && c.exact && c.invalid === 0) return b;
+  return `Neither the flasher nor the editor knows the settings of this light's firmware (${model} ${buildText(r.build)}). Save the file and write it with avrdude instead.`;
+}
+
+/**
+ * Plan a write of settings `s` (made with build `b`) to the light `r` that read() returned. The image is made
+ * for the firmware the light runs: same model, its own version string (writeEeprom's strict version check),
+ * and the editor's map of that firmware. Settings from a file of another release are carried over by meaning.
+ */
+export function planLightWrite(maps: MapFile, b: Build, s: Settings, r: LightRead): LightWritePlan {
+  if (!r.model) return { ok: false, reason: 'The light reports no model number, so the editor cannot tell which firmware it runs.' };
+  if (r.model !== b.target.model) {
+    return { ok: false, reason: `The light is model ${r.model}; these settings are for ${b.target.model} ${b.target.name}.` };
+  }
+  if (!r.build) return { ok: false, reason: 'The light reports no firmware version, so the image cannot be made for it.' };
+  const t = lightBuild(maps, b, r);
+  if (typeof t === 'string') return { ok: false, reason: t };
+
+  const now = lightSettings(t, r);
+  let settings = s, convertedFrom: Build | null = null, lost: string[] = [];
+  if (t.target.layout !== b.target.layout || t.base !== b.base) {
+    // another layout: carry the settings over by meaning; what doesn't fit stays as the light has it
+    const res = fromSemantic(t, toSemantic(b, s), now);
+    settings = res.settings;
+    convertedFrom = b;
+    lost = res.losses.map((x) => x.message);
+  }
+  const img = imageFromSettings(t, settings, r.eeprom);
+  const problems = [
+    ...(img[t.base - 1] === 0xa5 ? [] : ['the marker byte is not 0xA5']),
+    ...validate(t, settings).map((x) => `${metaFor(x.key).label}: ${x.message}`),
+  ];
+  const changes: PlannedChange[] = [];
+  for (const it of presetItems(t)) {
+    const from = describeItem(t, it, now), to = describeItem(t, it, settings);
+    if (from !== to) changes.push({ label: it.label, from, to });
+  }
+  const neverSaved = r.eeprom[t.base - 1] !== 0xa5;
+  let note = (neverSaved ? 'The light has never saved its settings; this adds the 0xA5 marker. ' : '')
+    + (changes.length ? changes.map((c) => `${c.label}: ${c.from} → ${c.to}`).join('; ') : 'No settings change.');
+  if (note.length > 500) note = note.slice(0, 480).replace(/;[^;]*$/, '') + `; and ${changes.length} changes in all.`;
+  return {
+    ok: true, build: t, settings, convertedFrom, lost,
+    layoutMode: r.layout ? 'enforce' : 'advise',
+    madeFor: { model: r.model, build: r.build },
+    eeprom: segmentHex(img, t.base - 1, t.base + t.configSize),
+    changes, note, problems,
+  };
 }

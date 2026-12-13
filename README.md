@@ -25,13 +25,14 @@ and save them as an EEPROM `.hex` file ready to flash.
   The light's model and build date pick the map, and the EEPROM opens straight
   in the matching release. The widget also makes a full backup (save ZIP).
   Needs Chrome or Edge (Firefox: UPDI only).
-- **Write to light** with the same widget: it checks the light's firmware
-  against the file, lists every change for you to confirm, writes only what
-  changed and reads it back to verify. The editor gives the widget a catalog
-  with every release in its maps (all official releases since r2023-12-03, and
-  the Loneoceans Lume builds), so it recognises those builds by their default
-  settings in flash. Other builds are refused; use the avrdude command from
-  Save… for those.
+- **Write to light** with the same widget: the editor reads the light and makes
+  the image for the exact firmware it runs, carrying the settings over by meaning
+  when the file is from another release. The widget lists every change for you to
+  confirm, writes only what changed and reads it back to verify. The editor gives
+  the widget a catalog with every release in its maps (all official releases since
+  r2023-12-03, and every Loneoceans version since July 2024), so it checks those
+  builds itself. A build the widget doesn't know is still written when the
+  editor has a map for it, after a warning in the widget's confirmation.
 
 Everything runs in the browser. Files never leave the device.
 

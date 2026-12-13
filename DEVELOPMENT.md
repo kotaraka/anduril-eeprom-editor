@@ -177,15 +177,27 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   On an exact fit it opens straight in the editor; otherwise it goes to the
   Open dialog preselected. A light that never saved (no 0xA5) opens with its
   build's defaults and a note.
-- Write to light: a header button (brown like Save…, red when the marker isn't
-  0xA5 or a value is out of range) opens `WriteLight`. It passes `docImage(doc)`
-  and `madeFor: {model, build}`. `madeForDates()` tries the build's own date
-  first, then the dates of releases whose build for that light is identical.
-  If all are `unknown-build`, it reads the light and, when the light's model is
-  the file's and the widget's layout agrees with ours (`layoutAgrees`), tries
-  the light's own build. The widget accepts an image made for the light's own
-  version string when it matched the light by defaults. The user confirms
-  inside the widget, which writes only the changed bytes and verifies them.
+- Write To Light: a header button (brown like Save…, red when the marker isn't
+  0xA5 or a value is out of range) opens `WriteLight`, which uses the widget's
+  `writeEeprom()`:
+  1. `read()` first (the write reuses its connection and backup);
+  2. `planLightWrite()` in `light.ts` picks the map of the firmware the light
+     runs: the file's build or a release whose layout agrees with the widget's
+     (`r.layout`), else the release its version names (`identify`), else the
+     file's build if the light's EEPROM fits it exactly; otherwise it refuses.
+     A file of another layout is carried over by meaning (`fromSemantic`, with
+     the light's current settings as the base, so what can't carry stays);
+  3. `writeEeprom({ eeprom, madeFor: { model, build } = the light's own version,
+     version: 'strict', layoutMode, note })`. `eeprom` is Intel HEX of only the
+     marker and settings block (`segmentHex`): every other byte stays as on the
+     light. `layoutMode` is `enforce` when the widget knows the build (it checks
+     and lists the changes by meaning), `advise` when it doesn't (it writes the
+     bytes after the user confirms, with its warning). `note` is the editor's
+     list of changes against the light's settings (max 500 characters);
+  4. the result shows the widget's changes when `layoutChecked`, else the
+     editor's, plus any `layoutWarnings`.
+  The old `write()` with `madeForDates()` retries is no longer used
+  (`madeForDates` is kept, with its tests).
 - Testing without hardware: build the widget with its fake lights,
   `tools/widget/update-widget.sh <fork> --dev /tmp/wdev`, then
   `WIDGET_DEV=/tmp/wdev/anduril-light.js npx vite build` with the catalog built,

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, imageFromSettings, type Build, type MapFile } from '../src/core/maps';
-import { buildText, commitOf, identify, layoutAgrees, lightDefaults, madeForDates, type LightRead } from '../src/core/light';
+import { buildText, commitOf, identify, layoutAgrees, lightDefaults, madeForDates, planLightWrite, segmentHex, type LightRead } from '../src/core/light';
+import { parseHex } from '../src/core/hex';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
 
@@ -139,5 +140,66 @@ describe('Loneoceans builds of both layouts', () => {
     const differ = Object.keys(d).filter((k) => JSON.stringify(s[k]) !== JSON.stringify(d[k]));
     expect(differ).toHaveLength(1);
     expect(lightDefaults(cur, light(cur))).toEqual(d);
+  });
+});
+
+describe('planLightWrite (writeEeprom)', () => {
+  const b12 = findBuild(maps, 'r2026-12-11', '0135')!;
+  const b24 = findBuild(maps, 'r2024-04-20', '0135')!;
+  const withFloor = (b: Build, n: number) => { const s = defaultSettings(b); (s.ramp_floors as number[])[0] = n; return s; };
+
+  it('makes the image for the light\'s own firmware, settings block only, enforce when the widget knows it', () => {
+    const p = planLightWrite(maps, b12, withFloor(b12, 9), light(b12));
+    expect(p.ok).toBe(true);
+    if (!p.ok) return;
+    expect(p.layoutMode).toBe('enforce');
+    expect(p.madeFor).toEqual({ model: '0135', build: '2026-12-11' });
+    expect(p.convertedFrom).toBe(null);
+    expect(p.changes).toEqual([expect.objectContaining({ to: 'level 9' })]);
+    const hex = parseHex(p.eeprom, b12.target.eepromSize);
+    expect(hex.bytes[b12.base - 1]).toBe(0xa5);
+    expect(p.eeprom.split('\n')[0].slice(3, 7)).toBe('0000');                 // starts at the marker
+    expect(p.problems).toEqual([]);
+  });
+
+  it('carries a file of an older release over to the release the light runs', () => {
+    const p = planLightWrite(maps, b24, withFloor(b24, 9), light(b12));
+    expect(p.ok && p.convertedFrom?.release.ref).toBe('r2024-04-20');
+    expect(p.ok && p.build.release.ref).toBe('r2026-12-11');
+    expect(p.ok && p.changes.some((c) => c.to === 'level 9')).toBe(true);
+  });
+
+  it('uses the editor\'s map in advise mode for firmware the widget does not know', () => {
+    const p = planLightWrite(maps, b24, withFloor(b24, 9), light(b24, { layout: null, evidence: null as never }));
+    expect(p.ok && p.layoutMode).toBe('advise');
+    expect(p.ok && p.build.release.ref).toBe('r2024-04-20');
+  });
+
+  it('takes the file\'s build for an unknown version only when the light\'s EEPROM fits it exactly', () => {
+    const r = light(b24, { build: '2024-05-17', layout: null, eeprom: imageFromSettings(b24, withFloor(b24, 3)) });
+    expect(planLightWrite(maps, b24, withFloor(b24, 9), r).ok).toBe(true);
+    const junk = new Uint8Array(b24.target.eepromSize).fill(0x77); junk[0] = 0xa5;
+    const no = planLightWrite(maps, b24, withFloor(b24, 9), { ...r, eeprom: junk });
+    expect(no.ok).toBe(false);
+  });
+
+  it('refuses another model and a light without a version', () => {
+    const other = findBuild(maps, 'r2026-12-11', '0136')!;
+    expect(planLightWrite(maps, b12, defaultSettings(b12), light(other))).toMatchObject({ ok: false, reason: expect.stringMatching(/model 0136/) });
+    expect(planLightWrite(maps, b12, defaultSettings(b12), light(b12, { build: null }))).toMatchObject({ ok: false });
+  });
+
+  it('lists every setting against the defaults on a light that never saved', () => {
+    const p = planLightWrite(maps, b12, withFloor(b12, 9), light(b12, { eeprom: new Uint8Array(b12.target.eepromSize).fill(0xff) }));
+    expect(p.ok && p.changes.length).toBe(1);
+    expect(p.ok && p.note).toMatch(/never saved/);
+  });
+
+  it('writes Intel HEX of only the given range', () => {
+    const img = Uint8Array.from({ length: 64 }, (_, i) => i);
+    const lines = segmentHex(img, 3, 40, 16).trim().split('\n');
+    expect(lines[0].slice(0, 9)).toBe(':10000300');
+    expect(lines.at(-2)!.slice(0, 9)).toBe(':05002300');
+    expect(lines.at(-1)).toBe(':00000001FF');
   });
 });
