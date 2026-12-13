@@ -371,3 +371,5 @@ anduril-light { --anduril-accent: var(--accent); --anduril-font: inherit; displa
 .toprow.second .fname { font: inherit; font-size: 13.5px; font-weight: 400; padding: 7px 10px; border-radius: 8px; color: var(--ink); }
 .toprow.second .fname { width: calc(var(--fn, 30) * 0.6em + 22px); }
 @media (max-width: 720px) { .toprow.second .fname { width: 100%; } }
+/* per-field Reset: always at the right edge, so they line up */
+.fctl > .reset { margin-left: auto; align-self: center; }
