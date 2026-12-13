@@ -139,18 +139,23 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 ## Read and write a light (zeroflow's widget, bundled)
 
 - The widget is built from the fork `kotaraka/anduril-webflasher` (MIT),
-  currently identical to upstream zeroflow/anduril-webflasher 2dc033b. The fork's
-  `MODEL.0.<hash>` change (see below) was taken upstream as d4fb7a8; upstream
-  also added `writeEeprom()` with layout modes, not used by the editor yet and committed in
-  `app/src/vendor/anduril-light/` with its LICENSE and a `SOURCE` file naming
-  the commit. Update: `tools/widget/update-widget.sh <fork checkout>` (sync the
+  currently identical to upstream zeroflow/anduril-webflasher db26cc7. The fork's
+  `MODEL.0.<hash>` change (see below) was taken upstream as d4fb7a8. The bundle
+  is committed in `app/src/vendor/anduril-light/` with its LICENSE and a
+  `SOURCE` file naming the commit.
+- Android: since db26cc7 the widget reads and writes over WebUSB with a
+  CH340-based UPDI adapter (1A86:7523) in Chrome on Android; it picks that
+  route itself, the editor does nothing extra. iOS has no WebUSB or Web Serial. Update: `tools/widget/update-widget.sh <fork checkout>` (sync the
   fork with upstream on GitHub first). Vite aliases `@anduril-light` to it, so
   it is a lazy chunk on the site and inlined in the portable file.
 - Catalog: the widget identifies a light by its flash. Either identical to a
   release hex, or containing a build's default settings exactly once
   ("layout-only" releases). `tools/catalog/make-catalog.py` copies the fork's
   `public/` catalog and adds a layout-only release for every other release in
-  `maps.json` and for Loneoceans (tag `loneoceans`), converted from our layouts:
+  `maps.json` and for Loneoceans (tag `loneoceans`), converted from our layouts.
+  Fork releases carry `fork: {id, name, commit}` like upstream's own Loneoceans
+  entries (`loneoceans-<commit>`, undated), which stay in the catalog; the
+  widget shows a fork match as "loneoceans/anduril, commit …". Conversion:
   `u16` when the element size is 2, `i8` when signed, else `u8`; facts from the
   traits' enums without sentinels, only when a stored setting uses them.
   `make-catalog.py <fork>/public maps.json out --check` rebuilds the fork's own

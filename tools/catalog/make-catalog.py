@@ -86,6 +86,10 @@ def release_of(maps, rel):
                    'tree': f"{src}/tree/{rel.get('commit') or tag}", 'license': 'LICENSE'},
         'entries': entries, 'modelsWithoutHex': [], 'hexWithoutModel': [], 'layoutOnly': True,
     }
+    if rel.get('unofficial'):
+        # the widget names a fork match "loneoceans/anduril, commit 028c70c" (its manifest.ts ForkOrigin)
+        path = src.split('github.com/')[-1].rstrip('/')
+        manifest['fork'] = {'id': path.split('/')[0], 'name': path, 'commit': (rel.get('commit') or tag)[:7]}
     return manifest, layouts
 
 
@@ -163,7 +167,8 @@ def main():
         lindex['releases'].append({'tag': rel['ref'], 'releaseDate': rel['date'], 'hexCount': 0,
                                    'manifest': f"releases/{rel['ref']}/manifest.json"})
         added.append(f"{rel['ref']} ({len(layouts)})")
-    lindex['releases'].sort(key=lambda r: r['releaseDate'], reverse=True)
+    # newest first; entries without a date (the upstream catalog's fork builds) after the dated ones
+    lindex['releases'].sort(key=lambda r: (r['releaseDate'] is not None, r['releaseDate'] or ''), reverse=True)
     json.dump(lindex, open(os.path.join(out, 'layout-releases.json'), 'w'), indent=2)
     print('added layout-only releases:', ', '.join(added))
 

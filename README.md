@@ -43,6 +43,10 @@ Everything runs in the browser. Files never leave the device.
 - Portable: download `anduril-eeprom-editor.html` from the site (or the build
   artifact) and open it from anywhere. All maps are inside the file.
 
+Reading and writing a light works in Chrome or Edge on a computer, and in
+Chrome on Android with a CH340-based UPDI adapter on a USB OTG cable. iPhones
+and iPads can edit files but cannot reach a light.
+
 Flash the firmware before the EEPROM file: a chip erase also clears the EEPROM
 unless the EESAVE fuse is set. The settings only make sense to the firmware
 release and build they were made for; check with `15C` on the light.

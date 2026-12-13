@@ -459,7 +459,7 @@ function ReadLight(p: { maps: MapFile; onCancel: () => void; onOpen: (r: LightRe
     <div class="page center">
       <div class="dialog wide">
         <h1>Read from light</h1>
-        <p class="mobilenote">At this time Android browsers are not supported for read/write operations. Use ZFlasher AVR app instead.</p>
+        <p class="mobilenote">On Android, use Chrome with a CH340-based UPDI adapter (USB ID 1A86:7523) on a USB OTG cable. iPhones and iPads cannot read or write a light.</p>
         <p class="dim">Connect the light with a UPDI programmer (Web Serial) or a USBasp programmer (WebUSB), then press <b>Read light</b> (or the corresponding adapter button in the widget panel).
           The flasher widget reads the light and makes a full backup; nothing is written.
           The model and build date the light reports pick the map.</p>
@@ -559,7 +559,7 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
 
   return (
     <Modal onClose={p.onClose} title="Write to light">
-      <p class="mobilenote">At this time Android browsers are not supported for read/write operations. Use ZFlasher AVR app instead.</p>
+      <p class="mobilenote">On Android, use Chrome with a CH340-based UPDI adapter (USB ID 1A86:7523) on a USB OTG cable. iPhones and iPads cannot read or write a light.</p>
       <p class="dim">Writes these settings ({b.target.model} {b.target.name} · {relLabel(b.release)}) to the connected light.
         The flasher widget reads the light first and keeps a backup. The editor then makes the image for the exact firmware
         the light runs (carrying the settings over by meaning if it runs another release), the widget lists every change
