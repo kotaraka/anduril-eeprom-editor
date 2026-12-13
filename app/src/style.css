@@ -372,7 +372,7 @@ anduril-light { --anduril-accent: var(--accent); --anduril-font: inherit; displa
 /* changed number boxes get the same tint as changed drop-downs */
 input.changed:not(:disabled) { background: #FFFAF3; }
 /* changed-from-default total under the Raw Bytes tab (desktop); on phones the tab shows the number */
-.rawline { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; padding: 10px 14px 0; border-top: 1px solid var(--line); }
+.rawline { display: flex; justify-content: space-between; align-items: center; margin-top: 0; padding: 10px 14px 0; border-top: 1px solid var(--line); }
 .rawline .badge { margin-left: 8px; }
 .rawbadge { display: none; }
 @media (max-width: 720px) {
