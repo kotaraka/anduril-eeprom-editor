@@ -499,10 +499,10 @@ export function RampGroup(p: { build: Build; idx: number; all: Settings; def: Se
             <span class="inline nowrap">
               <Num value={get('ramp_stepss')} min={1} max={rs} label={`${label} steps`}
                 changed={get('ramp_stepss') !== dget('ramp_stepss')} onInput={(n) => put('ramp_stepss', n)} />
-              {p.idx === 1 && <button type="button" class="btn small" onClick={(e) => { e.preventDefault(); setShowLevels(true); }}><TabIcon id="info" cls="infoicon" />Ramp levels</button>}
+              {p.idx >= 1 && <button type="button" class="btn small" onClick={(e) => { e.preventDefault(); setShowLevels(true); }}><TabIcon id="info" cls="infoicon" />Ramp levels</button>}
             </span></label>
       )}
-      {showLevels && <StepLevelsDialog floor={get('ramp_floors')} ceil={get('ramp_ceils')} steps={get('ramp_stepss')}
+      {showLevels && <StepLevelsDialog title={p.idx === 2 ? 'Simple UI ramp levels' : 'Stepped ramp levels'} floor={get('ramp_floors')} ceil={get('ramp_ceils')} steps={get('ramp_stepss')}
         onClose={() => setShowLevels(false)} />}
     </div>
   );
@@ -510,8 +510,8 @@ export function RampGroup(p: { build: Build; idx: number; all: Settings; def: Se
 
 const MAX_LINES = 30;
 
-/** Which ramp level each step of the stepped ramp lands on (at most 30 lines). */
-function StepLevelsDialog(p: { floor: number; ceil: number; steps: number; onClose: () => void }) {
+/** Which ramp level each step of a stepped ramp lands on (at most 30 lines). */
+function StepLevelsDialog(p: { title: string; floor: number; ceil: number; steps: number; onClose: () => void }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') p.onClose(); };
     addEventListener('keydown', k);
@@ -524,8 +524,8 @@ function StepLevelsDialog(p: { floor: number; ceil: number; steps: number; onClo
   const cut = lv.length > MAX_LINES;
   return (
     <div class="scrim" onClick={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
-      <div class="dialog steplevels" role="dialog" aria-label="Stepped ramp levels">
-        <h2>Stepped ramp levels</h2>
+      <div class="dialog steplevels" role="dialog" aria-label={p.title}>
+        <h2>{p.title}</h2>
         <p class="dim small">{p.steps === 1 ? `One step: halfway between floor ${p.floor} and ceiling ${p.ceil}.`
           : `${p.steps} steps from floor ${p.floor} to ceiling ${p.ceil}.`}{cut && ` Steps ${MAX_LINES}–${lv.length - 1} are not listed.`}</p>
         <table class="list">
