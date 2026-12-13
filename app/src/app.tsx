@@ -183,7 +183,7 @@ export function App() {
         onOpen={(b, up, exact, sel) => openPicked(b, up, exact, sel, screen.img, screen.fileName, screen.recordLength)} />}
       {screen.id === 'light' && <ReadLight maps={maps} onCancel={() => setScreen({ id: 'start' })}
         onOpen={(r, id) => {
-          const fileName = [r.model ?? 'light', r.name, commitOf(r.build) ?? r.build].filter(Boolean).join('-') + '.hex';
+          const fileName = [r.model ?? 'light', r.name, commitOf(r.build) ?? r.build].filter(Boolean).join('-') + '.eep.hex';
           const b = id.build;
           if (id.exact && b && id.preset && id.neverSaved) {
             // a light that never saved runs on its build's defaults: show those, with the marker set
