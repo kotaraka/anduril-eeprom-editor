@@ -3,7 +3,7 @@
 // map for what it returned.
 
 import {
-  ALIASES, candidatesFor, makeBuild, type Build, type MapFile, type Release,
+  ALIASES, candidatesFor, decodeConfig, defaultSettings, makeBuild, type Build, type MapFile, type Release, type Settings,
 } from './maps';
 import { countInvalid, meaningSignature } from './catalog';
 
@@ -23,7 +23,8 @@ export interface LightRead {
   name: string | null;
   serial: string | null;
   eeprom: Uint8Array;
-  layout: { eepStart: number; size: number; fields: { name: string; offset: number; type: string; count: number }[] } | null;
+  layout: { eepStart: number; size: number; fields: { name: string; offset: number; type: string; count: number }[];
+            defaults?: string } | null;  // defaults: the build's default settings as the widget found them in flash
   evidence: 'identical' | 'defaults' | null;
   catalogError: string | null;
 }
@@ -60,6 +61,12 @@ export const buildText = (build: string | null): string => {
   return c ? `commit ${c}` : build ?? 'unknown';
 };
 
+/** Whether release `rel`'s map for `model` agrees with the layout the widget matched (null: no layout or model). */
+function layoutOf(maps: MapFile, rel: Release, model: string, r: LightRead): boolean | null {
+  const t = rel.targets.find((x) => x.model === model);
+  return t && r.layout ? layoutAgrees(makeBuild(maps, rel, t), r.layout) : null;
+}
+
 /** The light's model in fork release `rel` agrees with the widget's layout and holds its EEPROM exactly. */
 function forkFits(maps: MapFile, rel: Release, model: string, r: LightRead): boolean {
   const t = rel.targets.find((x) => x.model === model);
@@ -79,7 +86,9 @@ export function identify(maps: MapFile, r: LightRead): Identified {
   // A fork build without release tags reports 0.<commit> in place of a date: it is that fork's.
   const commit = commitOf(r.build);
   const rel = (commit
-    ? maps.releases.find((x) => x.unofficial && x.targets.some((t) => t.model === model))
+    // the fork release whose layout is the one the widget matched (forks keep older layouts too)
+    ? maps.releases.find((x) => x.unofficial && layoutOf(maps, x, model, r) === true)
+      ?? maps.releases.find((x) => x.unofficial && x.targets.some((t) => t.model === model))
     : maps.releases.find((x) => x.date === r.build && x.targets.some((t) => t.model === model))
       // A fork built in a checkout with ToyKeeper's tags reports the nearest tag's date
       // (Loneoceans: 2023-12-03+N), which no release with its model has: a fork release
@@ -138,4 +147,15 @@ export function loadWidget(): Promise<void> {
     .then(() => undefined)
     .catch((e) => { loading = null; throw e; });
   return loading;
+}
+
+/**
+ * The settings a light that never saved runs on: the defaults the widget found in its flash when
+ * they fit build `b` (an older build of a fork can differ from the map's), else the map's.
+ */
+export function lightDefaults(b: Build, r: LightRead): Settings {
+  const hex = r.layout?.defaults;
+  if (!hex || hex.length !== 2 * b.configSize || !layoutAgrees(b, r.layout!)) return defaultSettings(b);
+  const cfg = new Uint8Array(hex.match(/../g)!.map((x) => parseInt(x, 16)));
+  return decodeConfig(b, cfg);
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, imageFromSettings, type Build, type MapFile } from '../src/core/maps';
-import { buildText, commitOf, identify, layoutAgrees, madeForDates, type LightRead } from '../src/core/light';
+import { buildText, commitOf, identify, layoutAgrees, lightDefaults, madeForDates, type LightRead } from '../src/core/light';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
 
@@ -113,5 +113,31 @@ describe('fork build without release tags (MODEL.0.<hash>)', () => {
     const id = identify(maps, light(b, { build: '0.7b19a51', eeprom, evidence: 'defaults' }));
     expect(id.release!.ref).toBe(lone.ref);
     expect(id.exact).toBe(true);
+  });
+});
+
+describe('Loneoceans builds of both layouts', () => {
+  const hist = JSON.parse(readFileSync('../tools/extract/forks-history.json', 'utf8'));
+
+  it('opens a build with the older layout in the pre-2026 release', () => {
+    const old = findBuild(maps, 'loneoceans-2025', '0461')!;
+    const id = identify(maps, light(old, { build: '0.f9a8022', evidence: 'defaults' }));
+    expect(id.release!.ref).toBe('loneoceans-2025');
+    expect(id.exact).toBe(true);
+  });
+
+  it('opens a build with the current layout in the current release', () => {
+    const cur = findBuild(maps, 'loneoceans', '0461')!;
+    expect(identify(maps, light(cur, { build: '0.7b19a51', evidence: 'defaults' })).release!.ref).toBe('loneoceans');
+  });
+
+  it('shows a never-saved light the defaults found in its flash', () => {
+    const cur = findBuild(maps, 'loneoceans', '0461')!;
+    const v = hist.loneoceans.find((x: { model: string }) => x.model === '0461');  // 30c0e77: post-off voltage 4 s
+    const r = light(cur, { build: '0.30c0e77', evidence: 'defaults', layout: { ...flasherLayout(cur), defaults: v.defaults } });
+    const s = lightDefaults(cur, r), d = defaultSettings(cur);
+    const differ = Object.keys(d).filter((k) => JSON.stringify(s[k]) !== JSON.stringify(d[k]));
+    expect(differ).toHaveLength(1);
+    expect(lightDefaults(cur, light(cur))).toEqual(d);
   });
 });

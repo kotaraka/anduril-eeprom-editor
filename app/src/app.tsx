@@ -10,7 +10,7 @@ import {
   PRESET_EXT, changedItems, makePreset, parsePreset, planPreset, presetItems, describeItem,
   type PresetFile,
 } from './core/preset';
-import { buildText, catalogBase, commitOf, identify, layoutAgrees, loadWidget, madeForDates, type Identified, type LightRead, type WriteResult } from './core/light';
+import { buildText, catalogBase, commitOf, identify, layoutAgrees, lightDefaults, loadWidget, madeForDates, type Identified, type LightRead, type WriteResult } from './core/light';
 import {
   RAMP_GROUPS, TABS, countInvalid, rampSize, describeValue, loadImage, tabRows, freshSettings, fromSemantic, meaningDiff, meaningSignature, metaFor, toSemantic, validate,
   type Fresh, type Loss, type TabId,
@@ -187,7 +187,7 @@ export function App() {
           const b = id.build;
           if (id.exact && b && id.preset && id.neverSaved) {
             // a light that never saved runs on its build's defaults: show those, with the marker set
-            openDoc({ build: b, settings: defaultSettings(b), image: r.eeprom, fileName, recordLength: 32,
+            openDoc({ build: b, settings: lightDefaults(b, r), image: r.eeprom, fileName, recordLength: 32,
               note: `This light has never saved its settings (no 0xA5 marker), so it runs on the ${relShort(b.release)} defaults shown here. Saving or writing adds the marker.`,
               blankLight: true },
               { hex: writeHex(r.eeprom, 32), sel: id.preset });

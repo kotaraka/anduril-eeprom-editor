@@ -72,7 +72,14 @@ of their branch for the listed lights only. Currently that is
 FireFlies lights with Lume drivers (Lume N1, Lume X1, Lume1, Lume10). Its Lume
 builds store settings differently from ToyKeeper's, so dumps from lights
 running it need its own map. It appears as "Loneoceans (unofficial)" after the
-official releases, and its settings can be moved to an official release.
+official releases, and its settings can be moved to an official release. Lights
+built before February 2026 use an older Loneoceans layout, listed as
+"Loneoceans (unofficial, before Feb 2026)" (commit f9a8022).
+
+Loneoceans has no release tags, so a light can carry the defaults of any commit.
+`tools/extract/fork-history.py` builds every commit since July 2024 and records
+each distinct set of defaults in `forks-history.json`; the flasher catalog gets
+one entry per version, so the widget recognises lights built from any of them.
 
 What each field means and how it is edited lives in `app/src/core/catalog.ts`.
 

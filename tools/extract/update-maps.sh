@@ -13,5 +13,6 @@ echo "refs: ${REFS[*]}"
 "$HERE/run-all.sh" "$REPO" "$DFP" "$WORK" "${REFS[@]}"
 # unofficial forks: only the lights listed in forks.json
 python3 "$HERE/forks.py" "$HERE/forks.json" "$DFP" "$WORK/raw" "$HERE/forks-meta.json" "$WORK"
+python3 "$HERE/fork-history.py" "$HERE/forks.json" "$DFP" "$WORK/raw" "$HERE/forks-history.json" "$WORK"
 python3 "$HERE/pack.py" "$WORK/raw" "$ROOT/app/src/data/maps.json" \
   --meta "$HERE/releases.json" --meta "$HERE/forks-meta.json"

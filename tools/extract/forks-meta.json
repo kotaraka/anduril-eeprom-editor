@@ -7,5 +7,14 @@
     "label": "Loneoceans (unofficial)",
     "short": "Loneoceans",
     "repo": "https://github.com/loneoceans/anduril.git"
+  },
+  "loneoceans-2025": {
+    "date": "2025-12-07",
+    "commit": "f9a8022",
+    "unreleased": false,
+    "unofficial": true,
+    "label": "Loneoceans (unofficial, before Feb 2026)",
+    "short": "Loneoceans 2025",
+    "repo": "https://github.com/loneoceans/anduril.git"
   }
 }

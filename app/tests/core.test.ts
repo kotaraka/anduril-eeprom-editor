@@ -52,12 +52,15 @@ describe('maps', () => {
   });
 
   it('lists the Loneoceans fork last, with only the Lume lights', () => {
-    const last = maps.releases[maps.releases.length - 1];
-    expect(last.ref).toBe('loneoceans');
-    expect(last.unofficial).toBe(true);
-    expect(last.label).toBe('Loneoceans (unofficial)');
-    expect(last.targets.map((t) => t.model)).toEqual(LUME);
-    expect(maps.releases.filter((r) => r.unofficial)).toHaveLength(1);
+    const forks = maps.releases.slice(-2);
+    expect(forks.map((r) => r.ref)).toEqual(['loneoceans', 'loneoceans-2025']);
+    expect(forks.every((r) => r.unofficial)).toBe(true);
+    expect(forks[0].label).toBe('Loneoceans (unofficial)');
+    expect(forks[0].targets.map((t) => t.model)).toEqual(LUME);
+    // the layout before 30c0e77 (2026-02-15), for lights built from July 2024 to February 2026
+    expect(forks[1].label).toBe('Loneoceans (unofficial, before Feb 2026)');
+    expect(forks[1].targets.map((t) => t.model)).toEqual(['0281', '0282', '0443', '0444', '0451', '0452', '0461', '0462', '0463']);
+    expect(maps.releases.filter((r) => r.unofficial)).toHaveLength(2);
   });
 
   it('factory defaults validate for every build', () => {
@@ -241,8 +244,7 @@ describe('loneoceans fork', () => {
     const fits = (b: Build) => countInvalid(b, decodeConfig(b, configFromImage(b, img))) === 0;
     const groups = compatGroups(maps, '0281', meaningSignature, fits);
     const own = groups.filter((g) => g.releases.some((r) => r.unofficial));
-    expect(own).toHaveLength(1);
-    expect(own[0].releases.map((r) => r.ref)).toEqual(['loneoceans']);
+    expect(own.map((g) => g.releases.map((r) => r.ref))).toEqual([['loneoceans'], ['loneoceans-2025']]);
   });
 
   it('moves fork settings to the official release by meaning', () => {

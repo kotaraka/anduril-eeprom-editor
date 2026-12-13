@@ -3,8 +3,8 @@
 """
 Extract maps for selected lights from unofficial Anduril forks.
 
-Each fork in forks.json is cloned at the tip of its branch and only the
-listed models are built.  The result goes into <raw dir>/<id>.json with
+Each fork in forks.json is cloned at the tip of its branch (or at "commit",
+for an older layout of the same fork) and only the listed models are built.  The result goes into <raw dir>/<id>.json with
 ref = id, and the fork's commit and date into forks-meta.json, which
 pack.py reads alongside releases.json.
 
@@ -35,7 +35,13 @@ def main():
     for f in forks:
         src = os.path.join(work, f['id'])
         if not os.path.isdir(src):
-            git('clone', '-q', '--depth', '1', '-b', f['branch'], f['repo'], src)
+            if f.get('commit'):
+                os.makedirs(src)
+                git('init', '-q', cwd=src)
+                git('fetch', '-q', '--depth', '1', f['repo'], f['commit'], cwd=src)
+                git('checkout', '-q', 'FETCH_HEAD', cwd=src)
+            else:
+                git('clone', '-q', '--depth', '1', '-b', f['branch'], f['repo'], src)
         os.makedirs(os.path.join(src, 'arch'), exist_ok=True)
         link = os.path.join(src, 'arch', 'dfp')
         if not os.path.islink(link):

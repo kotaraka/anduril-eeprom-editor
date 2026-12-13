@@ -6,8 +6,48 @@
     "repo": "https://github.com/loneoceans/anduril.git",
     "branch": "trunk",
     "note": "Hank and FireFlies lights with loneoceans Lume drivers",
-    "models": ["0200", "0201", "0202", "0203", "0204", "0205", "0206",
-               "0281", "0282", "0283", "0284",
-               "0443", "0444", "0451", "0452", "0453", "0461", "0462", "0463"]
+    "models": [
+      "0200",
+      "0201",
+      "0202",
+      "0203",
+      "0204",
+      "0205",
+      "0206",
+      "0281",
+      "0282",
+      "0283",
+      "0284",
+      "0443",
+      "0444",
+      "0451",
+      "0452",
+      "0453",
+      "0461",
+      "0462",
+      "0463"
+    ],
+    "history": {
+      "since": "2024-07-01"
+    }
+  },
+  {
+    "id": "loneoceans-2025",
+    "label": "Loneoceans (unofficial, before Feb 2026)",
+    "short": "Loneoceans 2025",
+    "repo": "https://github.com/loneoceans/anduril.git",
+    "commit": "f9a8022c3550d2307e64e364600b84a45939aae8",
+    "note": "the settings layout before 30c0e77 (2026-02-15), for lights built from July 2024 to February 2026",
+    "models": [
+      "0281",
+      "0282",
+      "0443",
+      "0444",
+      "0451",
+      "0452",
+      "0461",
+      "0462",
+      "0463"
+    ]
   }
 ]

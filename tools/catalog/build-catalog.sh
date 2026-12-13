@@ -9,4 +9,5 @@ set -euo pipefail
 SRC=$(cd "$1" && pwd)
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT="$HERE/../.."
-python3 "$HERE/make-catalog.py" "$SRC/public" "$ROOT/app/src/data/maps.json" "$ROOT/app/public/catalog"
+python3 "$HERE/make-catalog.py" "$SRC/public" "$ROOT/app/src/data/maps.json" "$ROOT/app/public/catalog" \
+  --history "$ROOT/tools/extract/forks-history.json"

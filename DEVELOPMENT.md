@@ -12,9 +12,11 @@ Tags with releases (portable HTML attached): `v1.1` (before presets), `v1.2` (pr
 - Maps cover 10 releases, r2023-12-03 to r2026-12-11 (trunk is left out while it
   is the same as the newest release). That's 54 distinct layouts and about 800
   builds, all compiling with 0 errors.
-- Plus one unofficial entry, "Loneoceans (unofficial)": the loneoceans fork
-  (trunk 028c70c), 19 Hank/FireFlies Lume lights only. See *Unofficial forks*.
-- 46 tests pass (`npm test`), and the coverage audit runs over every build.
+- Plus two unofficial entries: "Loneoceans (unofficial)" (trunk 028c70c, 19
+  Hank/FireFlies Lume lights) and "Loneoceans (unofficial, before Feb 2026)"
+  (f9a8022, the 9 lights that existed before the 30c0e77 layout change). See
+  *Unofficial forks*.
+- 58 tests pass (`npm test`), and the coverage audit runs over every build.
 - Deploys to Pages on every push to `main`.
 - Not done yet:
   - No GitHub release yet: run the *Release* workflow by hand with version `1.0`.
@@ -86,6 +88,25 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   - a fork is always its own compatibility group;
   - on a tie the official release is picked first;
   - the Move box says "Stay on Loneoceans" when the file came from the fork.
+- Loneoceans history (checked 2026-12-13 over all 24 commits since July 2024):
+  - Layout changed once, at 30c0e77 (2026-02-15, "roll in some Anduril
+    updates"), for every model that existed then (0281, 0282, 0443, 0444,
+    0451, 0452, 0461–0463). `forks.json` builds the older layout from f9a8022
+    as `loneoceans-2025`; `forks.py` takes a pinned `commit` for that.
+  - Defaults changed within a layout: 0281 in Sept 2024 (d83ebb7, 75114d6,
+    21022dd), and most models at e1917f5 (2026-02-18, post-off voltage 4 s ->
+    0). Lume N1, Lume X1-C and Lume10 haven't changed since they were added.
+  - `fork-history.py` (run by `update-maps.sh`) builds every commit since
+    `history.since` and writes each distinct set of defaults to
+    `forks-history.json`, under the fork release with the same layout.
+    `make-catalog.py --history` turns them into layout-only releases
+    `<fork release>-<commit>` (e.g. `loneoceans-30c0e77`), so the widget
+    matches a light by its defaults whatever commit it was built from.
+  - The hash a light reports isn't proof of its source: Loneoceans builds have
+    no dirty marker. A light reporting 7b19a51 carried e1917f5's defaults.
+  - `identify()` opens a commit build in the fork release whose layout the
+    widget matched; a never-saved light shows the defaults found in its flash
+    (`lightDefaults`), not the map's.
 
 ## Presets (.prst)
 

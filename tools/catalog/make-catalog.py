@@ -10,8 +10,10 @@ covers a few releases. This script copies that catalog and adds a layout-only
 release for every other release in the editor's maps (and the unofficial
 forks), so the widget can read and write those lights too.
 
-usage: make-catalog.py <upstream public/> <maps.json> <out dir> [--check]
-  --check  also rebuild the releases the upstream catalog has and compare
+usage: make-catalog.py <upstream public/> <maps.json> <out dir> [--history <forks-history.json>] [--check]
+  --history  older default settings of fork lights (fork-history.py): each commit's
+             versions become a layout-only release <fork release>-<commit>
+  --check    also rebuild the releases the upstream catalog has and compare
 """
 import json
 import os
@@ -116,9 +118,26 @@ def check(maps, upstream):
     print(f'check: {same} of {total} upstream layouts rebuilt identically')
 
 
+def history_releases(maps, path):
+    """Layout-only releases for the older defaults of fork lights, one per fork release and commit."""
+    hist = json.load(open(path))
+    out = []
+    for ref, variants in hist.items():
+        home = next(r for r in maps['releases'] if r['ref'] == ref)
+        by_commit = {}
+        for v in variants:
+            by_commit.setdefault((v['commit'], v['date']), {})[v['model']] = v['defaults']
+        for (commit, date), defaults in sorted(by_commit.items(), key=lambda x: x[0][1]):
+            targets = [dict(t, defaults=defaults[t['model']]) for t in home['targets'] if t['model'] in defaults]
+            out.append(dict(home, ref=f'{ref}-{commit}', date=date, commit=commit, targets=targets))
+    return out
+
+
 def main():
     upstream, maps_path, out = sys.argv[1:4]
     maps = json.load(open(maps_path))
+    if '--history' in sys.argv:
+        maps['releases'] += history_releases(maps, sys.argv[sys.argv.index('--history') + 1])
     if '--check' in sys.argv:
         check(maps, upstream)
         return
