@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Outline icons for the editor's tabs: 24x24 grid, 2px round strokes,
+// drawn in the current text colour.
+import type { JSX } from 'preact';
+
+const PATHS: Record<string, JSX.Element> = {
+  ramp: <><rect x="3.5" y="14" width="4" height="6.5" rx="1" /><rect x="10" y="9.5" width="4" height="11" rx="1" />
+    <rect x="16.5" y="4" width="4" height="16.5" rx="1" /></>,
+  channels: <><circle cx="9" cy="12" r="6" /><circle cx="15" cy="12" r="6" /></>,
+  aux: <><path d="M8 15V10a4 4 0 0 1 8 0v5" /><path d="M6 15h12" /><path d="M10 15v6M14 15v4" />
+    <path d="M12 2.2v1.6M5 5.3l1.2 1.1M19 5.3l-1.2 1.1" /></>,
+  strobes: <path d="M13.5 2.5L5.5 13.5h6l-1 8 8-11h-6z" />,
+  lockout: <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7.5a4 4 0 0 1 8 0V11" /><path d="M12 15v2" /></>,
+  battery: <><rect x="2.5" y="7" width="17" height="10" rx="2" /><path d="M21.5 10.5v3" />
+    <path d="M6.5 10.5v3M10 10.5v3M13.5 10.5v3" /></>,
+  thermal: <><path d="M10 13.6V5a2 2 0 0 1 4 0v8.6a4 4 0 1 1-4 0z" /><path d="M12 9.5v6.5" /><path d="M17 6h2M17 9.5h2" /></>,
+  raw: <><rect x="6.5" y="4" width="11" height="16" rx="2" />
+    <path d="M3.5 8h3M3.5 12h3M3.5 16h3M17.5 8h3M17.5 12h3M17.5 16h3" /><circle cx="9.5" cy="7.5" r="0.6" /></>,
+};
+
+export const TabIcon = ({ id }: { id: string }) => (
+  <svg class="tabicon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{PATHS[id]}</svg>
+);

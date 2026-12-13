@@ -3,7 +3,12 @@ import preact from '@preact/preset-vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { VitePWA } from 'vite-plugin-pwa';
 import { fileURLToPath } from 'node:url';
+import { execSync } from 'node:child_process';
 import pkg from './package.json';
+
+// short commit of this build, shown after the version on the start screen
+let build = '';
+try { build = execSync('git rev-parse --short HEAD').toString().trim(); } catch { /* not a git checkout */ }
 
 // the bundled <anduril-light> widget; WIDGET_DEV points at a development build
 // with the widget's fake lights, for local tests only
@@ -17,7 +22,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: './',
     resolve: { alias: { '@anduril-light': widget } },
-    define: { __SINGLE__: JSON.stringify(single), __VERSION__: JSON.stringify(pkg.version) },
+    define: { __SINGLE__: JSON.stringify(single), __VERSION__: JSON.stringify(pkg.version), __BUILD__: JSON.stringify(build) },
     plugins: [
       preact(),
       single

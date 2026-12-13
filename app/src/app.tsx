@@ -15,9 +15,22 @@ import {
   RAMP_GROUPS, TABS, countInvalid, rampSize, describeValue, loadImage, tabRows, freshSettings, fromSemantic, meaningDiff, meaningSignature, metaFor, toSemantic, validate,
   type Fresh, type Loss, type TabId,
 } from './core/catalog';
+
 import { FieldEditor, RampGroup } from './fields';
+import { TabIcon } from './icons';
+
+// Phone file pickers grey out files whose extension they have no type for
+// (.hex, .eep, .prst), with an accept list and with showOpenFilePicker (Chrome
+// on Android has it). So phones get a plain file input showing every file;
+// the content is checked after opening either way.
+// (also a touch-only device in "desktop site" mode, which hides Android in the user agent)
+const PHONE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+  || (navigator as { userAgentData?: { mobile?: boolean } }).userAgentData?.mobile === true
+  || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
+const acceptFor = (a: string) => (PHONE ? undefined : a);
 
 declare const __VERSION__: string;
+declare const __BUILD__: string;
 
 // ---------- document model ----------
 
@@ -208,7 +221,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
   // default, then .hex only, then profiles, plus All files
   const pick = async (kinds: 'hex' | 'json', fallback: HTMLInputElement | null) => {
     const w = window as unknown as { showOpenFilePicker?: (o: unknown) => Promise<{ getFile(): Promise<File> }[]> };
-    if (!w.showOpenFilePicker) return fallback?.click();
+    if (!w.showOpenFilePicker || PHONE) return fallback?.click();
     const hex = { description: 'EEPROM image (*.hex)', accept: { 'text/plain': ['.hex'] } };
     const custom = { description: 'EEPROM and profiles (*.hex, *.eep, *.json)', accept: { 'text/plain': ['.hex', '.eep'], 'application/json': ['.json'] } };
     const json = { description: 'Settings profile (*.json)', accept: { 'application/json': ['.json'] } };
@@ -239,16 +252,16 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
           </button>
           <button class="card" onClick={() => pick('hex', input.current)}>
             <b>Open EEPROM .hex</b>
-            <span>A dump read from the light with avrdude, or a file saved here.</span>
+            <span>A dump read from the light with avrdude or ZFlasher AVR, or a file saved here.</span>
           </button>
           <button class="card" onClick={p.onLight}>
             <b>Read from light</b>
-            <span>Connect over UPDI or a USBasp clip. Reads the EEPROM, identifies the light and opens it in the right map.</span>
+            <span>Connect over UPDI or a USBasp key. Reads the EEPROM, identifies the light and opens it in the right map.</span>
           </button>
         </div>
-        <input ref={input} type="file" accept=".hex,.eep,.json" hidden
+        <input ref={input} type="file" accept={acceptFor('.hex,.eep,.json')} hidden
           onChange={(e) => readFiles((e.target as HTMLInputElement).files)} />
-        <input ref={profInput} type="file" accept=".json" hidden
+        <input ref={profInput} type="file" accept={acceptFor('.json')} hidden
           onChange={(e) => readFiles((e.target as HTMLInputElement).files)} />
         <div class={'drop' + (drag ? ' over' : '')}>Drop a .hex anywhere here ·{' '}
           <button class="linkbtn" onClick={() => pick('json', profInput.current)}>Open a settings profile (.json)</button></div>
@@ -268,7 +281,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
           </section>
         )}
         <p class="dim small">Files never leave this device. Maps are generated from
-          ToyKeeper's Anduril source for every release and light. · v{__VERSION__.replace(/\.0$/, '')}</p>
+          ToyKeeper's Anduril source for every release and light. · v{__VERSION__.replace(/\.0$/, '')}{__BUILD__ && ` (${__BUILD__})`}</p>
       </main>
     </div>
   );
@@ -436,6 +449,7 @@ function ReadLight(p: { maps: MapFile; onCancel: () => void; onOpen: (r: LightRe
     <div class="page center">
       <div class="dialog wide">
         <h1>Read from light</h1>
+        <p class="mobilenote">At this time Android browsers are not supported for read/write operations. Use ZFlasher AVR app instead.</p>
         <p class="dim">Connect the light with a UPDI adapter (Web Serial) or a USBasp clip (WebUSB), then press <b>Read light</b> (or the adapter key in the panel).
           The flasher widget by zeroflow reads the light and makes a full backup; nothing is written.
           The model and build date the light reports pick the map.</p>
@@ -486,7 +500,7 @@ function useLightWidget(box: { current: HTMLDivElement | null }) {
 const LightCredit = () => (
   <p class="dim small lightcredit">Reading and writing the light's EEPROM is provided by zeroflow's{' '}
     <a href="https://github.com/zeroflow/anduril-webflasher" target="_blank" rel="noopener noreferrer">anduril-webflasher</a>{' '}
-    widget (MIT licence), built into this editor.<br />
+    widget (<a href="https://github.com/zeroflow/anduril-webflasher/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT licence</a>), built into this editor.<br />
     This editor only shows and edits the settings it returns.<br />
     <a href="https://zeroflow.github.io/anduril-webflasher/" target="_blank" rel="noopener noreferrer">Anduril Web Flasher</a> by Zeroflow</p>
 );
@@ -546,6 +560,7 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void }) {
 
   return (
     <Modal onClose={p.onClose} title="Write to light">
+      <p class="mobilenote">At this time Android browsers are not supported for read/write operations. Use ZFlasher AVR app instead.</p>
       <p class="dim">Writes these settings ({b.target.model} {b.target.name} · {relLabel(b.release)}) to the connected light.
         The flasher widget reads the light first and keeps a backup, checks that its firmware matches this file,
         lists every change and waits for you to press <b>write</b> in its panel. Afterwards it reads the settings back to verify them.</p>
@@ -800,7 +815,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
   };
   const openPreset = async () => {
     const w = window as unknown as { showOpenFilePicker?: (o: unknown) => Promise<{ getFile(): Promise<File> }[]> };
-    if (!w.showOpenFilePicker) return presetInput.current?.click();
+    if (!w.showOpenFilePicker || PHONE) return presetInput.current?.click();
     try {
       const [h] = await w.showOpenFilePicker({ id: 'anduril-preset', excludeAcceptAllOption: false,
         types: [{ description: `Anduril preset (*${PRESET_EXT})`, accept: { 'application/json': [PRESET_EXT] } }] });
@@ -839,18 +854,20 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
           {b.release.unreleased && <span class="pill warnpill">Unreleased</span>}
           {b.release.unofficial && <span class="pill warnpill">Unofficial</span>}
           <div class="grow" />
+          <span class="hdractions">
           <button class={'btn primary' + (!markerOk(doc) || problems.length ? ' savebad' : '')} onClick={() => setDialog('write')}
             title={!markerOk(doc) || problems.length ? 'Some checks failed (marker or values out of range): the light will refuse this image'
               : 'Write these settings to a light over UPDI or USBasp'}>Write to light</button>
           <span class="presetgroup">
           <button class="btn presetload" onClick={openPreset}
-            title="Apply a preset to this file">Load preset</button>
+            title="Apply a preset to this file"><span class="lg">Load preset</span><span class="sh">L</span></button>
           <button class="btn presetsave" onClick={() => setDialog('presetSave')}
-            title="Save some of these settings as a preset you can apply to any light">Save preset</button>
+            title="Save some of these settings as a preset you can apply to any light"><span class="lg">Save preset</span><span class="sh">S</span></button>
           </span>
-          <button class="btn" onClick={() => { if (confirm('Reset every setting to this build\'s defaults?')) p.setDoc({ ...doc, settings: def, fresh: {} }); }} title="Reset every setting to this build's defaults">Reset all</button>
+          <button class="btn" onClick={() => { if (confirm('Reset every setting to this build\'s defaults?')) p.setDoc({ ...doc, settings: def, fresh: {} }); }} title="Reset every setting to this build's defaults"><span class="lg">Reset all</span><span class="sh">R</span></button>
           <button class="btn primary" onClick={() => setDialog('export')}>Save…</button>
-          <input ref={presetInput} type="file" accept={PRESET_EXT} hidden
+          </span>
+          <input ref={presetInput} type="file" accept={acceptFor(PRESET_EXT)} hidden
             onChange={async (e) => {
               const el = e.target as HTMLInputElement;
               const f = el.files?.[0];
@@ -908,7 +925,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
             const np = problems.filter((x) => metaFor(x.key).tab === t.id).length;
             return (
               <button key={t.id} class={'tab' + (cur === t.id ? ' on' : '')} aria-current={cur === t.id ? 'page' : undefined}
-                onClick={() => setTab(t.id)}>{t.label}
+                onClick={() => setTab(t.id)}><span class="tablabel"><TabIcon id={t.id} />{t.label}</span>
                 <span>{np > 0 && <span class="badge errb" title="values out of range">!</span>}{nn > 0 && <span class="badge newb" title="new settings to review">{nn}</span>}{n > 0 && <span class="badge">{n}</span>}</span></button>
             );
           })}
@@ -916,7 +933,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
             // total of the per-tab counts above
             const total = changed.filter((k) => tabsHere.some((t) => t.id === metaFor(k).tab)).length;
             return (
-              <button class={'tab raw' + (cur === 'raw' ? ' on' : '')} onClick={() => setTab('raw')}>Raw bytes
+              <button class={'tab raw' + (cur === 'raw' ? ' on' : '')} onClick={() => setTab('raw')}><span class="tablabel"><TabIcon id="raw" />Raw bytes</span>
                 <span>{total > 0 && <span class="badge" title="settings changed from default, all tabs">{total}</span>}</span></button>
             );
           })()}

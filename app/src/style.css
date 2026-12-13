@@ -161,7 +161,7 @@ table.list tbody tr:last-child > * { border-bottom: 0; }
 @media (max-width: 720px) {
   .top { position: static; padding: 10px 12px; gap: 8px; }
   .top .grow { display: none; }
-  .top .btn:not(.primary):not(.small) { display: none; }
+  .top:not(.two) .btn:not(.primary):not(.small) { display: none; }
   .body { padding: 10px; gap: 10px; }
   .tabs { max-width: none; flex-direction: row; overflow-x: auto; flex-basis: 100%; }
   .tab { white-space: nowrap; border-radius: 999px; border: 1px solid var(--ctl); padding: 7px 14px; }
@@ -295,3 +295,32 @@ anduril-light { --anduril-accent: var(--accent); --anduril-font: inherit; displa
 .checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .checks .ok { color: #15803D; }
 .checks .bad { color: #DC2626; }
+.rampicon { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px;
+  border: 1px solid var(--ctl); border-radius: 8px; background: #fff; color: var(--accent, #9A4A06); flex: none; }
+
+/* editor header buttons: one group; short labels on phones */
+.hdractions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hdractions .sh { display: none; }
+@media (max-width: 720px) {
+  .hdractions { flex: 1 1 100%; justify-content: space-between; gap: 6px; flex-wrap: nowrap; }
+  .hdractions .presetgroup { margin-right: 0; }
+  .hdractions .btn { padding: 9px 12px; }
+  .hdractions .btn.primary { margin-left: 0; }
+  .hdractions .lg { display: none; }
+  .hdractions .sh { display: inline; }
+  .toprow .buildbtn { flex: 1 1 100%; }
+}
+.mobilenote { color: var(--accent); font-weight: 600; margin: 0; }
+
+/* tab icons: muted, accent on the open tab */
+.tab { align-items: center; }
+.tablabel { display: inline-flex; align-items: center; gap: 10px; }
+.tabicon { color: var(--ink2); flex: none; }
+.tab.on .tabicon { color: var(--accent); }
+@media (min-width: 721px) {
+  .tab { font-size: 16.5px; padding: 11px 14px; }
+  .tabicon { width: 21px; height: 21px; }
+  .tablabel { gap: 12px; }
+  .tabs { flex: 0 0 auto; max-width: none; min-width: 240px; }
+  .tab { white-space: nowrap; }
+}

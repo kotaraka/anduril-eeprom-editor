@@ -20,7 +20,12 @@ if [ "${2:-}" = "--dev" ]; then
 fi
 npx vite build -c vite.widget.config.ts
 mkdir -p "$OUT"
-cp dist/widget/v1/anduril-light.js "$OUT/anduril-light.js"
+# MIT requires the notice in every copy: keep it at the top of the module
+# (a /*! comment, which the minifier keeps in the site and portable builds)
+{ printf '/*!\n * <anduril-light> from %s (anduril-webflasher)\n *\n' "$(git remote get-url origin)"
+  sed 's/^/ * /; s/ *$//' LICENSE
+  printf ' */\n'
+  cat dist/widget/v1/anduril-light.js; } > "$OUT/anduril-light.js"
 cp LICENSE "$OUT/LICENSE"
 # the deploy workflow builds the catalog from this same commit
 printf 'repo %s\ncommit %s\ndate %s\n' \

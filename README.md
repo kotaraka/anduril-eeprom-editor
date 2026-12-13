@@ -98,3 +98,11 @@ tools/extract/update-maps.sh ../anduril ../dfp
 
 GPL-3.0-or-later. The maps and defaults are derived from Anduril,
 © Selene ToyKeeper, GPL-3.0.
+
+The flasher widget in `app/src/vendor/anduril-light/` is zeroflow's
+[anduril-webflasher](https://github.com/zeroflow/anduril-webflasher),
+© 2026 Thomas A., MIT licence (see the `LICENSE` file there; the notice is
+also kept at the top of the built module). Its firmware catalog holds Anduril
+release builds (GPL-3.0); each release folder has the licence and a link to
+its source. The Loneoceans maps come from
+[loneoceans/anduril](https://github.com/loneoceans/anduril), GPL-3.0.
