@@ -865,20 +865,19 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
           {b.release.unofficial && <span class="pill warnpill">Unofficial</span>}
         </div>
           <div class="hdractions">
-          <span class="modeltag d">Model: <b class="mono">{b.target.model}</b></span>
-          <button class="btn hreset" onClick={() => { if (confirm('Reset every setting to this build\'s defaults?')) p.setDoc({ ...doc, settings: def, fresh: {} }); }} title="Reset every setting to this build's defaults">Reset all</button>
+          <button class="btn hreset" onClick={() => { if (confirm('Reset every setting to this build\'s defaults?')) p.setDoc({ ...doc, settings: def, fresh: {} }); }} title="Reset every setting to this build's defaults">Reset All</button>
           <button class={'btn primary hwrite' + (!markerOk(doc) || problems.length ? ' savebad' : '')} onClick={() => setDialog('write')}
             title={!markerOk(doc) || problems.length ? 'Some checks failed (marker or values out of range): the light will refuse this image'
               : 'Write these settings to a light over UPDI or USBasp'}>Write to light</button>
           <button class="btn primary hsave" onClick={() => setDialog('export')}>Save…</button>
           <span class={'presetbox' + (preset ? '' : ' none')} title={preset?.name}>
             {preset ? preset.name.replace(/\.prst$/i, '') : 'No Preset Loaded'}</span>
-          <button class="btn presetsave" onClick={() => setDialog('presetSave')}
-            title="Save some of these settings as a preset you can apply to any light">Save Preset</button>
-          <button class="btn presetload" onClick={openPreset}
-            title="Load a preset file and apply it to this file">Load Preset</button>
           <button class="btn presetload applybtn" disabled={!preset} onClick={() => setApplying('again')}
             title={preset ? `Apply ${preset.name} to this file again` : 'Load a preset first'}>Apply Preset</button>
+          <button class="btn presetload" onClick={openPreset}
+            title="Load a preset file and apply it to this file">Load Preset</button>
+          <button class="btn presetsave" onClick={() => setDialog('presetSave')}
+            title="Save some of these settings as a preset you can apply to any light">Save Preset</button>
           </div>
           <input ref={presetInput} type="file" accept={acceptFor(PRESET_EXT)} hidden
             onChange={async (e) => {
@@ -898,7 +897,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
           )}
           {problems.length > 0 && <span class="pill errpill" title={problems.map((x) => metaFor(x.key).label).join(', ')}>{problems.length} out of range</span>}
           {doc.extra && <span class="pill warnpill">{doc.extra.to - doc.extra.from + 1} extra byte{doc.extra.to === doc.extra.from ? '' : 's'} kept</span>}
-          <span class="modeltag m">Model: <b class="mono">{b.target.model}</b></span>
+          <span class="modeltag">Model: <b class="mono">{b.target.model}</b></span>
         </div>
         </div>
       </header>

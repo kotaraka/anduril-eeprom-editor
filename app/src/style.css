@@ -346,21 +346,18 @@ anduril-light { --anduril-accent: var(--accent); --anduril-font: inherit; displa
 .presetbox { min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: #fff;
   font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
 .presetbox.none { color: var(--ink2); font-style: italic; }
-.modeltag.m { display: none; }
 @media (max-width: 720px) {
   .hdrgrid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "left" "act" "second"; }
   .hdrgrid .hdractions { grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 6px; }
-  .hdractions .modeltag.d { display: none; }
-  .modeltag.m { display: inline; margin-left: auto; }
 }
 /* raw bytes tab: a second line with the total changed from default */
 .tab.raw { display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 9px; }
 .rawchanged { font-size: 12px; color: var(--accent); white-space: nowrap; }
-/* header buttons: Model | Reset all | Write to light | Save…  over  preset box | Save | Load | Apply Preset */
+/* header buttons: Reset All | Write to light | Save…  over  preset box | Apply | Load | Save Preset */
 .hdrgrid .hdractions .btn { justify-self: stretch; }
-.hdractions .modeltag.d { justify-self: end; }
 @media (max-width: 720px) {
   .hdrgrid .hdractions { grid-template-columns: repeat(3, minmax(0, 1fr)); justify-content: stretch; }
   .hdractions .presetbox { grid-column: 1 / 4; grid-row: 3; }
   .hdractions .btn { padding: 9px 6px; font-size: 14px; }
 }
+@media (min-width: 721px) { .hdractions .hreset { grid-column: 2; } }
