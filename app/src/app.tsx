@@ -889,7 +889,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
         <div class="toprow second">
           <span class="modeltag">Model: <b class="mono">{b.target.model}</b></span>
           <label class="fnamewrap"><span class="sub dim">EEPROM File</span>
-            <input class="fname mono" value={doc.fileName} aria-label="EEPROM file name" title={doc.fileName}
+            <input class="fname" value={doc.fileName} aria-label="EEPROM file name" title={doc.fileName}
               style={{ '--fn': Math.max(doc.fileName.length, 12) } as Record<string, number>}
               onInput={(e) => p.setDoc({ ...doc, fileName: (e.target as HTMLInputElement).value })} /></label>
           {toReview.length > 0 && (

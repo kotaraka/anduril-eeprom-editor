@@ -367,3 +367,7 @@ anduril-light { --anduril-accent: var(--accent); --anduril-font: inherit; displa
   .rawline { margin: 12px -14px 0; padding: 10px 14px 0; border-top: 1px solid var(--line); }
 }
 .startcredit a { color: inherit; }
+/* the file name box matches the preset box: same font, size and padding */
+.toprow.second .fname { font: inherit; font-size: 13.5px; font-weight: 400; padding: 7px 10px; border-radius: 8px; color: var(--ink); }
+.toprow.second .fname { width: calc(var(--fn, 30) * 0.6em + 22px); }
+@media (max-width: 720px) { .toprow.second .fname { width: 100%; } }
