@@ -55,7 +55,7 @@ describe('maps', () => {
     const forks = maps.releases.slice(-2);
     expect(forks.map((r) => r.ref)).toEqual(['loneoceans', 'loneoceans-2025']);
     expect(forks.every((r) => r.unofficial)).toBe(true);
-    expect(forks[0].label).toBe('Loneoceans (unofficial)');
+    expect(forks[0].label).toBe('Loneoceans (unofficial, latest)');
     expect(forks[0].targets.map((t) => t.model)).toEqual(LUME);
     // the layout before 30c0e77 (2026-02-15), for lights built from July 2024 to February 2026
     expect(forks[1].label).toBe('Loneoceans (unofficial, before Feb 2026)');

@@ -76,7 +76,7 @@ of their branch for the listed lights only. Currently that is
 [loneoceans/anduril](https://github.com/loneoceans/anduril) for the Hank and
 FireFlies lights with Lume drivers (Lume N1, Lume X1, Lume1, Lume10). Its Lume
 builds store settings differently from ToyKeeper's, so dumps from lights
-running it need its own map. It appears as "Loneoceans (unofficial)" after the
+running it need its own map. It appears as "Loneoceans (unofficial, latest)" after the
 official releases, and its settings can be moved to an official release. Lights
 built before February 2026 use an older Loneoceans layout, listed as
 "Loneoceans (unofficial, before Feb 2026)" (commit f9a8022).

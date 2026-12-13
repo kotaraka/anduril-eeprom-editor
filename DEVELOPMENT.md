@@ -12,7 +12,7 @@ Tags with releases (portable HTML attached): `v1.1` (before presets), `v1.2` (pr
 - Maps cover 10 releases, r2023-12-03 to r2026-12-11 (trunk is left out while it
   is the same as the newest release). That's 54 distinct layouts and about 800
   builds, all compiling with 0 errors.
-- Plus two unofficial entries: "Loneoceans (unofficial)" (trunk 028c70c, 19
+- Plus two unofficial entries: "Loneoceans (unofficial, latest)" (trunk 028c70c, 19
   Hank/FireFlies Lume lights) and "Loneoceans (unofficial, before Feb 2026)"
   (f9a8022, the 9 lights that existed before the 30c0e77 layout change). See
   *Unofficial forks*.

@@ -30,7 +30,7 @@ export interface Release {
   targets: Target[];
   // unofficial forks (listed after the official releases)
   unofficial?: boolean;
-  label?: string;        // "Loneoceans (unofficial)"
+  label?: string;        // "Loneoceans (unofficial, latest)"
   short?: string;        // "Loneoceans"
   repo?: string | null;
 }

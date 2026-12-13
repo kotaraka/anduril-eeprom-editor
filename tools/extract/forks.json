@@ -1,7 +1,7 @@
 [
   {
     "id": "loneoceans",
-    "label": "Loneoceans (unofficial)",
+    "label": "Loneoceans (unofficial, latest)",
     "short": "Loneoceans",
     "repo": "https://github.com/loneoceans/anduril.git",
     "branch": "trunk",
