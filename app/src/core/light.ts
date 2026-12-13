@@ -18,7 +18,7 @@ export function catalogBase(): string {
 /** The parts of read()'s result we use (docs/widget.md in anduril-webflasher). */
 export interface LightRead {
   model: string | null;
-  build: string | null;          // YYYY-MM-DD from the version string
+  build: string | null;          // YYYY-MM-DD from the version string, or 0.<hash> for a fork build without release tags
   mcu: string;
   name: string | null;
   serial: string | null;
@@ -51,17 +51,31 @@ export function layoutAgrees(b: Build, layout: NonNullable<LightRead['layout']>)
 }
 
 /** Pick the release and light the editor should open a read EEPROM with. */
+/** The commit of a build without release tags (`0.7b19a51` -> `7b19a51`), else null. */
+export const commitOf = (build: string | null): string | null => build?.match(/^0\.([0-9a-f]{7,40})$/)?.[1] ?? null;
+
+/** A light's build as people read it: the date, or "commit 7b19a51". */
+export const buildText = (build: string | null): string => {
+  const c = commitOf(build);
+  return c ? `commit ${c}` : build ?? 'unknown';
+};
+
 export function identify(maps: MapFile, r: LightRead): Identified {
   const model = r.model;
   if (!model || !maps.releases.some((x) => x.targets.some((t) => t.model === model))) {
     return { release: null, build: null, exact: false, layoutAgrees: null,
              note: model ? `Model ${model} is not in the editor's maps.` : 'The light did not report a model number.' };
   }
-  // official releases first, then unreleased, then forks (maps.releases is already in that order)
-  const rel = maps.releases.find((x) => x.date === r.build && x.targets.some((t) => t.model === model)) ?? null;
+  // official releases first, then unreleased, then forks (maps.releases is already in that order).
+  // A fork build without release tags reports 0.<commit> in place of a date: it is that fork's.
+  const commit = commitOf(r.build);
+  const rel = (commit
+    ? maps.releases.find((x) => x.unofficial && x.targets.some((t) => t.model === model))
+    : maps.releases.find((x) => x.date === r.build && x.targets.some((t) => t.model === model))) ?? null;
   if (!rel) {
     return { release: null, build: null, exact: false, layoutAgrees: null,
-             note: `No release from ${r.build ?? 'an unknown date'} for model ${model}; choose the release in the next step.`,
+             note: commit ? `No unofficial release with model ${model} for build commit ${commit}; choose the release in the next step.`
+               : `No release from ${r.build ?? 'an unknown date'} for model ${model}; choose the release in the next step.`,
              preset: { model, ref: '', into: '', target: '' } };
   }
   const b = makeBuild(maps, rel, rel.targets.find((t) => t.model === model)!);

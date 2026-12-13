@@ -10,7 +10,7 @@ import {
   PRESET_EXT, changedItems, makePreset, parsePreset, planPreset, presetItems, describeItem,
   type PresetFile,
 } from './core/preset';
-import { catalogBase, identify, layoutAgrees, loadWidget, madeForDates, type Identified, type LightRead, type WriteResult } from './core/light';
+import { buildText, catalogBase, commitOf, identify, layoutAgrees, loadWidget, madeForDates, type Identified, type LightRead, type WriteResult } from './core/light';
 import {
   RAMP_GROUPS, TABS, countInvalid, rampSize, describeValue, loadImage, tabRows, freshSettings, fromSemantic, meaningDiff, meaningSignature, metaFor, toSemantic, validate,
   type Fresh, type Loss, type TabId,
@@ -183,7 +183,7 @@ export function App() {
         onOpen={(b, up, exact, sel) => openPicked(b, up, exact, sel, screen.img, screen.fileName, screen.recordLength)} />}
       {screen.id === 'light' && <ReadLight maps={maps} onCancel={() => setScreen({ id: 'start' })}
         onOpen={(r, id) => {
-          const fileName = [r.model ?? 'light', r.name, r.build].filter(Boolean).join('-') + '.hex';
+          const fileName = [r.model ?? 'light', r.name, commitOf(r.build) ?? r.build].filter(Boolean).join('-') + '.hex';
           const b = id.build;
           if (id.exact && b && id.preset && id.neverSaved) {
             // a light that never saved runs on its build's defaults: show those, with the marker set
@@ -467,7 +467,7 @@ function ReadLight(p: { maps: MapFile; onCancel: () => void; onOpen: (r: LightRe
         {err && <p class="error">{err}</p>}
         {r && id && (
           <div class={'lightresult' + (id.exact ? ' good' : '')}>
-            <div><b>{r.model ?? 'Unknown model'}</b> {r.name ?? ''} · {r.mcu} · build {r.build ?? 'unknown'}</div>
+            <div><b>{r.model ?? 'Unknown model'}</b> {r.name ?? ''} · {r.mcu} · build {buildText(r.build)}</div>
             <div class="small dim">{how}{r.serial ? ` · serial ${r.serial}` : ''}{r.catalogError ? ` · catalog: ${r.catalogError}` : ''}</div>
             <div>{id.note}</div>
             <div class="small dim">Use <b>save ZIP</b> in the panel above to keep the full backup (firmware and settings).</div>
@@ -536,13 +536,15 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
     const eeprom = docImage(p.doc);
     try {
       const el = lightElement();
+      // refusals of builds the catalog doesn't know are only shown if every attempt fails
+      let refused = '';
       const tryWrite = async (build: string) => {
         try {
           setDone(await el.write({ eeprom, madeFor: { model: b.target.model, build } }));
           p.onWritten?.();
           return true;
         } catch (e) {
-          if ((e as { code?: string }).code === 'unknown-build') { setErr((e as Error).message); return false; }
+          if ((e as { code?: string }).code === 'unknown-build') { refused ||= (e as Error).message; return false; }
           throw e;
         }
       };
@@ -556,6 +558,7 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
       const light = await el.read();
       if (light.model === b.target.model && light.build && !dates.includes(light.build)
           && light.layout && layoutAgrees(b, light.layout) && await tryWrite(light.build)) return;
+      setErr(refused + ' ' + WRITE_HINTS['unknown-build']);
     } catch (e) {
       const code = (e as { code?: string }).code ?? '';
       if (code === 'cancelled' || code === 'no-adapter') setErr('');
@@ -564,7 +567,6 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
     } finally {
       setBusy(false);
     }
-    setErr((m) => m + ' ' + WRITE_HINTS['unknown-build']);
   };
 
   return (

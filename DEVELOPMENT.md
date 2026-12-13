@@ -112,8 +112,9 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 
 ## Read and write a light (zeroflow's widget, bundled)
 
-- The widget is built from the fork `kotaraka/anduril-webflasher` (MIT, no
-  code changes so far; same commit as upstream 9c1a9dd) and committed in
+- The widget is built from the fork `kotaraka/anduril-webflasher` (MIT). One
+  change on top of upstream 9c1a9dd: it reads `MODEL.0.<hash>` version strings
+  (see below) and committed in
   `app/src/vendor/anduril-light/` with its LICENSE and a `SOURCE` file naming
   the commit. Update: `tools/widget/update-widget.sh <fork checkout>` (sync the
   fork with upstream on GitHub first). Vite aliases `@anduril-light` to it, so
@@ -135,6 +136,14 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 - `app/src/core/light.ts` and `ReadLight` in `app.tsx`. One `<anduril-light>`
   element is kept for the whole session (parked in a hidden `#light-holder` div
   between screens), so its connection and backup survive for a later write.
+- Fork builds without release tags: Loneoceans builds store `MODEL.0.<git hash>`
+  in place of `MODEL.YYYY-MM-DD` (`bin/version-string.sh` falls back to
+  `0.<hash>` when `git describe` finds no tag), e.g. `0461.0.7b19a51`. Upstream's
+  widget couldn't parse that, so such lights were never matched or written. The
+  fork reads it as build `0.7b19a51`; matching by defaults takes the newest
+  release, and `write()` accepts an image made for that build. In the editor,
+  `commitOf()` / `buildText()` handle it and `identify()` opens such a light in
+  the unofficial release that has its model.
 - `identify()` turns `read()`'s result into a map:
   - finds the release whose date is the light's build date, for its model;
   - checks the widget's layout (when it has one) field by field against ours;

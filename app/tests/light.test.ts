@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, imageFromSettings, type Build, type MapFile } from '../src/core/maps';
-import { identify, layoutAgrees, madeForDates, type LightRead } from '../src/core/light';
+import { buildText, commitOf, identify, layoutAgrees, madeForDates, type LightRead } from '../src/core/light';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
 
@@ -80,5 +80,26 @@ describe('write to light', () => {
 
   it('offers nothing else for a fork build that matches no release', () => {
     expect(madeForDates(maps, findBuild(maps, 'loneoceans', '0200')!)).toEqual(['2026-10-22']);
+  });
+});
+
+describe('fork build without release tags (MODEL.0.<hash>)', () => {
+  const lone = maps.releases.find((r) => r.unofficial)!;
+  const b = findBuild(maps, lone.ref, '0461')!;
+  // EEPROM of a FireFlies Lume X1 on Loneoceans commit 7b19a51, as the flasher read it
+  const eeprom = new Uint8Array(256).fill(0xff);
+  eeprom.set(Uint8Array.from(Buffer.from(
+    'a500020808107d7d7102060500000100000001000004010400000000000029433202073200001802100300781e98', 'hex')), 0);
+
+  it('reads the commit of the build', () => {
+    expect(commitOf('0.7b19a51')).toBe('7b19a51');
+    expect(commitOf('2026-10-22')).toBe(null);
+    expect(buildText('0.7b19a51')).toBe('commit 7b19a51');
+  });
+
+  it('opens straight in the Loneoceans release', () => {
+    const id = identify(maps, light(b, { build: '0.7b19a51', eeprom, evidence: 'defaults' }));
+    expect(id.release!.ref).toBe(lone.ref);
+    expect(id.exact).toBe(true);
   });
 });
