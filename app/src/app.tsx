@@ -42,7 +42,7 @@ interface Doc {
   recordLength: number;
   fresh?: Record<string, Fresh>;  // settings to review after moving to another release
   extra?: { from: number; to: number } | null;  // file bytes past the settings, kept as-is
-  marker?: number;   // set when the marker byte was edited on the Raw bytes tab
+  marker?: number;   // set when the marker byte was edited on the Raw Bytes tab
   note?: string;     // one-line info banner, e.g. about where the file came from
   blankLight?: boolean; // read from a light with no 0xA5 marker; the note goes once it is written
 }
@@ -572,7 +572,7 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
         lists every change and waits for you to press <b>write</b> in its panel. Afterwards it reads the settings back to verify them.</p>
       {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge (Firefox: UPDI only).</div>}
       <ul class="checks">
-        <li class={marker ? 'ok' : 'bad'}>{marker ? '✓' : '✗'} Marker byte is 0xA5{marker ? '' : ` (it is 0x${(p.doc.marker ?? 0).toString(16).toUpperCase().padStart(2, '0')}: the light would ignore these settings; fix it on the Raw bytes tab)`}</li>
+        <li class={marker ? 'ok' : 'bad'}>{marker ? '✓' : '✗'} Marker byte is 0xA5{marker ? '' : ` (it is 0x${(p.doc.marker ?? 0).toString(16).toUpperCase().padStart(2, '0')}: the light would ignore these settings; fix it on the Raw Bytes tab)`}</li>
         <li class={probs.length ? 'bad' : 'ok'}>{probs.length ? `✗ ${probs.length} value${probs.length === 1 ? '' : 's'} out of range: ${probs.map((x) => metaFor(x.key).label).join(', ')}` : '✓ All values in range'}</li>
       </ul>
       {bad && <div class="banner">Some checks failed. The flasher widget refuses images like this, so fix them first.</div>}
@@ -868,15 +868,15 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
           <button class="btn hreset" onClick={() => { if (confirm('Reset every setting to this build\'s defaults?')) p.setDoc({ ...doc, settings: def, fresh: {} }); }} title="Reset every setting to this build's defaults">Reset All</button>
           <button class={'btn primary hwrite' + (!markerOk(doc) || problems.length ? ' savebad' : '')} onClick={() => setDialog('write')}
             title={!markerOk(doc) || problems.length ? 'Some checks failed (marker or values out of range): the light will refuse this image'
-              : 'Write these settings to a light over UPDI or USBasp'}>Write to light</button>
+              : 'Write these settings to a light over UPDI or USBasp'}>Write To Light</button>
           <button class="btn primary hsave" onClick={() => setDialog('export')}>Save…</button>
           <span class={'presetbox' + (preset ? '' : ' none')} title={preset?.name}>
             {preset ? preset.name.replace(/\.prst$/i, '') : 'No Preset Loaded'}</span>
-          <button class="btn presetload applybtn" disabled={!preset} onClick={() => setApplying('again')}
+          <button class="btn applybtn" disabled={!preset} onClick={() => setApplying('again')}
             title={preset ? `Apply ${preset.name} to this file again` : 'Load a preset first'}>Apply Preset</button>
-          <button class="btn presetload" onClick={openPreset}
+          <button class="btn" onClick={openPreset}
             title="Load a preset file and apply it to this file">Load Preset</button>
-          <button class="btn presetsave" onClick={() => setDialog('presetSave')}
+          <button class="btn" onClick={() => setDialog('presetSave')}
             title="Save some of these settings as a preset you can apply to any light">Save Preset</button>
           </div>
           <input ref={presetInput} type="file" accept={acceptFor(PRESET_EXT)} hidden
@@ -912,11 +912,11 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
       )}
       {!markerOk(doc) && (
         <div class="banner errbanner">The EEPROM marker isn't 0xA5, so the light will ignore every setting below and use its factory defaults.
-          Fix it on the Raw bytes tab.</div>
+          Fix it on the Raw Bytes tab.</div>
       )}
       {doc.extra && (
         <div class="banner">The file has {doc.extra.to - doc.extra.from + 1} byte{doc.extra.to === doc.extra.from ? '' : 's'} after the settings this layout knows
-          (0x{doc.extra.from.toString(16).toUpperCase()}–0x{doc.extra.to.toString(16).toUpperCase()}). {doc.extra.to === doc.extra.from ? 'It is' : 'They are'} kept unchanged when saving and can be edited on the Raw bytes tab.
+          (0x{doc.extra.from.toString(16).toUpperCase()}–0x{doc.extra.to.toString(16).toUpperCase()}). {doc.extra.to === doc.extra.from ? 'It is' : 'They are'} kept unchanged when saving and can be edited on the Raw Bytes tab.
           Switching release or light drops them.</div>
       )}
       {freshKeys.length > 0 && (
@@ -943,7 +943,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
             // total of the per-tab counts above
             const total = changed.filter((k) => tabsHere.some((t) => t.id === metaFor(k).tab)).length;
             return (
-              <button class={'tab raw' + (cur === 'raw' ? ' on' : '')} onClick={() => setTab('raw')}><span class="tablabel"><TabIcon id="raw" />Raw bytes</span>
+              <button class={'tab raw' + (cur === 'raw' ? ' on' : '')} onClick={() => setTab('raw')}><span class="tablabel"><TabIcon id="raw" />Raw Bytes</span>
                 <span />
                 <span class="rawline"><span class="rawchanged">changed from default</span>
                   <span class="badge" title="settings changed from default, all tabs">{total}</span></span></button>

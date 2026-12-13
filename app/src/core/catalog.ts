@@ -9,11 +9,11 @@ export type TabId =
 
 export const TABS: { id: TabId; label: string }[] = [
   { id: 'ramp', label: 'Ramp' },
-  { id: 'channels', label: 'Channels & tint' },
+  { id: 'channels', label: 'Channels & Tint' },
   { id: 'aux', label: 'Aux LEDs' },
-  { id: 'strobes', label: 'Strobes & blinkies' },
-  { id: 'lockout', label: 'Lockout & tactical' },
-  { id: 'battery', label: 'Battery & voltage' },
+  { id: 'strobes', label: 'Strobes & Blinkies' },
+  { id: 'lockout', label: 'Lockout & Tactical' },
+  { id: 'battery', label: 'Battery & Voltage' },
   { id: 'thermal', label: 'Thermal' },
 ];
 
