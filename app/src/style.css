@@ -373,3 +373,5 @@ anduril-light { --anduril-accent: var(--accent); --anduril-font: inherit; displa
 @media (max-width: 720px) { .toprow.second .fname { width: 100%; } }
 /* per-field Reset: always at the right edge, so they line up */
 .fctl > .reset { margin-left: auto; align-self: center; }
+/* changed number boxes get the same tint as changed drop-downs */
+input.changed:not(:disabled) { background: #FFFAF3; }
