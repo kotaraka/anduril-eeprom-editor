@@ -16,7 +16,7 @@ import {
   type Fresh, type Loss, type TabId,
 } from './core/catalog';
 
-import { DB_EXT, DbError, dbText, diffFromEntry, entryBuild, entryFor, entryIn, findLight, lightLabel, newDb, parseDb, putLight, renameLight,
+import { DB_EXT, DbError, dbText, diffFromEntry, entryBuild, entryFor, entryIn, findLight, lightLabel, newDb, parseDb, putLight, removeLight, renameLight,
   type DbLight, type LightDb } from './core/db';
 import { FieldEditor, RampGroup } from './fields';
 import { TabIcon } from './icons';
@@ -272,6 +272,8 @@ export function App() {
         }} />
       {screen.id === 'start' && <Start maps={maps} onText={openText} error={error}
         db={db} dbMsg={dbMsg} onOpenDb={openDb} onNewDb={createDb} onSaveDb={saveDb}
+        onRenameLight={(serial, name) => db && changeDb(renameLight(db.data, serial, name))}
+        onDeleteLight={(serial) => db && changeDb(removeLight(db.data, serial))}
         onDbWrite={() => setScreen({ id: 'dbwrite' })}
         onNew={() => setScreen({ id: 'new' })}
         onLight={() => setScreen({ id: 'light' })}
@@ -318,7 +320,8 @@ export function App() {
 
 function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew: () => void; onLight: () => void;
   onRecent: (r: Recent) => void; error: string;
-  db: DbState | null; dbMsg: string; onOpenDb: () => void; onNewDb: () => void; onSaveDb: () => void; onDbWrite: () => void }) {
+  db: DbState | null; dbMsg: string; onOpenDb: () => void; onNewDb: () => void; onSaveDb: () => void; onDbWrite: () => void;
+  onRenameLight: (serial: string, name: string) => void; onDeleteLight: (serial: string) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const profInput = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
@@ -394,25 +397,8 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
           </div>
           {p.dbMsg && <p class="error">{p.dbMsg}</p>}
         </section>
-        {showDb && p.db && (
-          <Modal title={`Database ${p.db.name}`} onClose={() => setShowDb(false)}>
-            <p class="dim small">{p.db.data.lights.length} light{p.db.data.lights.length === 1 ? '' : 's'}, numbered in the order they were added.
-              {p.db.dirty ? ' Some changes are not saved to the file yet.' : ''}</p>
-            {p.db.data.lights.length
-              ? <div class="dblist">
-                  {p.db.data.lights.map((l, i) => (
-                    <div key={l.serial} class="dbrow">
-                      <span class="dbnum mono">{i + 1}</span>
-                      <span class="dbname">{l.nickname ? <b>{l.nickname}</b> : <span class="mono">{l.model} {l.name}</span>}</span>
-                      <span class="dim small dbinfo">{l.nickname ? `${l.model} ${l.name} · ` : ''}{l.release} · updated {l.updated.slice(0, 10)}
-                        <br />serial <span class="mono">{l.serial}</span></span>
-                    </div>
-                  ))}
-                </div>
-              : <p class="dim">No lights yet. Read a light with Read from light and keep <b>Save in database</b> checked.</p>}
-            <div class="actions"><button class="btn primary" onClick={() => setShowDb(false)}>Close</button></div>
-          </Modal>
-        )}
+        {showDb && p.db && <DbList maps={p.maps} db={p.db} onClose={() => setShowDb(false)}
+          onRename={p.onRenameLight} onDelete={p.onDeleteLight} />}
         <input ref={input} type="file" accept={acceptFor('.hex,.eep,.json')} hidden
           onChange={(e) => readFiles((e.target as HTMLInputElement).files)} />
         <input ref={profInput} type="file" accept={acceptFor('.json')} hidden
@@ -441,6 +427,67 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
           Includes zeroflow's anduril-webflasher widget (MIT licence); Anduril and the Loneoceans fork are GPL v3.</p>
       </main>
     </div>
+  );
+}
+
+/** The lights in the database: numbered in the order they were added, renamed in place, deleted with ×. */
+function DbList(p: { maps: MapFile; db: DbState; onClose: () => void;
+  onRename: (serial: string, name: string) => void; onDelete: (serial: string) => void }) {
+  type Sort = 'added' | 'release' | 'model';
+  const [sort, setSort] = useState<Sort>('added');
+  const [editing, setEditing] = useState<string | null>(null);
+  const [text, setText] = useState('');
+  const cancelled = useRef(false);   // Escape: the box closing must not save as it loses focus
+  const relDate = (ref: string) => p.maps.releases.find((r) => r.ref === ref)?.date ?? '';
+  const rows = p.db.data.lights.map((l, i) => ({ l, n: i + 1 }));
+  if (sort === 'release') rows.sort((a, b) => relDate(b.l.release).localeCompare(relDate(a.l.release)) || a.n - b.n);
+  if (sort === 'model') rows.sort((a, b) => a.l.model.localeCompare(b.l.model) || a.l.name.localeCompare(b.l.name) || a.n - b.n);
+  const start = (serial: string, now: string) => { cancelled.current = false; setEditing(serial); setText(now); };
+  const finish = (save: boolean) => {
+    if (!save) cancelled.current = true;
+    else if (cancelled.current) return;
+    if (save && editing) p.onRename(editing, text);
+    setEditing(null);
+  };
+  const del = (l: DbLight, n: number) => {
+    if (confirm(`Delete light ${n}, ${lightLabel(l)}, from the database?\n\nIts stored settings are lost once you save the database.`)) p.onDelete(l.serial);
+  };
+  const count = p.db.data.lights.length;
+  return (
+    <Modal title={`Database ${p.db.name}`} onClose={p.onClose}>
+      <div class="inline between dbtools">
+        <p class="dim small">{count} light{count === 1 ? '' : 's'}, numbered in the order they were added. Click a name to rename it.
+          {p.db.dirty ? ' Some changes are not saved to the file yet.' : ''}</p>
+        {count > 1 && <label class="inline gap small">Sort
+          <select value={sort} onChange={(e) => setSort((e.target as HTMLSelectElement).value as Sort)}>
+            <option value="added">by entry</option>
+            <option value="release">by release date</option>
+            <option value="model">by model</option>
+          </select></label>}
+      </div>
+      {count
+        ? <div class="dblist">
+            {rows.map(({ l, n }) => (
+              <div key={l.serial} class="dbrow">
+                <span class="dbnum mono">{n}</span>
+                <span class="dbname">
+                  {editing === l.serial
+                    ? <input type="text" class="dbedit" value={text} placeholder={`${l.model} ${l.name}`} ref={(el) => el?.focus()}
+                        onInput={(e) => setText((e.target as HTMLInputElement).value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') finish(true); if (e.key === 'Escape') { e.stopPropagation(); finish(false); } }}
+                        onBlur={() => finish(true)} aria-label={`Name of light ${n}`} />
+                    : <button class="linkbtn dbnamebtn" onClick={() => start(l.serial, l.nickname ?? '')} title="Click to rename">
+                        {l.nickname ? <b>{l.nickname}</b> : <span class="mono">{l.model} {l.name}</span>}</button>}
+                </span>
+                <span class="dim small dbinfo">{l.nickname ? `${l.model} ${l.name} · ` : ''}{l.release} · updated {l.updated.slice(0, 10)}
+                  <br />serial <span class="mono">{l.serial}</span></span>
+                <button class="x dbdel" aria-label={`Delete light ${n}`} title="Delete from the database" onClick={() => del(l, n)}>×</button>
+              </div>
+            ))}
+          </div>
+        : <p class="dim">No lights yet. Read a light with Read from light and keep <b>Save in database</b> checked.</p>}
+      <div class="actions"><button class="btn primary" onClick={p.onClose}>Close</button></div>
+    </Modal>
   );
 }
 

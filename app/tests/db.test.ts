@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, type Build, type MapFile } from '../src/core/maps';
 import { auxColors, auxPatterns } from '../src/core/catalog';
-import { DbError, dbText, diffFromEntry, entryFor, entryIn, findLight, newDb, parseDb, putLight, renameLight } from '../src/core/db';
+import { DbError, dbText, diffFromEntry, entryFor, entryIn, findLight, newDb, parseDb, putLight, removeLight, renameLight } from '../src/core/db';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
 const a = findBuild(maps, 'r2026-10-26', '0282')!;
@@ -31,6 +31,9 @@ describe('light database', () => {
     const back = parseDb(dbText(db));
     expect(back).toEqual(db);
     expect(findLight(back, 'nope')).toBeNull();
+    const less = removeLight(db, 'S1');
+    expect(less.lights.map((l) => l.serial)).toEqual(['S2']);
+    expect(db.lights).toHaveLength(2);    // the original is unchanged
   });
 
   it('refuses files that are not a database', () => {

@@ -388,11 +388,19 @@ input.changed:not(:disabled) { background: #FFFAF3; }
 .dbhead h2 { margin: 0; }
 .unsaved { color: #9A4A06; font-weight: 600; }
 .dblist { display: flex; flex-direction: column; gap: 4px; max-height: 60vh; overflow: auto; margin: 8px 0; }
-.dbrow { display: grid; grid-template-columns: 2.5em 1fr auto; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; background: #FBFAF7; }
+.dbrow { display: grid; grid-template-columns: 2.5em 1fr auto 2em; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; background: #FBFAF7; }
 .dbnum { color: #9A4A06; font-weight: 700; text-align: right; }
 .dbinfo { text-align: right; }
-@media (max-width: 640px) { .dbrow { grid-template-columns: 2.5em 1fr; } .dbinfo { grid-column: 2; text-align: left; } }
+@media (max-width: 640px) { .dbrow { grid-template-columns: 2.5em 1fr 2em; } .dbinfo { grid-column: 2; grid-row: 2; text-align: left; } .dbdel { grid-column: 3; grid-row: 1; } }
 .dbread { border: 1px solid #BFDBFE; background: #EFF6FF; border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
 .nickrow input { flex: 1; min-width: 180px; }
 .dbstrip { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 20px; background: #F5F3FF; border-bottom: 1px solid #DDD6FE; color: #3B0764; }
 .diffnote { color: #9A4A06; font-weight: 600; }
+
+.dbtools { align-items: center; gap: 12px; flex-wrap: wrap; }
+.dbtools p { margin: 0; }
+.dbnamebtn { font-size: 15px; text-align: left; color: inherit; text-decoration: none; padding: 2px 4px; border-radius: 6px; }
+.dbnamebtn:hover { background: #F3E8DC; text-decoration: underline dotted; }
+.dbedit { width: 100%; }
+.dbdel { justify-self: end; }
+.dbdel:hover { color: #B42318; }

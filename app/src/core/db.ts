@@ -102,3 +102,7 @@ export function diffFromEntry(maps: MapFile, e: DbLight, b: Build, s: Settings):
   if (!conv) return b.fields.map((f) => f.key);
   return b.fields.map((f) => f.key).filter((k) => JSON.stringify(s[k]) !== JSON.stringify(conv.settings[k]));
 }
+
+/** A copy of `db` without the light `serial`. */
+export const removeLight = (db: LightDb, serial: string): LightDb =>
+  ({ ...db, lights: db.lights.filter((l) => l.serial !== serial) });
