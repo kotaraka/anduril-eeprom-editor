@@ -412,3 +412,4 @@ input.changed:not(:disabled) { background: #FFFAF3; }
 .ispchoice { gap: 6px; padding-left: 4px; }
 .ispchoice select { max-width: 100%; }
 .ispsame { margin: 8px 0; align-items: flex-start; }
+.dbmore { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; padding: 10px 0 4px; }

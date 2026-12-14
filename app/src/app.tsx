@@ -542,6 +542,10 @@ function DbList(p: { maps: MapFile; db: DbState; onClose: () => void;
   type Sort = 'added' | 'name' | 'release' | 'model';
   const [sort, setSort] = useState<Sort>('added');
   const [q, setQ] = useState('');
+  // a long list draws its first rows only (search and sort still cover every light): opening it stays instant
+  const PAGE = 200;
+  const [drawn, setDrawn] = useState(PAGE);
+  useEffect(() => setDrawn(PAGE), [q, sort]);
   const [editing, setEditing] = useState<string | null>(null);
   const [text, setText] = useState('');
   const cancelled = useRef(false);   // Escape: the box closing must not save as it loses focus
@@ -584,7 +588,7 @@ function DbList(p: { maps: MapFile; db: DbState; onClose: () => void;
       )}
       {count
         ? <div class="dblist">
-            {rows.map(({ l, n }) => (
+            {rows.slice(0, drawn).map(({ l, n }) => (
               <div key={l.serial} class="dbrow">
                 <span class="dbnum mono">{n}</span>
                 <span class="dbname">
@@ -603,6 +607,13 @@ function DbList(p: { maps: MapFile; db: DbState; onClose: () => void;
                 <button class="x dbdel" aria-label={`Delete light ${n}`} title="Delete from the database" onClick={() => del(l, n)}>×</button>
               </div>
             ))}
+            {rows.length > drawn && (
+              <div class="dbmore">
+                <span class="dim small">Showing {drawn} of {rows.length}{q.trim() ? ' matching' : ''}. Search finds any of them.</span>
+                <button class="btn small" onClick={() => setDrawn(drawn + PAGE)}>Show {Math.min(PAGE, rows.length - drawn)} more</button>
+                <button class="btn small" onClick={() => setDrawn(rows.length)}>Show all</button>
+              </div>
+            )}
           </div>
         : <p class="dim">No lights yet. Read a light with Read from light and keep <b>Save in database</b> checked.</p>}
       <div class="actions"><button class="btn primary" onClick={p.onClose}>Close</button></div>
