@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, type Build, type MapFile } from '../src/core/maps';
 import { auxColors, auxPatterns } from '../src/core/catalog';
-import { DbError, dbText, diffFromEntry, entryFor, entryIn, findLight, newDb, parseDb, putLight, removeLight, renameLight } from '../src/core/db';
+import { DbError, dbText, diffFromEntry, entryBuild, entryFor, entryHome, entryIn, findLight, mergeLights, newDb, parseDb, putLight, removeLight, renameLight } from '../src/core/db';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
 const a = findBuild(maps, 'r2026-10-26', '0282')!;
@@ -63,5 +63,47 @@ describe('light database', () => {
     const old = entryFor(a, mine(a), 'S1');
     expect(diffFromEntry(maps, old, z, entryIn(maps, old, z)!.settings)).toEqual([]);
     expect(diffFromEntry(maps, old, z, mine(z))).toEqual(['aux_while_on']);
+  });
+});
+
+describe('entries on maps that move on', () => {
+  it('reads back exactly by meaning, for every light of the newest release and the forks', () => {
+    const bad: string[] = [];
+    for (const ref of ['r2026-12-11', 'loneoceans', 'loneoceans-2025']) {
+      const rel = maps.releases.find((r) => r.ref === ref)!;
+      for (const t of rel.targets) {
+        const b = findBuild(maps, ref, t.model)!;
+        const s = defaultSettings(b);
+        // a non-default value in every number setting that has room for one
+        // (not the channel bitmask: no channel at all isn't a valid setting, and is put back to the main channel)
+        for (const f of b.fields)
+          if (typeof s[f.key] === 'number' && !f.signed && (s[f.key] as number) < 2 && f.key !== 'channel_modes_enabled') s[f.key] = (s[f.key] as number) ^ 1;
+        const e = { ...entryFor(b, s, 'S'), commit: 'moved00' };      // the map has moved on since
+        const r = entryIn(maps, e, b);
+        if (!r) { bad.push(`${ref} ${t.model}: no result`); continue; }
+        for (const f of b.fields)
+          if (JSON.stringify(r.settings[f.key]) !== JSON.stringify(s[f.key])) bad.push(`${ref} ${t.model} ${f.key}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('opens an entry whose map moved on in that release, by meaning', () => {
+    const lo = maps.releases.find((r) => r.ref === 'loneoceans')!;
+    const b = findBuild(maps, 'loneoceans', lo.targets[0].model)!;
+    const e = { ...entryFor(b, mine(b), 'S'), commit: 'moved00' };
+    expect(entryBuild(maps, e)).toBeNull();
+    expect(entryHome(maps, e)!.release.ref).toBe('loneoceans');
+    const r = entryIn(maps, e, b)!;
+    expect(r.converted).toBe(true);
+    expect((r.settings.ramp_floors as number[])[0]).toBe(7);
+  });
+
+  it('merges lights read before a file was opened, keeping the file\'s own entries', () => {
+    const file = putLight(newDb(), entryFor(a, mine(a), 'S1', 'file'));
+    const temp = putLight(putLight(newDb(), entryFor(z, defaultSettings(z), 's1', 'temp')), entryFor(z, defaultSettings(z), 'S2'));
+    const { db, added } = mergeLights(file, temp);
+    expect(added).toBe(1);
+    expect(db.lights.map((l) => l.nickname ?? l.serial)).toEqual(['file', 'S2']);
   });
 });

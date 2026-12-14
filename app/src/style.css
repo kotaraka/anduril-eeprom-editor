@@ -406,3 +406,4 @@ input.changed:not(:disabled) { background: #FFFAF3; }
 .dbdel:hover { color: #B42318; }
 .dbload { display: inline-flex; align-items: center; gap: 6px; }
 .loadicon { width: 16px; height: 16px; }
+.dbstripmsg { flex-basis: 100%; }

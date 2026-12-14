@@ -4,8 +4,8 @@
 // carried over by meaning to whatever firmware the light runs later. Calibration
 // (voltage, thermal) is part of the settings: an entry belongs to one physical driver.
 
-import { defaultSettings, findBuild, type Build, type MapFile, type Settings } from './maps';
-import { freshSettings, fromSemantic, meaningSignature, toSemantic, type Fresh } from './catalog';
+import { defaultSettings, findBuild, makeBuild, type Build, type MapFile, type Settings } from './maps';
+import { freshSettings, fromSemantic, meaningSignature, toSemantic, type Fresh, type Semantic } from './catalog';
 
 export const DB_FORMAT = 'anduril-eeprom-reforge-db';
 export const DB_EXT = '.ardb';
@@ -16,7 +16,9 @@ export interface DbLight {
   model: string;      // Anduril model number, e.g. 0282
   name: string;       // build target name, e.g. hank-lume-x1-32w
   release: string;    // release ref the settings belong to, e.g. r2026-10-26
-  settings: Settings;
+  commit?: string;    // that release's commit: the fork's "latest" and trunk maps move on, official releases don't
+  settings: Settings; // raw values in that map
+  meaning?: Semantic; // the same settings by meaning, for when the map has moved on or is gone
   updated: string;    // ISO date and time of the last Update DB
 }
 
@@ -41,12 +43,14 @@ export function parseDb(text: string): LightDb {
 
 export const dbText = (db: LightDb) => JSON.stringify(db, null, 1) + '\n';
 
+const sameSerial = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
+
 export const findLight = (db: LightDb | null | undefined, serial: string | null | undefined) =>
-  (db && serial ? db.lights.find((l) => l.serial === serial) : undefined) ?? null;
+  (db && serial ? db.lights.find((l) => sameSerial(l.serial, serial)) : undefined) ?? null;
 
 /** A copy of `db` with `entry` added, or replacing the entry with the same serial. */
 export function putLight(db: LightDb, entry: DbLight): LightDb {
-  const i = db.lights.findIndex((l) => l.serial === entry.serial);
+  const i = db.lights.findIndex((l) => sameSerial(l.serial, entry.serial));
   const lights = [...db.lights];
   if (i < 0) lights.push(entry); else lights[i] = entry;
   return { ...db, lights };
@@ -67,14 +71,34 @@ export function entryFor(b: Build, s: Settings, serial: string, nickname?: strin
   for (const f of b.fields) settings[f.key] = s[f.key];
   const nick = nickname?.trim();
   return { serial, ...(nick ? { nickname: nick } : {}), model: b.target.model, name: b.target.name,
-           release: b.release.ref, settings: JSON.parse(JSON.stringify(settings)), updated: new Date().toISOString() };
+           release: b.release.ref, ...(b.release.commit ? { commit: b.release.commit } : {}),
+           settings: JSON.parse(JSON.stringify(settings)), meaning: JSON.parse(JSON.stringify(toSemantic(b, s))),
+           updated: new Date().toISOString() };
 }
 
 /** How a light is called: its nickname, or its model and serial. */
 export const lightLabel = (e: DbLight) => e.nickname || `${e.model} ${e.name} · serial ${e.serial}`;
 
-/** The build an entry's settings were made for, or null when the maps no longer have it. */
-export const entryBuild = (maps: MapFile, e: DbLight): Build | null => findBuild(maps, e.release, e.model);
+/**
+ * The build an entry's raw settings were made for, or null when the maps no longer have it, or the
+ * release has moved to another commit since (a fork's "latest" map): its raw values may mean other things now.
+ */
+export function entryBuild(maps: MapFile, e: DbLight): Build | null {
+  const b = findBuild(maps, e.release, e.model);
+  return b && (!e.commit || !b.release.commit || e.commit === b.release.commit) ? b : null;
+}
+
+/**
+ * The build to open an entry in: its own; or, when that map has moved on, the same release now;
+ * or the newest official release that has the light. Null when no release has this model.
+ */
+export function entryHome(maps: MapFile, e: DbLight): Build | null {
+  const own = entryBuild(maps, e) ?? findBuild(maps, e.release, e.model);
+  if (own) return own;
+  const rel = maps.releases.find((r) => !r.unreleased && !r.unofficial && r.targets.some((t) => t.model === e.model))
+    ?? maps.releases.find((r) => r.targets.some((t) => t.model === e.model));
+  return rel ? makeBuild(maps, rel, rel.targets.find((t) => t.model === e.model)!) : null;
+}
 
 /**
  * An entry's settings in build `to`: as stored when it is the same release, otherwise carried
@@ -82,18 +106,25 @@ export const entryBuild = (maps: MapFile, e: DbLight): Build | null => findBuild
  */
 export function entryIn(maps: MapFile, e: DbLight, to: Build): { settings: Settings; fresh: Record<string, Fresh>; converted: boolean } | null {
   const from = entryBuild(maps, e);
-  if (!from) return null;
-  const sameMeaning = from.target.layout === to.target.layout && from.base === to.base
-    && meaningSignature(from) === meaningSignature(to);
-  if (from.release.ref === to.release.ref || (sameMeaning && from.target.model === to.target.model)) {
-    const def = defaultSettings(to);
-    const settings: Settings = {};
-    for (const f of to.fields) settings[f.key] = e.settings[f.key] ?? def[f.key];
-    return { settings, fresh: {}, converted: from.release.ref !== to.release.ref };
+  if (from) {
+    const sameMeaning = from.target.layout === to.target.layout && from.base === to.base
+      && meaningSignature(from) === meaningSignature(to);
+    if ((from.release.ref === to.release.ref && from.release.commit === to.release.commit)
+        || (sameMeaning && from.target.model === to.target.model)) {
+      const def = defaultSettings(to);
+      const settings: Settings = {};
+      for (const f of to.fields) settings[f.key] = e.settings[f.key] ?? def[f.key];
+      return { settings, fresh: {}, converted: from.release.ref !== to.release.ref };
+    }
   }
-  const sem = toSemantic(from, { ...defaultSettings(from), ...e.settings });
+  // by meaning: across releases, or from a map that has moved on or is gone
+  const sem = e.meaning ?? (from ? toSemantic(from, { ...defaultSettings(from), ...e.settings }) : null);
+  if (!sem) return null;
   const res = fromSemantic(to, sem, defaultSettings(to));
-  return { settings: res.settings, fresh: freshSettings(from, to, sem, res.losses), converted: true };
+  const fresh = freshSettings(from, to, sem, res.losses);
+  if (!from) for (const k of Object.keys(fresh))
+    if (fresh[k].kind === 'new') fresh[k] = { kind: 'new', note: 'Not in the stored settings. Set to the default.' };
+  return { settings: res.settings, fresh, converted: true };
 }
 
 /** Settings of build `b` that differ from the entry's (carried over to `b`); empty when they match. */
@@ -105,4 +136,13 @@ export function diffFromEntry(maps: MapFile, e: DbLight, b: Build, s: Settings):
 
 /** A copy of `db` without the light `serial`. */
 export const removeLight = (db: LightDb, serial: string): LightDb =>
-  ({ ...db, lights: db.lights.filter((l) => l.serial !== serial) });
+  ({ ...db, lights: db.lights.filter((l) => !sameSerial(l.serial, serial)) });
+
+/**
+ * `into` with the lights of `from` that it doesn't have (by serial) added after its own: for lights
+ * read before a database file was opened. Lights it already has keep the file's entry.
+ */
+export function mergeLights(into: LightDb, from: LightDb): { db: LightDb; added: number } {
+  const add = from.lights.filter((l) => !findLight(into, l.serial));
+  return { db: add.length ? { ...into, lights: [...into.lights, ...add] } : into, added: add.length };
+}
