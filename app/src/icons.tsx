@@ -17,6 +17,8 @@ const PATHS: Record<string, JSX.Element> = {
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5" /><circle cx="12" cy="7.8" r="0.6" /></>,
   raw: <><rect x="6.5" y="4" width="11" height="16" rx="2" />
     <path d="M3.5 8h3M3.5 12h3M3.5 16h3M17.5 8h3M17.5 12h3M17.5 16h3" /><circle cx="9.5" cy="7.5" r="0.6" /></>,
+  // load into the editor: an arrow down into a tray
+  load: <><path d="M12 3.5v10.5" /><path d="M7.5 9.5L12 14l4.5-4.5" /><path d="M4 15v3.5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V15" /></>,
 };
 
 export const TabIcon = ({ id, cls = 'tabicon' }: { id: string; cls?: string }) => (

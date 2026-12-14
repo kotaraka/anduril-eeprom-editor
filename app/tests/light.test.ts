@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, imageFromSettings, type Build, type MapFile } from '../src/core/maps';
-import { buildText, commitOf, identify, layoutAgrees, lightDefaults, madeForDates, planLightWrite, reportUrl, segmentHex, type LightRead } from '../src/core/light';
+import { buildText, commitOf, identify, layoutAgrees, lightDefaults, lightSerial, madeForDates, planLightWrite, reportUrl, segmentHex, type LightRead } from '../src/core/light';
+import { CALIBRATION } from '../src/core/preset';
 import { parseHex } from '../src/core/hex';
 import { auxColors, auxPatterns } from '../src/core/catalog';
 
@@ -185,6 +186,24 @@ describe('planLightWrite (writeEeprom)', () => {
     const p = planLightWrite(maps, a, set(a, 'Green'), light(z));
     expect(p.ok && p.convertedFrom?.release.ref).toBe('r2026-10-26');
     expect(p.ok && p.settings.auxrgb_off_mode).toBe(set(z, 'Green').auxrgb_off_mode);
+  });
+
+  it('keeps the light\'s own calibration when asked (settings from another light)', () => {
+    const own = defaultSettings(b12); own.voltage_correction = 25;            // this light's calibration
+    const theirs = withFloor(b12, 9); theirs.voltage_correction = 14;          // another light's
+    const r = light(b12, { eeprom: imageFromSettings(b12, own) });
+    const p = planLightWrite(maps, b12, theirs, r, { keep: CALIBRATION });
+    expect(p.ok && p.settings.voltage_correction).toBe(25);
+    expect(p.ok && p.kept).toEqual(['voltage_correction']);
+    expect(p.ok && (p.settings.ramp_floors as number[])[0]).toBe(9);           // everything else is written
+    const q = planLightWrite(maps, b12, theirs, r);
+    expect(q.ok && q.settings.voltage_correction).toBe(14);
+  });
+
+  it('treats a missing or empty serial as none', () => {
+    expect(lightSerial({ serial: ' 4214 9178 ' })).toBe('42149178');
+    expect(lightSerial({ serial: 'ab12' })).toBe('AB12');
+    for (const s of [null, '', '0000000000', 'FFFFffff']) expect(lightSerial({ serial: s })).toBeNull();
   });
 
   it('carries a file of an older release over to the release the light runs', () => {

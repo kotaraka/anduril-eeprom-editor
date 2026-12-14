@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Light database: one entry per light, found by the MCU serial the flasher reads.
+// Each entry keeps the settings with the release they were made for, so they can be
+// carried over by meaning to whatever firmware the light runs later. Calibration
+// (voltage, thermal) is part of the settings: an entry belongs to one physical driver.
+
+import { defaultSettings, findBuild, makeBuild, type Build, type MapFile, type Settings } from './maps';
+import { freshSettings, fromSemantic, meaningSignature, toSemantic, type Fresh, type Semantic } from './catalog';
+
+export const DB_FORMAT = 'anduril-eeprom-reforge-db';
+export const DB_EXT = '.ardb';
+
+export interface DbLight {
+  serial: string;     // the MCU serial, or an ID made here for a light without one (ISP_PREFIX)
+  nickname?: string;
+  model: string;      // Anduril model number, e.g. 0282
+  name: string;       // build target name, e.g. hank-lume-x1-32w
+  release: string;    // release ref the settings belong to, e.g. r2026-10-26
+  commit?: string;    // that release's commit: the fork's "latest" and trunk maps move on, official releases don't
+  settings: Settings; // raw values in that map
+  meaning?: Semantic; // the same settings by meaning, for when the map has moved on or is gone
+  updated: string;    // ISO date and time of the last Update DB
+}
+
+export interface LightDb { format: typeof DB_FORMAT; version: 1; lights: DbLight[] }
+
+export class DbError extends Error {}
+
+export const newDb = (): LightDb => ({ format: DB_FORMAT, version: 1, lights: [] });
+
+export function parseDb(text: string): LightDb {
+  let j: unknown;
+  try { j = JSON.parse(text); } catch { throw new DbError('not a light database (not JSON)'); }
+  const d = j as Partial<LightDb>;
+  if (d?.format !== DB_FORMAT) throw new DbError('not a light database');
+  if (d.version !== 1) throw new DbError(`database version ${d.version} is newer than this app`);
+  if (!Array.isArray(d.lights)) throw new DbError('the database has no list of lights');
+  for (const l of d.lights)
+    if (typeof l?.serial !== 'string' || typeof l.model !== 'string' || typeof l.release !== 'string' || typeof l.settings !== 'object' || !l.settings)
+      throw new DbError('the database has a damaged entry');
+  return d as LightDb;
+}
+
+export const dbText = (db: LightDb) => JSON.stringify(db, null, 1) + '\n';
+
+const sameSerial = (a: string, b: string) => a.toUpperCase() === b.toUpperCase();
+
+export const findLight = (db: LightDb | null | undefined, serial: string | null | undefined) =>
+  (db && serial ? db.lights.find((l) => sameSerial(l.serial, serial)) : undefined) ?? null;
+
+/** A copy of `db` with `entry` added, or replacing the entry with the same serial. */
+export function putLight(db: LightDb, entry: DbLight): LightDb {
+  const i = db.lights.findIndex((l) => sameSerial(l.serial, entry.serial));
+  const lights = [...db.lights];
+  if (i < 0) lights.push(entry); else lights[i] = entry;
+  return { ...db, lights };
+}
+
+/** A copy of `db` with a new nickname (empty: none) for the light `serial`. */
+export function renameLight(db: LightDb, serial: string, nickname: string): LightDb {
+  const e = findLight(db, serial);
+  if (!e) return db;
+  const nick = nickname.trim();
+  const { nickname: _old, ...rest } = e;
+  return putLight(db, nick ? { ...rest, nickname: nick } : rest);
+}
+
+/** A database entry for light `serial` holding settings `s` of build `b`. */
+export function entryFor(b: Build, s: Settings, serial: string, nickname?: string): DbLight {
+  const settings: Settings = {};
+  for (const f of b.fields) settings[f.key] = s[f.key];
+  const nick = nickname?.trim();
+  return { serial, ...(nick ? { nickname: nick } : {}), model: b.target.model, name: b.target.name,
+           release: b.release.ref, ...(b.release.commit ? { commit: b.release.commit } : {}),
+           settings: JSON.parse(JSON.stringify(settings)), meaning: JSON.parse(JSON.stringify(toSemantic(b, s))),
+           updated: new Date().toISOString() };
+}
+
+/**
+ * Lights read over ISP (ATtiny1634, ATtiny85 with a USBasp) have no serial number: they are kept under
+ * an ID made here, and the person says which stored light it is when reading or writing one.
+ */
+export const ISP_PREFIX = 'ISP-';
+export const isManual = (id: string | null | undefined) => !!id && id.toUpperCase().startsWith(ISP_PREFIX);
+export function newManualId(): string {
+  const b = new Uint8Array(6);
+  globalThis.crypto.getRandomValues(b);
+  return ISP_PREFIX + Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+/** A default nickname for a light without a serial: "hank-emisar-d4v2 #2". */
+export function nextManualName(db: LightDb | null, model: string, name: string): string {
+  const n = (db?.lights ?? []).filter((l) => isManual(l.serial) && l.model === model).length + 1;
+  return `${name} #${n}`;
+}
+/** Stored lights without a serial, the given model first: the choices for "this is…". */
+export const manualLights = (db: LightDb | null, model: string | null) =>
+  (db?.lights ?? []).filter((l) => isManual(l.serial))
+    .sort((a, b) => Number(b.model === model) - Number(a.model === model));
+
+/** How a light is shown where it has no nickname: model and build name, and its serial when it has one. */
+export const serialText = (e: DbLight) => isManual(e.serial) ? 'no serial (ISP)' : `serial ${e.serial}`;
+
+/** How a light is called: its nickname, or its model and serial. */
+export const lightLabel = (e: DbLight) => e.nickname || `${e.model} ${e.name} · ${serialText(e)}`;
+
+/** Lights matching a search: words in the nickname, model, build name, release or serial, any order. */
+export function searchLights(lights: DbLight[], q: string): DbLight[] {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return lights;
+  return lights.filter((l) => {
+    const hay = [l.nickname ?? '', l.model, l.name, l.release, l.serial].join(' ').toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+/**
+ * The build an entry's raw settings were made for, or null when the maps no longer have it, or the
+ * release has moved to another commit since (a fork's "latest" map): its raw values may mean other things now.
+ */
+export function entryBuild(maps: MapFile, e: DbLight): Build | null {
+  const b = findBuild(maps, e.release, e.model);
+  return b && (!e.commit || !b.release.commit || e.commit === b.release.commit) ? b : null;
+}
+
+/**
+ * The build to open an entry in: its own; or, when that map has moved on, the same release now;
+ * or the newest official release that has the light. Null when no release has this model.
+ */
+export function entryHome(maps: MapFile, e: DbLight): Build | null {
+  const own = entryBuild(maps, e) ?? findBuild(maps, e.release, e.model);
+  if (own) return own;
+  const rel = maps.releases.find((r) => !r.unreleased && !r.unofficial && r.targets.some((t) => t.model === e.model))
+    ?? maps.releases.find((r) => r.targets.some((t) => t.model === e.model));
+  return rel ? makeBuild(maps, rel, rel.targets.find((t) => t.model === e.model)!) : null;
+}
+
+/**
+ * An entry's settings in build `to`: as stored when it is the same release, otherwise carried
+ * over by meaning, with the settings to review (new in `to`, or lost on the way) marked.
+ */
+export function entryIn(maps: MapFile, e: DbLight, to: Build): { settings: Settings; fresh: Record<string, Fresh>; converted: boolean } | null {
+  const from = entryBuild(maps, e);
+  if (from) {
+    const sameMeaning = from.target.layout === to.target.layout && from.base === to.base
+      && meaningSignature(from) === meaningSignature(to);
+    if ((from.release.ref === to.release.ref && from.release.commit === to.release.commit)
+        || (sameMeaning && from.target.model === to.target.model)) {
+      const def = defaultSettings(to);
+      const settings: Settings = {};
+      for (const f of to.fields) settings[f.key] = e.settings[f.key] ?? def[f.key];
+      return { settings, fresh: {}, converted: from.release.ref !== to.release.ref };
+    }
+  }
+  // by meaning: across releases, or from a map that has moved on or is gone
+  const sem = e.meaning ?? (from ? toSemantic(from, { ...defaultSettings(from), ...e.settings }) : null);
+  if (!sem) return null;
+  const res = fromSemantic(to, sem, defaultSettings(to));
+  const fresh = freshSettings(from, to, sem, res.losses);
+  if (!from) for (const k of Object.keys(fresh))
+    if (fresh[k].kind === 'new') fresh[k] = { kind: 'new', note: 'Not in the stored settings. Set to the default.' };
+  return { settings: res.settings, fresh, converted: true };
+}
+
+/** Settings of build `b` that differ from the entry's (carried over to `b`); empty when they match. */
+export function diffFromEntry(maps: MapFile, e: DbLight, b: Build, s: Settings): string[] {
+  const conv = entryIn(maps, e, b);
+  if (!conv) return b.fields.map((f) => f.key);
+  return b.fields.map((f) => f.key).filter((k) => JSON.stringify(s[k]) !== JSON.stringify(conv.settings[k]));
+}
+
+/** A copy of `db` without the light `serial`. */
+export const removeLight = (db: LightDb, serial: string): LightDb =>
+  ({ ...db, lights: db.lights.filter((l) => !sameSerial(l.serial, serial)) });
+
+/**
+ * `into` with the lights of `from` that it doesn't have (by serial) added after its own: for lights
+ * read before a database file was opened. Lights it already has keep the file's entry.
+ */
+export function mergeLights(into: LightDb, from: LightDb): { db: LightDb; added: number } {
+  const add = from.lights.filter((l) => !findLight(into, l.serial));
+  return { db: add.length ? { ...into, lights: [...into.lights, ...add] } : into, added: add.length };
+}

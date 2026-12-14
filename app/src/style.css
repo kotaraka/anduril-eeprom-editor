@@ -381,3 +381,35 @@ input.changed:not(:disabled) { background: #FFFAF3; }
 }
 .mcutag { font-weight: 400; margin-left: 1.2em; }
 .firstuse { font-style: italic; margin-top: 0; }
+
+/* light database */
+.dbpanel { display: flex; flex-direction: column; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.dbhead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.dbhead h2 { margin: 0; }
+.unsaved { color: #9A4A06; font-weight: 600; }
+.dblist { display: flex; flex-direction: column; gap: 4px; max-height: 60vh; overflow: auto; margin: 8px 0; }
+.dbrow { display: grid; grid-template-columns: 2.5em 1fr auto auto 2em; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; background: #FBFAF7; }
+.dbnum { color: #9A4A06; font-weight: 700; text-align: right; }
+.dbinfo { text-align: right; }
+@media (max-width: 640px) { .dbrow { grid-template-columns: 2.5em 1fr auto 2em; } .dbinfo { grid-column: 2 / 5; grid-row: 2; text-align: left; } .dbload { grid-column: 3; grid-row: 1; } .dbdel { grid-column: 4; grid-row: 1; } }
+.dbread { border: 1px solid #BFDBFE; background: #EFF6FF; border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+.nickrow input { flex: 1; min-width: 180px; }
+.dbstrip { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 20px; background: #F5F3FF; border-bottom: 1px solid #DDD6FE; color: #3B0764; }
+.diffnote { color: #9A4A06; font-weight: 600; }
+
+.dbintro { margin: 0 0 10px; }
+.dbtools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
+.dbnamebtn { font-size: 15px; text-align: left; color: inherit; text-decoration: none; padding: 2px 4px; border-radius: 6px; }
+.dbnamebtn:hover { background: #F3E8DC; text-decoration: underline dotted; }
+.dbedit { width: 100%; }
+.dbdel { justify-self: end; }
+.dbdel:hover { color: #B42318; }
+.dbload { display: inline-flex; align-items: center; gap: 6px; }
+.loadicon { width: 16px; height: 16px; }
+.dbstripmsg { flex-basis: 100%; }
+.dbsearch { flex: 1; min-width: 180px; }
+.dbnick { width: 170px; padding: 4px 8px; }
+.ispchoice { gap: 6px; padding-left: 4px; }
+.ispchoice select { max-width: 100%; }
+.ispsame { margin: 8px 0; align-items: flex-start; }
+.dbmore { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; padding: 10px 0 4px; }

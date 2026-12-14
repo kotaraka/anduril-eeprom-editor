@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { defaultSettings, findBuild, type Build, type MapFile } from '../src/core/maps';
+import { auxColors, auxPatterns } from '../src/core/catalog';
+import { DbError, dbText, diffFromEntry, entryBuild, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
+  nextManualName, parseDb, putLight, removeLight, renameLight, searchLights } from '../src/core/db';
+
+const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
+const a = findBuild(maps, 'r2026-10-26', '0282')!;
+const z = findBuild(maps, 'r2026-12-11', '0282')!;
+const aux = (b: Build, color: string) =>
+  (auxPatterns(b).find((x) => x.label === 'Low')!.value << 4) | auxColors(b).find((c) => c.label === color)!.value;
+const mine = (b: Build) => {
+  const s = defaultSettings(b);
+  s.auxrgb_off_mode = aux(b, 'Green');
+  (s.ramp_floors as number[])[0] = 7;
+  s.voltage_correction = 23;
+  return s;
+};
+
+describe('light database', () => {
+  it('adds, finds, replaces and renames by serial, and survives a save and open', () => {
+    let db = putLight(newDb(), entryFor(a, mine(a), 'S1', 'Lume copper'));
+    db = putLight(db, entryFor(a, defaultSettings(a), 'S2'));
+    expect(db.lights).toHaveLength(2);
+    db = putLight(db, entryFor(z, mine(z), 'S1', 'Lume copper'));
+    expect(db.lights).toHaveLength(2);
+    expect(findLight(db, 'S1')!.release).toBe('r2026-12-11');
+    db = renameLight(db, 'S2', '  Spare ');
+    expect(findLight(db, 'S2')!.nickname).toBe('Spare');
+    expect(findLight(renameLight(db, 'S2', ''), 'S2')!.nickname).toBeUndefined();
+    const back = parseDb(dbText(db));
+    expect(back).toEqual(db);
+    expect(findLight(back, 'nope')).toBeNull();
+    const less = removeLight(db, 'S1');
+    expect(less.lights.map((l) => l.serial)).toEqual(['S2']);
+    expect(db.lights).toHaveLength(2);    // the original is unchanged
+  });
+
+  it('refuses files that are not a database', () => {
+    expect(() => parseDb('{"format":"anduril-eeprom-preset"}')).toThrow(DbError);
+    expect(() => parseDb(':100000')).toThrow(DbError);
+    expect(() => parseDb(JSON.stringify({ ...newDb(), lights: [{ serial: 1 }] }))).toThrow(/damaged/);
+  });
+
+  it('carries settings over by meaning to a newer release, calibration included', () => {
+    const e = entryFor(a, mine(a), 'S1');
+    const r = entryIn(maps, e, z)!;
+    expect(r.converted).toBe(true);
+    expect(r.settings.auxrgb_off_mode).toBe(aux(z, 'Green'));     // not shifted by Black
+    expect((r.settings.ramp_floors as number[])[0]).toBe(7);
+    expect(r.settings.voltage_correction).toBe(mine(z).voltage_correction);
+    expect(r.fresh.auxrgb_off_mode?.kind).toBe('options');         // Black is a new choice
+  });
+
+  it('keeps settings as stored in their own release, and reports what differs', () => {
+    const e = entryFor(z, mine(z), 'S1');
+    expect(entryIn(maps, e, z)!.settings).toEqual(mine(z));
+    expect(diffFromEntry(maps, e, z, mine(z))).toEqual([]);
+    const s = mine(z); s.auxrgb_off_mode = aux(z, 'Red');
+    expect(diffFromEntry(maps, e, z, s)).toEqual(['auxrgb_off_mode']);
+    // an older entry compared in the new release: equal to itself carried over, and it keeps the
+    // light's own aux-while-on value rather than r2026-12-11's new Hank default
+    const old = entryFor(a, mine(a), 'S1');
+    expect(diffFromEntry(maps, old, z, entryIn(maps, old, z)!.settings)).toEqual([]);
+    expect(diffFromEntry(maps, old, z, mine(z))).toEqual(['aux_while_on']);
+  });
+});
+
+describe('entries on maps that move on', () => {
+  it('reads back exactly by meaning, for every light of the newest release and the forks', () => {
+    const bad: string[] = [];
+    for (const ref of ['r2026-12-11', 'loneoceans', 'loneoceans-2025']) {
+      const rel = maps.releases.find((r) => r.ref === ref)!;
+      for (const t of rel.targets) {
+        const b = findBuild(maps, ref, t.model)!;
+        const s = defaultSettings(b);
+        // a non-default value in every number setting that has room for one
+        // (not the channel bitmask: no channel at all isn't a valid setting, and is put back to the main channel)
+        for (const f of b.fields)
+          if (typeof s[f.key] === 'number' && !f.signed && (s[f.key] as number) < 2 && f.key !== 'channel_modes_enabled') s[f.key] = (s[f.key] as number) ^ 1;
+        const e = { ...entryFor(b, s, 'S'), commit: 'moved00' };      // the map has moved on since
+        const r = entryIn(maps, e, b);
+        if (!r) { bad.push(`${ref} ${t.model}: no result`); continue; }
+        for (const f of b.fields)
+          if (JSON.stringify(r.settings[f.key]) !== JSON.stringify(s[f.key])) bad.push(`${ref} ${t.model} ${f.key}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it('opens an entry whose map moved on in that release, by meaning', () => {
+    const lo = maps.releases.find((r) => r.ref === 'loneoceans')!;
+    const b = findBuild(maps, 'loneoceans', lo.targets[0].model)!;
+    const e = { ...entryFor(b, mine(b), 'S'), commit: 'moved00' };
+    expect(entryBuild(maps, e)).toBeNull();
+    expect(entryHome(maps, e)!.release.ref).toBe('loneoceans');
+    const r = entryIn(maps, e, b)!;
+    expect(r.converted).toBe(true);
+    expect((r.settings.ramp_floors as number[])[0]).toBe(7);
+  });
+
+  it('merges lights read before a file was opened, keeping the file\'s own entries', () => {
+    const file = putLight(newDb(), entryFor(a, mine(a), 'S1', 'file'));
+    const temp = putLight(putLight(newDb(), entryFor(z, defaultSettings(z), 's1', 'temp')), entryFor(z, defaultSettings(z), 'S2'));
+    const { db, added } = mergeLights(file, temp);
+    expect(added).toBe(1);
+    expect(db.lights.map((l) => l.nickname ?? l.serial)).toEqual(['file', 'S2']);
+  });
+});
+
+describe('lights without a serial, and search', () => {
+  it('keeps ISP lights under IDs made here, named and offered model first', () => {
+    const id = newManualId();
+    expect(isManual(id)).toBe(true);
+    expect(isManual('42149178')).toBe(false);
+    expect(newManualId()).not.toBe(id);
+    const d4 = findBuild(maps, 'r2026-12-11', '0113')!;
+    let db = putLight(newDb(), entryFor(d4, defaultSettings(d4), id));
+    expect(lightLabel(findLight(db, id)!)).toMatch(/no serial/);
+    expect(nextManualName(db, '0113', d4.target.name)).toBe(`${d4.target.name} #2`);
+    db = putLight(db, entryFor(a, defaultSettings(a), newManualId(), 'other model'));
+    db = putLight(db, entryFor(a, defaultSettings(a), 'S9'));                   // has a serial: not offered
+    expect(manualLights(db, '0282').map((l) => l.model)).toEqual(['0282', '0113']);
+  });
+
+  it('finds lights by any words of their nickname, model, name, release or serial', () => {
+    let db = putLight(newDb(), entryFor(a, defaultSettings(a), 'S1', 'Lume copper'));
+    db = putLight(db, entryFor(z, defaultSettings(z), 'ABC9', 'Spare'));
+    expect(searchLights(db.lights, 'copper').map((l) => l.serial)).toEqual(['S1']);
+    expect(searchLights(db.lights, 'lume 12-11').map((l) => l.serial)).toEqual(['ABC9']);   // build name + release
+    expect(searchLights(db.lights, 'abc').map((l) => l.serial)).toEqual(['ABC9']);
+    expect(searchLights(db.lights, '  ')).toHaveLength(2);
+  });
+});

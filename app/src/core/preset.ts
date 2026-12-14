@@ -32,7 +32,8 @@ export interface PresetFile {
   items: { id: string; label: string; value: unknown; text?: string }[];
 }
 
-const CALIBRATION = new Set(['voltage_correction', 'therm_cal_offset']);
+/** Settings that belong to one physical driver: presets skip them, and a write from another light keeps the light's own. */
+export const CALIBRATION = new Set(['voltage_correction', 'therm_cal_offset']);
 const RAMP_PARTS: [string, string][] = [['ramp_floors', 'floor'], ['ramp_ceils', 'ceiling'], ['ramp_stepss', 'steps']];
 
 /** Every setting this build has, in the same order as the editor tabs. */

@@ -34,6 +34,15 @@ and save them as an EEPROM `.hex` file ready to flash.
   builds itself. A build the widget doesn't know is still written when the
   editor has a map for it, after a warning in the widget's confirmation.
 
+- **Light database** (`.ardb`, new in 2.0): keep the settings of each light you own in
+  one file, found by the MCU's serial number when you read the light. After a firmware
+  update, **Update EEPROM from DB** reads the light, carries its stored settings over to
+  the new release by meaning (calibration included) and writes them back. Lights read
+  over ISP (ATtiny1634, ATtiny85) have no serial number: you say which stored light it is.
+  Load any stored light into the editor to look at it, change it or write it to another
+  light of the same model (which keeps its own calibration). In Chrome or Edge on a
+  computer the file is remembered and saved in place; elsewhere it is downloaded again.
+
 Everything runs in the browser. Files never leave the device.
 
 ## Use it

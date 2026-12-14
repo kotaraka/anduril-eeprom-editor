@@ -12,9 +12,13 @@ import { describeItem, presetItems } from './preset';
 /** The site that serves the catalog for the portable file (which has no site of its own). */
 export const SITE_URL = 'https://kotaraka.github.io/anduril-eeprom-editor/';
 
-/** Where the widget's catalog is: next to the page, or on the site for the portable file. */
+/**
+ * Where the widget's catalog is: next to the page when it is served over http(s), otherwise on the
+ * site. The portable file can be opened as file:, or as blob:/about: in an app's file preview,
+ * where a relative address can't be resolved at all.
+ */
 export function catalogBase(): string {
-  return location.protocol === 'file:' ? SITE_URL + 'catalog/' : new URL('catalog/', location.href).href;
+  return /^https?:$/.test(location.protocol) ? new URL('catalog/', location.href).href : SITE_URL + 'catalog/';
 }
 
 /** The parts of read()'s result we use (docs/widget.md in anduril-webflasher). */
@@ -56,6 +60,15 @@ export function layoutAgrees(b: Build, layout: NonNullable<LightRead['layout']>)
 /** Pick the release and light the editor should open a read EEPROM with. */
 /** The commit of a build without release tags (`0.7b19a51` -> `7b19a51`), else null. */
 export const commitOf = (build: string | null): string | null => build?.match(/^0\.([0-9a-f]{7,40})$/)?.[1] ?? null;
+
+/**
+ * The light's serial number, or null when it has none: ISP lights (ATtiny85, ATtiny1634 over a
+ * USBasp) report none, and a serial of only zeros or only Fs is an empty signature row, not an identity.
+ */
+export function lightSerial(r: Pick<LightRead, 'serial'> | null | undefined): string | null {
+  const s = r?.serial?.replace(/\s+/g, '').toUpperCase();
+  return s && !/^(0+|F+)$/.test(s) ? s : null;
+}
 
 /** A light's build as people read it: the date, or "commit 7b19a51". */
 export const buildText = (build: string | null): string => {
@@ -215,6 +228,7 @@ export type LightWritePlan =
       settings: Settings;               // the settings to write, in that map
       convertedFrom: Build | null;      // the file's build, when its settings were carried over
       lost: string[];                   // settings that could not be carried over (kept as on the light)
+      kept: string[];                   // keys kept as the light has them on request (opts.keep), where they differed
       layoutMode: 'enforce' | 'advise'; // enforce: the widget knows this firmware's settings
       madeFor: { model: string; build: string };
       eeprom: string;                   // Intel HEX of the marker and the settings block only
@@ -285,7 +299,8 @@ function lightBuild(maps: MapFile, b: Build, r: LightRead): Build | { reason: st
  * for the firmware the light runs: same model, its own version string (writeEeprom's strict version check),
  * and the editor's map of that firmware. Settings from a file of another release are carried over by meaning.
  */
-export function planLightWrite(maps: MapFile, b: Build, s: Settings, r: LightRead): LightWritePlan {
+export function planLightWrite(maps: MapFile, b: Build, s: Settings, r: LightRead,
+                               opts: { keep?: Iterable<string> } = {}): LightWritePlan {
   if (!r.model) return { ok: false, reason: 'The light reports no model number, so the editor cannot tell which firmware it runs.' };
   if (r.model !== b.target.model) {
     return { ok: false, reason: `The light is model ${r.model}; these settings are for ${b.target.model} ${b.target.name}.` };
@@ -304,6 +319,13 @@ export function planLightWrite(maps: MapFile, b: Build, s: Settings, r: LightRea
     convertedFrom = b;
     lost = res.losses.map((x) => x.message);
   }
+  // settings that stay as the light has them, e.g. its own calibration when the settings come from another light
+  const kept: string[] = [];
+  for (const k of opts.keep ?? []) {
+    if (!t.byKey.has(k) || JSON.stringify(settings[k]) === JSON.stringify(now[k])) continue;
+    settings = { ...settings, [k]: now[k] };
+    kept.push(k);
+  }
   const img = imageFromSettings(t, settings, r.eeprom);
   const problems = [
     ...(img[t.base - 1] === 0xa5 ? [] : ['the marker byte is not 0xA5']),
@@ -319,7 +341,7 @@ export function planLightWrite(maps: MapFile, b: Build, s: Settings, r: LightRea
     + (changes.length ? changes.map((c) => `${c.label}: ${c.from} → ${c.to}`).join('; ') : 'No settings change.');
   if (note.length > 500) note = note.slice(0, 480).replace(/;[^;]*$/, '') + `; and ${changes.length} changes in all.`;
   return {
-    ok: true, build: t, settings, convertedFrom, lost,
+    ok: true, build: t, settings, convertedFrom, lost, kept,
     layoutMode: r.layout ? 'enforce' : 'advise',
     madeFor: { model: r.model, build: r.build },
     eeprom: segmentHex(img, t.base - 1, t.base + t.configSize),
