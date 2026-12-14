@@ -40,10 +40,22 @@ describe('read from light', () => {
     expect(id.note).toMatch(/never saved/);
   });
 
-  it('asks for the release when the build date is not a release', () => {
+  it('asks for the release when the build date is not a release, starting with the next release', () => {
     const id = identify(maps, light(b, { build: '2026-11-30' }));
     expect(id.exact).toBe(false);
-    expect(id.preset).toEqual({ model: '0135', ref: '', into: '', target: '' });
+    expect(id.preset).toEqual({ model: '0135', ref: 'r2026-12-11', into: '', target: '' });
+  });
+
+  it('preselects the release after a between-releases build, not the newest one', () => {
+    // 0282 built from trunk dated 2026-09-12: its colours are numbered as in r2026-10-26,
+    // not r2026-12-11 (which added Black at colour 0 with the same layout)
+    const b10 = findBuild(maps, 'r2026-10-26', '0282')!;
+    const id = identify(maps, light(b10, { build: '2026-09-12' }));
+    expect(id.release).toBeNull();
+    expect(id.preset!.ref).toBe('r2026-10-26');
+    expect(id.note).toMatch(/r2026-10-26|2026-10-26/);
+    // after the newest release: the newest
+    expect(identify(maps, light(b10, { build: '2027-01-05' })).preset!.ref).toBe('r2026-12-11');
   });
 
   it('asks when the flasher\'s layout disagrees with the map', () => {

@@ -81,6 +81,29 @@ function forkFits(maps: MapFile, rel: Release, model: string, r: LightRead): boo
 /** A fork's name without the year of an older layout ("Loneoceans 2025" -> "Loneoceans"). */
 const forkName = (rel: Release) => relShort(rel).replace(/ \d{4}$/, '');
 
+/**
+ * For a dated build between releases (built from trunk a few commits after a tag), the
+ * official release its settings most likely mean: the first one released on or after the
+ * build date, since later releases may renumber choices (r2026-12-11 added Black at colour 0);
+ * past the newest release, the newest one. Only releases whose map holds the EEPROM cleanly count.
+ */
+export function nearestRelease(maps: MapFile, model: string, r: LightRead): Release | null {
+  const d = r.build;
+  if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
+  const neverSaved = (rel: Release) => {
+    const t = rel.targets.find((x) => x.model === model);
+    return !!t && r.eeprom[makeBuild(maps, rel, t).base - 1] !== 0xa5;
+  };
+  const fit = new Set(candidatesFor(maps, r.eeprom, countInvalid)
+    .filter((c) => c.target.model === model && c.exact && c.invalid === 0).map((c) => c.release.ref));
+  const rels = maps.releases
+    .filter((x) => !x.unofficial && !x.unreleased && x.targets.some((t) => t.model === model))
+    .filter((x) => fit.has(x.ref) || neverSaved(x))
+    .filter((x) => !r.layout || layoutOf(maps, x, model, r) !== false)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return rels.find((x) => x.date >= d) ?? rels[rels.length - 1] ?? null;
+}
+
 export function identify(maps: MapFile, r: LightRead): Identified {
   const model = r.model;
   if (!model || !maps.releases.some((x) => x.targets.some((t) => t.model === model))) {
@@ -100,10 +123,12 @@ export function identify(maps: MapFile, r: LightRead): Identified {
       // whose layout and EEPROM fit the light exactly is the one.
       ?? maps.releases.find((x) => x.unofficial && forkFits(maps, x, model, r))) ?? null;
   if (!rel) {
+    const near = commit ? null : nearestRelease(maps, model, r);
     return { release: null, build: null, exact: false, layoutAgrees: null,
              note: commit ? `No unofficial release with model ${model} for build commit ${commit}; choose the release in the next step.`
+               : near ? `No release from ${r.build} for model ${model}; the build is closest to ${relShort(near)}, which is preselected in the next step.`
                : `No release from ${r.build ?? 'an unknown date'} for model ${model}; choose the release in the next step.`,
-             preset: { model, ref: '', into: '', target: '' } };
+             preset: { model, ref: near?.ref ?? '', into: '', target: '' } };
   }
   const b = makeBuild(maps, rel, rel.targets.find((t) => t.model === model)!);
   const agrees = r.layout ? layoutAgrees(b, r.layout) : null;
