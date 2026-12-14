@@ -18,6 +18,7 @@ import {
 
 import { DB_EXT, DbError, dbText, diffFromEntry, entryBuild, entryFor, entryIn, findLight, lightLabel, newDb, parseDb, putLight, removeLight, renameLight,
   type DbLight, type LightDb } from './core/db';
+import { askFilePermission, canRemember, filePermission, forgetFile, rememberFile, rememberedFile, type RememberedFile } from './core/handle-store';
 import { FieldEditor, RampGroup } from './fields';
 import { TabIcon } from './icons';
 
@@ -134,6 +135,20 @@ export function App() {
   const dbRef = useRef(db);
   dbRef.current = db;
   const dbInput = useRef<HTMLInputElement>(null);
+  // the database file from the last visit (Chrome/Edge on a computer only), waiting for a click to reopen
+  const [remembered, setRemembered] = useState<RememberedFile | null>(null);
+  const triedRemembered = useRef(false);
+  useEffect(() => {
+    if (!maps || triedRemembered.current || PHONE || !canRemember()) return;
+    triedRemembered.current = true;
+    (async () => {
+      const h = await rememberedFile();
+      if (!h || dbRef.current) return;
+      // "Allow on every visit" already given: open it straight away; otherwise offer a Reopen button
+      if (await filePermission(h) === 'granted' && await loadRemembered(h, true)) return;
+      if (!dbRef.current) setRemembered(h);
+    })();
+  }, [maps]);
 
   // leaving with database changes that aren't saved to the file
   useEffect(() => {
@@ -152,7 +167,31 @@ export function App() {
 
   useEffect(() => { window.scrollTo(0, 0); }, [screen.id]);
 
+  /** Read the remembered file into the app; false when it can't be read (moved, deleted, no access). */
+  async function loadRemembered(h: RememberedFile, quiet: boolean): Promise<boolean> {
+    try {
+      const text = await (await h.getFile()).text();
+      setDb({ data: parseDb(text), name: h.name, handle: h as unknown as FileHandle, dirty: false });
+      setRemembered(null); setDbMsg('');
+      return true;
+    } catch (e) {
+      const gone = (e as Error).name === 'NotFoundError';
+      if (gone) { await forgetFile(); setRemembered(null); }
+      if (!quiet || gone) setDbMsg(gone ? `${h.name} is no longer where it was (moved or deleted). Use Open DB to pick it.`
+        : `${h.name}: ${e instanceof DbError ? e.message : 'could not be read'}. Use Open DB to pick it.`);
+      return false;
+    }
+  }
+
   if (!maps) return <div class="loading">Loading EEPROM maps…</div>;
+
+  const reopenDb = async () => {
+    const h = remembered;
+    if (!h || !askDiscard()) return;
+    if (!await askFilePermission(h)) { setDbMsg(`Access to ${h.name} wasn't allowed. Use Open DB to pick it.`); return; }
+    await loadRemembered(h, false);
+  };
+  const forgetDb = async () => { await forgetFile(); setRemembered(null); setDbMsg(''); };
 
   const changeDb = (data: LightDb) =>
     setDb((cur) => ({ data, name: cur?.name ?? `lights${DB_EXT}`, handle: cur?.handle ?? null, dirty: true }));
@@ -167,7 +206,9 @@ export function App() {
     if (!w.showOpenFilePicker || PHONE) return dbInput.current?.click();
     try {
       const [h] = await w.showOpenFilePicker({ id: 'anduril-db', types: DB_TYPES });
-      openDbText(h.name, await (await h.getFile()).text(), h);
+      const text = await (await h.getFile()).text();
+      openDbText(h.name, text, h);
+      try { parseDb(text); await rememberFile(h); setRemembered(null); } catch { /* not a database: nothing to remember */ }
     } catch (e) { if ((e as Error).name !== 'AbortError') dbInput.current?.click(); }
   };
   const createDb = () => {
@@ -190,6 +231,7 @@ export function App() {
         await out.write(text);
         await out.close();
         setDb((d) => d && { ...d, name: h!.name, handle: h, dirty: d.data !== cur.data });
+        await rememberFile(h); setRemembered(null);
       } else {
         download(cur.name, text, 'application/json');
         setDb((d) => d && { ...d, dirty: d.data !== cur.data });
@@ -272,6 +314,7 @@ export function App() {
         }} />
       {screen.id === 'start' && <Start maps={maps} onText={openText} error={error}
         db={db} dbMsg={dbMsg} onOpenDb={openDb} onNewDb={createDb} onSaveDb={saveDb}
+        remembered={db ? null : remembered?.name ?? null} onReopenDb={reopenDb} onForgetDb={forgetDb}
         onRenameLight={(serial, name) => db && changeDb(renameLight(db.data, serial, name))}
         onDeleteLight={(serial) => db && changeDb(removeLight(db.data, serial))}
         onLoadLight={(serial) => {
@@ -333,7 +376,8 @@ export function App() {
 function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew: () => void; onLight: () => void;
   onRecent: (r: Recent) => void; error: string;
   db: DbState | null; dbMsg: string; onOpenDb: () => void; onNewDb: () => void; onSaveDb: () => void; onDbWrite: () => void;
-  onRenameLight: (serial: string, name: string) => void; onDeleteLight: (serial: string) => void; onLoadLight: (serial: string) => void }) {
+  onRenameLight: (serial: string, name: string) => void; onDeleteLight: (serial: string) => void; onLoadLight: (serial: string) => void;
+  remembered: string | null; onReopenDb: () => void; onForgetDb: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const profInput = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
@@ -396,6 +440,13 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
                   {p.db.dirty && <span class="unsaved"> · unsaved changes</span>}</span>
               : <span class="dim small">No database open. Lights read with Read from light can be kept in one, by serial number.</span>}
           </div>
+          {p.remembered && (
+            <div class="inline gap wrap reopen">
+              <button class="btn primary" onClick={p.onReopenDb} title="Open the database file you used last time">Reopen {p.remembered}</button>
+              <span class="dim small">Last used here. The browser asks once for access; choose <b>Allow on every visit</b> to open it automatically next time.</span>
+              <button class="linkbtn small" onClick={p.onForgetDb} title="Stop offering this file">Forget</button>
+            </div>
+          )}
           <div class="inline gap wrap">
             <button class="btn" onClick={p.onOpenDb}>Open DB</button>
             <button class="btn" onClick={p.onNewDb}>New DB</button>
