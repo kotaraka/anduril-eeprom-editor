@@ -31,8 +31,8 @@ export default defineConfig(({ mode }) => {
             registerType: 'autoUpdate',
             includeAssets: ['icon.svg'],
             manifest: {
-              name: "Kotarak's Anduril EEPROM Editor",
-              short_name: 'Anduril EEPROM',
+              name: "Kotarak's Anduril EEPROM Reforge",
+              short_name: 'EEPROM Reforge',
               description: 'Edit Anduril flashlight settings and save an EEPROM .hex',
               theme_color: '#9A4A06',
               background_color: '#F6F5F2',

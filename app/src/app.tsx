@@ -245,7 +245,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
   return (
     <div class="page">
       <header class="top">
-        <span class="brand">Kotarak's Anduril EEPROM Editor</span>
+        <span class="brand">Kotarak's Anduril EEPROM Reforge</span>
         <span class="pill mono">Total maps: {p.maps.releases.reduce((n, r) => n + r.targets.length, 0)} · {rel.length} releases · ToyKeeper {rel[rel.length - 1]?.ref} → {rel[0]?.ref}
           {p.maps.releases.some((r) => r.unreleased) ? ' + trunk' : ''}{forks.map((r) => ' + ' + relShort(r))}</span>
       </header>
@@ -869,7 +869,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
       <header class="top two">
         <div class="hdrgrid">
         <div class="toprow hleft">
-          <button class="brand homebtn" onClick={p.onHome} title="Back to the start screen">Kotarak's Anduril EEPROM Editor</button>
+          <button class="brand homebtn" onClick={p.onHome} title="Back to the start screen">Kotarak's Anduril EEPROM Reforge</button>
           <button class="btn buildbtn" onClick={() => setDialog('switch')} title="Change light or release">
             {b.target.name} - {b.release.unofficial ? relLabel(b.release) : b.release.unreleased ? `trunk ${b.release.commit} · ${b.release.date}` : b.release.ref}
           </button>
