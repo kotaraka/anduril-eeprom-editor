@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, imageFromSettings, type Build, type MapFile } from '../src/core/maps';
 import { buildText, commitOf, identify, layoutAgrees, lightDefaults, madeForDates, planLightWrite, reportUrl, segmentHex, type LightRead } from '../src/core/light';
 import { parseHex } from '../src/core/hex';
+import { auxColors, auxPatterns } from '../src/core/catalog';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
 
@@ -172,6 +173,18 @@ describe('planLightWrite (writeEeprom)', () => {
     expect(hex.bytes[b12.base - 1]).toBe(0xa5);
     expect(p.eeprom.split('\n')[0].slice(3, 7)).toBe('0000');                 // starts at the marker
     expect(p.problems).toEqual([]);
+  });
+
+  it('converts by meaning when only the meanings changed (same bytes, r2026-12-11 added Black)', () => {
+    const a = findBuild(maps, 'r2026-10-26', '0282')!, z = findBuild(maps, 'r2026-12-11', '0282')!;
+    const set = (b: Build, color: string) => {
+      const s = defaultSettings(b);
+      s.auxrgb_off_mode = (auxPatterns(b).find((x) => x.label === 'Low')!.value << 4) | auxColors(b).find((c) => c.label === color)!.value;
+      return s;
+    };
+    const p = planLightWrite(maps, a, set(a, 'Green'), light(z));
+    expect(p.ok && p.convertedFrom?.release.ref).toBe('r2026-10-26');
+    expect(p.ok && p.settings.auxrgb_off_mode).toBe(set(z, 'Green').auxrgb_off_mode);
   });
 
   it('carries a file of an older release over to the release the light runs', () => {

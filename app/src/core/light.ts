@@ -255,10 +255,12 @@ function lightBuild(maps: MapFile, b: Build, r: LightRead): Build | { reason: st
   const model = r.model!;
   const of = (rel: Release) => makeBuild(maps, rel, rel.targets.find((t) => t.model === model)!);
   if (r.layout) {
-    // the widget knows the light's settings: a map has to agree with them field by field
-    if (layoutAgrees(b, r.layout)) return b;
+    // the widget knows the light's settings: a map has to agree with them field by field.
+    // The light's own release comes first: another release with the same bytes can mean other
+    // things by them (r2026-12-11 renumbered the aux colours without moving anything).
     const id = identify(maps, r);
     if (id.release && layoutAgrees(of(id.release), r.layout)) return of(id.release);
+    if (layoutAgrees(b, r.layout)) return b;
     const any = maps.releases.find((rel) => rel.targets.some((t) => t.model === model) && layoutAgrees(of(rel), r.layout!));
     return any ? of(any) : { reason: `The flasher's settings layout for this light's firmware (${model} ${buildText(r.build)}) differs from every map in the editor.`, report: reportUrl(r) };
   }
@@ -294,8 +296,9 @@ export function planLightWrite(maps: MapFile, b: Build, s: Settings, r: LightRea
 
   const now = lightSettings(t, r);
   let settings = s, convertedFrom: Build | null = null, lost: string[] = [];
-  if (t.target.layout !== b.target.layout || t.base !== b.base) {
-    // another layout: carry the settings over by meaning; what doesn't fit stays as the light has it
+  if (t.target.layout !== b.target.layout || t.base !== b.base || meaningSignature(t) !== meaningSignature(b)) {
+    // another layout, or the same bytes meaning other things (r2026-12-11 renumbered the aux colours):
+    // carry the settings over by meaning; what doesn't fit stays as the light has it
     const res = fromSemantic(t, toSemantic(b, s), now);
     settings = res.settings;
     convertedFrom = b;
