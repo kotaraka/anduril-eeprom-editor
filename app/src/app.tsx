@@ -16,6 +16,8 @@ import {
   type Fresh, type Loss, type TabId,
 } from './core/catalog';
 
+import { DB_EXT, DbError, dbText, diffFromEntry, entryBuild, entryFor, entryIn, findLight, lightLabel, newDb, parseDb, putLight, renameLight,
+  type DbLight, type LightDb } from './core/db';
 import { FieldEditor, RampGroup } from './fields';
 import { TabIcon } from './icons';
 
@@ -45,7 +47,17 @@ interface Doc {
   marker?: number;   // set when the marker byte was edited on the Raw Bytes tab
   note?: string;     // one-line info banner, e.g. about where the file came from
   blankLight?: boolean; // read from a light with no 0xA5 marker; the note goes once it is written
+  serial?: string;     // read from this light (its MCU serial), for the light database
 }
+
+// ---------- light database file ----------
+
+interface FileHandle { name: string; getFile(): Promise<File>; createWritable(): Promise<{ write(d: string): Promise<void>; close(): Promise<void> }> }
+interface DbState { data: LightDb; name: string; handle: FileHandle | null; dirty: boolean }
+/** What Read from light asks of the database for the light it read. */
+interface LightOpen { serial: string; save: boolean; nickname: string }
+type FsWindow = { showOpenFilePicker?: (o: unknown) => Promise<FileHandle[]>; showSaveFilePicker?: (o: unknown) => Promise<FileHandle> };
+const DB_TYPES = [{ description: 'Light database (*.ardb)', accept: { 'application/json': [DB_EXT] } }];
 
 /** MCU name as the maker writes it: attiny1634 → ATtiny1634, avr32dd20 → AVR32DD20. */
 const mcuName = (m: string) => m.startsWith('attiny') ? 'ATtiny' + m.slice(6) : m.toUpperCase();
@@ -103,9 +115,10 @@ const relLabel = (r: Release) =>
 type Screen =
   | { id: 'start' }
   | { id: 'new' }
-  | { id: 'pick'; img: Uint8Array; fileName: string; recordLength: number; preset?: PickSel }
+  | { id: 'pick'; img: Uint8Array; fileName: string; recordLength: number; preset?: PickSel; light?: LightOpen }
   | { id: 'profile'; sem: Record<string, unknown>; fileName: string }
   | { id: 'light' }
+  | { id: 'dbwrite' }
   | { id: 'edit' };
 
 export function App() {
@@ -116,6 +129,18 @@ export function App() {
   const [upgrade, setUpgrade] = useState<string | null>(null);
   // the loaded preset stays loaded across files, until another is loaded
   const [loadedPreset, setLoadedPreset] = useState<LoadedPreset | null>(null);
+  const [db, setDb] = useState<DbState | null>(null);
+  const [dbMsg, setDbMsg] = useState('');
+  const dbRef = useRef(db);
+  dbRef.current = db;
+  const dbInput = useRef<HTMLInputElement>(null);
+
+  // leaving with database changes that aren't saved to the file
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (dbRef.current?.dirty) { e.preventDefault(); e.returnValue = ''; } };
+    addEventListener('beforeunload', warn);
+    return () => removeEventListener('beforeunload', warn);
+  }, []);
 
   useEffect(() => {
     import('./data/maps.json').then((m) => {
@@ -128,6 +153,72 @@ export function App() {
   useEffect(() => { window.scrollTo(0, 0); }, [screen.id]);
 
   if (!maps) return <div class="loading">Loading EEPROM maps…</div>;
+
+  const changeDb = (data: LightDb) =>
+    setDb((cur) => ({ data, name: cur?.name ?? `lights${DB_EXT}`, handle: cur?.handle ?? null, dirty: true }));
+  const askDiscard = () => !db?.dirty || confirm(`${db.name} has changes that aren't saved. Discard them?`);
+  const openDbText = (name: string, text: string, handle: FileHandle | null) => {
+    try { setDb({ data: parseDb(text), name, handle, dirty: false }); setDbMsg(''); }
+    catch (e) { setDbMsg(`${name}: ${e instanceof DbError ? e.message : 'could not read the file'}`); }
+  };
+  const openDb = async () => {
+    if (!askDiscard()) return;
+    const w = window as unknown as FsWindow;
+    if (!w.showOpenFilePicker || PHONE) return dbInput.current?.click();
+    try {
+      const [h] = await w.showOpenFilePicker({ id: 'anduril-db', types: DB_TYPES });
+      openDbText(h.name, await (await h.getFile()).text(), h);
+    } catch (e) { if ((e as Error).name !== 'AbortError') dbInput.current?.click(); }
+  };
+  const createDb = () => {
+    if (!askDiscard()) return;
+    setDb({ data: newDb(), name: `lights${DB_EXT}`, handle: null, dirty: true });
+    setDbMsg('');
+  };
+  // Chrome/Edge on a computer write straight to the file; elsewhere the file is downloaded again
+  const saveDb = async () => {
+    const cur = dbRef.current;
+    if (!cur) return;
+    const text = dbText(cur.data);
+    const w = window as unknown as FsWindow;
+    try {
+      let h = cur.handle;
+      if (!h && w.showSaveFilePicker && !PHONE)
+        h = await w.showSaveFilePicker({ id: 'anduril-db', suggestedName: cur.name, types: DB_TYPES });
+      if (h) {
+        const out = await h.createWritable();
+        await out.write(text);
+        await out.close();
+        setDb((d) => d && { ...d, name: h!.name, handle: h, dirty: d.data !== cur.data });
+      } else {
+        download(cur.name, text, 'application/json');
+        setDb((d) => d && { ...d, dirty: d.data !== cur.data });
+      }
+      setDbMsg('');
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') setDbMsg(`Could not save ${cur.name}: ${(e as Error).message}`);
+    }
+  };
+
+  /** A document read from a light, after the database rules: a known light that never saved gets its stored settings. */
+  const withLight = (d: Doc, l: LightOpen): Doc => {
+    const data = db?.data ?? null;
+    const e = findLight(data, l.serial);
+    if (e) {
+      if (l.nickname.trim() !== (e.nickname ?? '')) changeDb(renameLight(data!, l.serial, l.nickname));
+      const img = d.image;
+      const blank = d.blankLight || (!!img && img[d.build.base - 1] !== 0xa5);
+      const conv = blank ? entryIn(maps!, e, d.build) : null;
+      if (conv) {
+        return { ...d, serial: l.serial, settings: conv.settings, fresh: conv.fresh, marker: undefined, extra: null, blankLight: true,
+          note: `Loaded from the database: ${lightLabel(e)}, stored on ${e.release}${conv.converted ? `, carried over to ${relShort(d.build.release)}` : ''}. `
+            + 'The light has no saved settings yet: Write To Light to put these on it.' };
+      }
+    } else if (l.save) {
+      changeDb(putLight(data ?? newDb(), entryFor(d.build, d.settings, l.serial, l.nickname)));
+    }
+    return { ...d, serial: l.serial };
+  };
 
   const openText = (name: string, text: string, preset?: PickSel) => {
     setError('');
@@ -148,7 +239,7 @@ export function App() {
   };
 
   const openPicked = (b: Build, up: string | null, exact: boolean, sel: PickSel,
-                      img: Uint8Array, fileName: string, recordLength: number) => {
+                      img: Uint8Array, fileName: string, recordLength: number, light?: LightOpen) => {
     // newest release that has this light supplies defaults for anything the file lacks
     const latestRel = maps!.releases.find((r) => !r.unreleased && !r.unofficial && r.targets.some((t) => t.model === b.target.model));
     const latest = latestRel ? makeBuild(maps!, latestRel, latestRel.targets.find((t) => t.model === b.target.model)!) : null;
@@ -159,9 +250,10 @@ export function App() {
       fresh: r.fresh, extra: r.extra,
       // keep a missing marker as it is in the file, so it's visible and nothing is silently fixed
       marker: img[b.base - 1] !== 0xa5 ? img[b.base - 1] : undefined },
-      { hex: writeHex(img, recordLength), sel });
+      { hex: writeHex(img, recordLength), sel }, light);
   };
-  const openDoc = (d: Doc, file?: { hex: string; sel: PickSel }) => {
+  const openDoc = (d: Doc, file?: { hex: string; sel: PickSel }, light?: LightOpen) => {
+    if (light) d = withLight(d, light);
     setDoc(d);
     setScreen({ id: 'edit' });
     pushRecent({ name: d.fileName, ref: d.build.release.ref, model: d.build.target.model,
@@ -171,7 +263,16 @@ export function App() {
 
   return (
     <>
+      <input ref={dbInput} type="file" accept={acceptFor(DB_EXT)} hidden
+        onChange={async (e) => {
+          const el = e.target as HTMLInputElement;
+          const f = el.files?.[0];
+          el.value = '';
+          if (f) openDbText(f.name, await f.text(), null);
+        }} />
       {screen.id === 'start' && <Start maps={maps} onText={openText} error={error}
+        db={db} dbMsg={dbMsg} onOpenDb={openDb} onNewDb={createDb} onSaveDb={saveDb}
+        onDbWrite={() => setScreen({ id: 'dbwrite' })}
         onNew={() => setScreen({ id: 'new' })}
         onLight={() => setScreen({ id: 'light' })}
         onRecent={(r) => openText(r.name, r.hex, r.sel ?? { model: r.model, ref: r.ref, into: r.ref, target: '' })} />}
@@ -180,9 +281,9 @@ export function App() {
           fileName: `${b.target.name}-${b.release.ref}.eep.hex`, recordLength: 32 })} />}
       {screen.id === 'pick' && <PickBuild maps={maps} img={screen.img} fileName={screen.fileName} preset={screen.preset}
         onCancel={() => setScreen({ id: 'start' })}
-        onOpen={(b, up, exact, sel) => openPicked(b, up, exact, sel, screen.img, screen.fileName, screen.recordLength)} />}
-      {screen.id === 'light' && <ReadLight maps={maps} onCancel={() => setScreen({ id: 'start' })}
-        onOpen={(r, id) => {
+        onOpen={(b, up, exact, sel) => openPicked(b, up, exact, sel, screen.img, screen.fileName, screen.recordLength, screen.light)} />}
+      {screen.id === 'light' && <ReadLight maps={maps} db={db?.data ?? null} onCancel={() => setScreen({ id: 'start' })}
+        onOpen={(r, id, light) => {
           const fileName = [r.model ?? 'light', r.name, commitOf(r.build) ?? r.build].filter(Boolean).join('-') + '.eep.hex';
           const b = id.build;
           if (id.exact && b && id.preset && id.neverSaved) {
@@ -190,11 +291,13 @@ export function App() {
             openDoc({ build: b, settings: lightDefaults(b, r), image: r.eeprom, fileName, recordLength: 32,
               note: `This light has never saved its settings (no 0xA5 marker), so it runs on the ${relShort(b.release)} defaults shown here. Saving or writing adds the marker.`,
               blankLight: true },
-              { hex: writeHex(r.eeprom, 32), sel: id.preset });
+              { hex: writeHex(r.eeprom, 32), sel: id.preset }, light);
           }
-          else if (id.exact && b && id.preset) openPicked(b, null, true, id.preset, r.eeprom, fileName, 32);
-          else setScreen({ id: 'pick', img: r.eeprom, fileName, recordLength: 32, preset: id.preset });
+          else if (id.exact && b && id.preset) openPicked(b, null, true, id.preset, r.eeprom, fileName, 32, light);
+          else setScreen({ id: 'pick', img: r.eeprom, fileName, recordLength: 32, preset: id.preset, light });
         }} />}
+      {screen.id === 'dbwrite' && db && <DbWrite maps={maps} db={db.data} onClose={() => setScreen({ id: 'start' })}
+        onOpen={(d) => openDoc(d)} />}
       {screen.id === 'profile' && <NewDoc maps={maps} title={`Apply profile ${screen.fileName}`}
         onCancel={() => setScreen({ id: 'start' })}
         onCreate={(b) => {
@@ -203,6 +306,7 @@ export function App() {
                     fileName: screen.fileName.replace(/\.json$/i, '') + '.eep.hex', recordLength: 32 });
         }} />}
       {screen.id === 'edit' && doc && <Editor maps={maps} doc={doc} setDoc={setDoc}
+        db={db} onUpdateDb={(e) => changeDb(putLight(db!.data, e))} onSaveDb={saveDb}
         preset={loadedPreset} setPreset={setLoadedPreset}
         switchTo={upgrade} onSwitchShown={() => setUpgrade(null)}
         onHome={() => setScreen({ id: 'start' })} />}
@@ -213,7 +317,8 @@ export function App() {
 // ---------- start screen ----------
 
 function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew: () => void; onLight: () => void;
-  onRecent: (r: Recent) => void; error: string }) {
+  onRecent: (r: Recent) => void; error: string;
+  db: DbState | null; dbMsg: string; onOpenDb: () => void; onNewDb: () => void; onSaveDb: () => void; onDbWrite: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const profInput = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
@@ -267,6 +372,35 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
             <span>Connect over UPDI or a USBasp key. Reads the EEPROM, identifies the light and opens it in the right map.</span>
           </button>
         </div>
+        <section class="dbpanel">
+          <div class="dbhead">
+            <h2>Light database</h2>
+            {p.db
+              ? <span class="dim small"><b class="mono">{p.db.name}</b> · {p.db.data.lights.length} light{p.db.data.lights.length === 1 ? '' : 's'}
+                  {p.db.dirty && <span class="unsaved"> · unsaved changes</span>}</span>
+              : <span class="dim small">No database open. Lights read with Read from light can be kept in one, by serial number.</span>}
+          </div>
+          <div class="inline gap wrap">
+            <button class="btn" onClick={p.onOpenDb}>Open DB</button>
+            <button class="btn" onClick={p.onNewDb}>New DB</button>
+            {p.db && <button class={'btn' + (p.db.dirty ? ' primary' : '')} onClick={p.onSaveDb}
+              title={p.db.dirty ? 'Save the database to its file' : 'No changes since the last save'}>Save DB</button>}
+            <button class="btn" disabled={!p.db?.data.lights.length} onClick={p.onDbWrite}
+              title={p.db?.data.lights.length ? 'Read a light, find it in the database and write its stored settings to it'
+                : 'Open a database with at least one light first'}>Update EEPROM from DB</button>
+          </div>
+          {p.db && p.db.data.lights.length > 0 && (
+            <div class="dblist">
+              {p.db.data.lights.map((l) => (
+                <div key={l.serial} class="dbrow">
+                  <span>{l.nickname ? <b>{l.nickname}</b> : <span class="mono">{l.model}</span>}</span>
+                  <span class="dim small">{l.nickname ? `${l.model} · ` : ''}{l.name} · {l.release} · serial <span class="mono">{l.serial}</span></span>
+                </div>
+              ))}
+            </div>
+          )}
+          {p.dbMsg && <p class="error">{p.dbMsg}</p>}
+        </section>
         <input ref={input} type="file" accept={acceptFor('.hex,.eep,.json')} hidden
           onChange={(e) => readFiles((e.target as HTMLInputElement).files)} />
         <input ref={profInput} type="file" accept={acceptFor('.json')} hidden
@@ -395,7 +529,10 @@ function lightElement(): LightElement {
   return lightEl;
 }
 
-function ReadLight(p: { maps: MapFile; onCancel: () => void; onOpen: (r: LightRead, id: Identified) => void }) {
+function ReadLight(p: { maps: MapFile; db: LightDb | null; onCancel: () => void; onOpen: (r: LightRead, id: Identified, light?: LightOpen) => void }) {
+  const [save, setSave] = useState(true);
+  const [nick, setNick] = useState('');
+  const [nickFor, setNickFor] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -454,6 +591,10 @@ function ReadLight(p: { maps: MapFile; onCancel: () => void; onOpen: (r: LightRe
   }, []);
 
   const r = res?.r, id = res?.id;
+  const known = findLight(p.db, r?.serial);
+  // a new read starts the nickname box with the stored nickname (or empty)
+  if (r?.serial && nickFor !== r.serial) { setNickFor(r.serial); setNick(known?.nickname ?? ''); }
+  const light: LightOpen | undefined = r?.serial ? { serial: r.serial, save: !!known || save, nickname: nick } : undefined;
   const how = r?.evidence === 'identical' ? 'firmware identical to the official build'
     : r?.evidence === 'defaults' ? 'firmware recognized by its default settings'
     : 'firmware not in the flasher\'s catalog';
@@ -477,12 +618,130 @@ function ReadLight(p: { maps: MapFile; onCancel: () => void; onOpen: (r: LightRe
             <div class="small dim">Use <b>save ZIP</b> in the panel above to keep the full backup (firmware and settings).</div>
           </div>
         )}
+        {r && id && (
+          <div class="dbread">
+            {!r.serial ? <span class="dim small">The light reports no serial number, so it can't be kept in the light database.</span>
+              : known ? (
+                <>
+                  <div><b>In the database</b> as {lightLabel(known)} · stored on {known.release}, {known.updated.slice(0, 10)}</div>
+                  <div class="small dim">{(id.build ? !id.neverSaved : r.eeprom[p.maps.releases.flatMap((x) => x.targets).find((t) => t.model === r.model)?.eepStart ?? 0] === 0xa5)
+                    ? 'The light has saved settings, so the editor opens with the light\'s settings. Update DB in the editor stores them.'
+                    : 'The light has no saved settings (just flashed?), so the editor opens with the settings stored in the database.'}</div>
+                </>
+              ) : (
+                <label class="inline gap"><input type="checkbox" checked={save} onChange={(e) => setSave((e.target as HTMLInputElement).checked)} />
+                  <span>Save in database{p.db ? '' : ' (no database open: a new one will be made; save it with Save DB)'}</span></label>
+              )}
+            {r.serial && (known || save) && (
+              <label class="inline gap nickrow"><span class="small">Nickname</span>
+                <input type="text" value={nick} placeholder={`optional, e.g. ${r.model ?? ''} copper`}
+                  onInput={(e) => setNick((e.target as HTMLInputElement).value)} /></label>
+            )}
+          </div>
+        )}
         <div class="actions">
           <button class="btn" onClick={p.onCancel}>Back</button>
           <button class={'btn' + (r ? '' : ' primary')} disabled={!ready || busy} onClick={() => read()}>
             {busy ? 'Reading…' : r ? 'Read again' : 'Read light'}</button>
-          {r && id && <button class="btn primary" onClick={() => p.onOpen(r, id)}>
+          {r && id && <button class="btn primary" onClick={() => p.onOpen(r, id, light)}>
             {id.exact ? `Open in ${relShort(id.release!)}` : 'Choose the release…'}</button>}
+        </div>
+        <LightCredit />
+      </div>
+    </div>
+  );
+}
+
+/** Start page: read a light, find it in the database by serial and write its stored settings to it. */
+function DbWrite(p: { maps: MapFile; db: LightDb; onClose: () => void; onOpen: (d: Doc) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const { ready, loadErr } = useLightWidget(box);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [found, setFound] = useState<{ r: LightRead; e: DbLight; plan: Extract<LightWritePlan, { ok: true }>; fresh: string[] } | null>(null);
+  const [done, setDone] = useState<EepromWriteResult | null>(null);
+  const supported = 'serial' in navigator || 'usb' in navigator;
+
+  /** The stored settings, in the build they were made for, or carried over to the light's own model. */
+  const source = (e: DbLight, r: LightRead): { b: Build; s: Settings; fresh: string[] } | string => {
+    const eb = entryBuild(p.maps, e);
+    if (!eb) return `The maps no longer have ${e.model} in ${e.release}, which this light's settings were stored for.`;
+    if (r.model === e.model) return { b: eb, s: e.settings, fresh: [] };
+    // reflashed with another build target on the same driver: carry the settings over to it by meaning
+    const own = identify(p.maps, r).build;
+    if (!own) return `The light now runs model ${r.model}, which the editor can't place in a release. Read it with Read from light instead.`;
+    const conv = entryIn(p.maps, e, own)!;
+    return { b: own, s: conv.settings, fresh: Object.keys(conv.fresh) };
+  };
+
+  const go = async () => {
+    setErr(''); setFound(null); setDone(null); setBusy(true);
+    try {
+      const el = lightElement();
+      const r = await el.read();
+      const e = findLight(p.db, r.serial);
+      if (!r.serial) { setErr('The light reports no serial number, so it can\'t be found in the database.'); return; }
+      if (!e) { setErr(`This light (serial ${r.serial}, model ${r.model ?? '?'}) isn't in the database. Use Read from light to add it.`); return; }
+      const src = source(e, r);
+      if (typeof src === 'string') { setErr(src); return; }
+      const pl = planLightWrite(p.maps, src.b, src.s, r);
+      if (!pl.ok) { setErr(pl.reason); return; }
+      // settings the light's release has that the stored release didn't: they stay as the light has them
+      const later = pl.convertedFrom ? freshSettings(src.b, pl.build, toSemantic(src.b, src.s), []) : {};
+      const fresh = [...src.fresh, ...Object.keys(later).filter((k) => later[k].kind === 'new')];
+      setFound({ r, e, plan: pl, fresh: [...new Set(fresh)] });
+      if (pl.problems.length) { setErr(`Not written: ${pl.problems.join('; ')}.`); return; }
+      if (!pl.changes.length && pl.eeprom && r.eeprom[pl.build.base - 1] === 0xa5) return;   // already has them
+      const res = await el.writeEeprom({ eeprom: pl.eeprom, madeFor: pl.madeFor, note: pl.note, version: 'strict', layoutMode: pl.layoutMode });
+      setDone(res);
+    } catch (e) {
+      const code = (e as { code?: string }).code ?? '';
+      if (code === 'cancelled' || code === 'no-adapter') setErr('');
+      else setErr(((e as Error).message || String(e)) + (WRITE_HINTS[code] ? ' ' + WRITE_HINTS[code] : ''));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openInEditor = () => {
+    if (!found) return;
+    const { r, e, plan } = found;
+    p.onOpen({ build: plan.build, settings: plan.settings, image: r.eeprom, recordLength: 32, serial: r.serial!, extra: null,
+      fileName: [r.model, r.name, buildText(r.build)].filter(Boolean).join('-') + '.eep.hex',
+      blankLight: r.eeprom[plan.build.base - 1] !== 0xa5 || undefined,
+      note: `Loaded from the database: ${lightLabel(e)}, stored on ${e.release}${plan.convertedFrom ? `, carried over to ${relShort(plan.build.release)}` : ''}. Write To Light to put these on it.` });
+  };
+
+  const f = found;
+  const already = f && !f.plan.changes.length && f.r.eeprom[f.plan.build.base - 1] === 0xa5;
+  return (
+    <div class="page center">
+      <div class="dialog wide">
+        <h1>Update EEPROM from DB</h1>
+        <p class="mobilenote">{PHONE ? 'On Android, use Chrome with a CH340-based UPDI adapter (USB ID 1A86:7523) on a USB OTG cable.' : 'Chrome for Android is supported.'}</p>
+        <p class="dim">Connect the light, then press <b>Read and update</b>. The light is read, found in the database by its serial number,
+          and its stored settings are carried over to the firmware it runs now. The widget lists every change and waits for you to press <b>write</b> in its panel.</p>
+        <p class="dim firstuse">When using the feature for the first time in a session, use the buttons inside the widget first, to select device and port.</p>
+        {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge (Firefox: UPDI only).</div>}
+        <div ref={box} class="lightbox">{!ready && !loadErr && <span class="dim small">Loading the flasher widget…</span>}</div>
+        {(loadErr || err) && <p class="error">{loadErr || err}</p>}
+        {f && (
+          <div class={'lightresult' + (done || already ? ' good' : '')}>
+            <div><b>{lightLabel(f.e)}</b> · stored on {f.e.release} → light runs {relShort(f.plan.build.release)} ({f.r.model} · build {buildText(f.r.build)})</div>
+            {already ? <div><b>The light already has these settings.</b> Nothing was written.</div>
+              : <div>{f.plan.changes.length} setting{f.plan.changes.length === 1 ? '' : 's'} change{f.plan.changes.length === 1 ? 's' : ''}
+                  {f.r.eeprom[f.plan.build.base - 1] !== 0xa5 ? ' (the light had no saved settings)' : ''}.</div>}
+            {f.fresh.length > 0 && <div class="small">New in {relShort(f.plan.build.release)}, not in the stored settings (left as the light has them):{' '}
+              {f.fresh.map((k) => metaFor(k).label).join(', ')}.</div>}
+            {f.plan.lost.length > 0 && <div class="small">Couldn't be carried over: {f.plan.lost.join('; ')}.</div>}
+            {done && <div><b>{done.bytes.length ? 'Written and verified.' : 'Nothing written.'}</b>
+              {done.bytes.length > 0 && <span class="small dim"> The light starts with the new settings once it is disconnected from the adapter.</span>}</div>}
+          </div>
+        )}
+        <div class="actions">
+          <button class="btn" onClick={p.onClose}>Back</button>
+          {f && <button class="btn" onClick={openInEditor} title="Open the stored settings in the editor instead, to look at them or change them first">Open in editor</button>}
+          <button class="btn primary" disabled={!ready || busy} onClick={go}>{busy ? 'Working…' : f ? 'Read and update again' : 'Read and update'}</button>
         </div>
         <LightCredit />
       </div>
@@ -822,9 +1081,17 @@ type LoadedPreset = { file: PresetFile; name: string };
 
 function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: () => void;
   preset: LoadedPreset | null; setPreset: (x: LoadedPreset) => void;
-  switchTo?: string | null; onSwitchShown?: () => void }) {
+  switchTo?: string | null; onSwitchShown?: () => void;
+  db: DbState | null; onUpdateDb: (e: DbLight) => void; onSaveDb: () => void }) {
   const { doc } = p;
   const b = doc.build;
+  const entry = findLight(p.db?.data, doc.serial);
+  const dbDiff = useMemo(() => entry ? diffFromEntry(p.maps, entry, b, doc.settings) : [], [entry, b, doc.settings]);
+  const loadFromDb = () => {
+    const conv = entry && entryIn(p.maps, entry, b);
+    if (!conv) return;
+    p.setDoc({ ...doc, settings: conv.settings, fresh: { ...conv.fresh }, marker: undefined });
+  };
   const [tab, setTab] = useState<Tab>('ramp');
   const [dialog, setDialog] = useState<'' | 'export' | 'switch' | 'presetSave' | 'write'>(p.switchTo ? 'switch' : '');
   const { preset } = p;
@@ -913,6 +1180,28 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
         </div>
         </div>
       </header>
+      {p.db && (
+        <div class="dbstrip">
+          <span class="small">
+            <b>Database</b> <span class="mono">{p.db.name}</span>{p.db.dirty && <span class="unsaved"> · unsaved</span>}
+            {' · '}{!doc.serial ? <span class="dim">this file wasn't read from a light</span>
+              : !entry ? <span class="dim">this light (serial {doc.serial}) isn't in the database</span>
+              : <>{lightLabel(entry)}: {dbDiff.length
+                  ? <span class="diffnote">differs from the database in {dbDiff.length} setting{dbDiff.length === 1 ? '' : 's'}</span>
+                  : <span class="dim">matches the database</span>}</>}
+          </span>
+          <span class="inline gap">
+            {entry && dbDiff.length > 0 && <button class="btn small" onClick={loadFromDb}
+              title={`Replace these settings with the ones stored for ${lightLabel(entry)} (${entry.release})`}>Load from DB</button>}
+            <button class="btn small primary" disabled={!entry || !dbDiff.length}
+              onClick={() => entry && p.onUpdateDb(entryFor(b, doc.settings, entry.serial, entry.nickname))}
+              title={!doc.serial || !entry ? 'Only for a light read with Read from light and saved in the database'
+                : dbDiff.length ? `Store these settings for ${lightLabel(entry)}` : 'The database already has these settings'}>Update DB</button>
+            <button class="btn small" disabled={!p.db.dirty} onClick={p.onSaveDb}
+              title={p.db.dirty ? 'Save the database to its file' : 'No changes since the last save'}>Save DB</button>
+          </span>
+        </div>
+      )}
       {doc.note && <div class="banner">{doc.note}</div>}
       {b.release.unofficial && (
         <div class="banner">Unofficial firmware: map from the {relShort(b.release).replace(/ \d{4}$/, '')} fork of Anduril, commit {b.release.commit} ({b.release.date}){b.release.label?.includes('before') ? ', the layout of lights built before February 2026' : ''}.

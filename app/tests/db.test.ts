@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { defaultSettings, findBuild, type Build, type MapFile } from '../src/core/maps';
+import { auxColors, auxPatterns } from '../src/core/catalog';
+import { DbError, dbText, diffFromEntry, entryFor, entryIn, findLight, newDb, parseDb, putLight, renameLight } from '../src/core/db';
+
+const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
+const a = findBuild(maps, 'r2026-10-26', '0282')!;
+const z = findBuild(maps, 'r2026-12-11', '0282')!;
+const aux = (b: Build, color: string) =>
+  (auxPatterns(b).find((x) => x.label === 'Low')!.value << 4) | auxColors(b).find((c) => c.label === color)!.value;
+const mine = (b: Build) => {
+  const s = defaultSettings(b);
+  s.auxrgb_off_mode = aux(b, 'Green');
+  (s.ramp_floors as number[])[0] = 7;
+  s.voltage_correction = 23;
+  return s;
+};
+
+describe('light database', () => {
+  it('adds, finds, replaces and renames by serial, and survives a save and open', () => {
+    let db = putLight(newDb(), entryFor(a, mine(a), 'S1', 'Lume copper'));
+    db = putLight(db, entryFor(a, defaultSettings(a), 'S2'));
+    expect(db.lights).toHaveLength(2);
+    db = putLight(db, entryFor(z, mine(z), 'S1', 'Lume copper'));
+    expect(db.lights).toHaveLength(2);
+    expect(findLight(db, 'S1')!.release).toBe('r2026-12-11');
+    db = renameLight(db, 'S2', '  Spare ');
+    expect(findLight(db, 'S2')!.nickname).toBe('Spare');
+    expect(findLight(renameLight(db, 'S2', ''), 'S2')!.nickname).toBeUndefined();
+    const back = parseDb(dbText(db));
+    expect(back).toEqual(db);
+    expect(findLight(back, 'nope')).toBeNull();
+  });
+
+  it('refuses files that are not a database', () => {
+    expect(() => parseDb('{"format":"anduril-eeprom-preset"}')).toThrow(DbError);
+    expect(() => parseDb(':100000')).toThrow(DbError);
+    expect(() => parseDb(JSON.stringify({ ...newDb(), lights: [{ serial: 1 }] }))).toThrow(/damaged/);
+  });
+
+  it('carries settings over by meaning to a newer release, calibration included', () => {
+    const e = entryFor(a, mine(a), 'S1');
+    const r = entryIn(maps, e, z)!;
+    expect(r.converted).toBe(true);
+    expect(r.settings.auxrgb_off_mode).toBe(aux(z, 'Green'));     // not shifted by Black
+    expect((r.settings.ramp_floors as number[])[0]).toBe(7);
+    expect(r.settings.voltage_correction).toBe(mine(z).voltage_correction);
+    expect(r.fresh.auxrgb_off_mode?.kind).toBe('options');         // Black is a new choice
+  });
+
+  it('keeps settings as stored in their own release, and reports what differs', () => {
+    const e = entryFor(z, mine(z), 'S1');
+    expect(entryIn(maps, e, z)!.settings).toEqual(mine(z));
+    expect(diffFromEntry(maps, e, z, mine(z))).toEqual([]);
+    const s = mine(z); s.auxrgb_off_mode = aux(z, 'Red');
+    expect(diffFromEntry(maps, e, z, s)).toEqual(['auxrgb_off_mode']);
+    // an older entry compared in the new release: equal to itself carried over, and it keeps the
+    // light's own aux-while-on value rather than r2026-12-11's new Hank default
+    const old = entryFor(a, mine(a), 'S1');
+    expect(diffFromEntry(maps, old, z, entryIn(maps, old, z)!.settings)).toEqual([]);
+    expect(diffFromEntry(maps, old, z, mine(z))).toEqual(['aux_while_on']);
+  });
+});

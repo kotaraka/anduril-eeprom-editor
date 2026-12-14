@@ -381,3 +381,15 @@ input.changed:not(:disabled) { background: #FFFAF3; }
 }
 .mcutag { font-weight: 400; margin-left: 1.2em; }
 .firstuse { font-style: italic; margin-top: 0; }
+
+/* light database */
+.dbpanel { display: flex; flex-direction: column; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.dbhead { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.dbhead h2 { margin: 0; }
+.unsaved { color: #9A4A06; font-weight: 600; }
+.dblist { display: flex; flex-direction: column; gap: 4px; max-height: 220px; overflow: auto; }
+.dbrow { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 6px 10px; border-radius: 8px; background: #FBFAF7; }
+.dbread { border: 1px solid #BFDBFE; background: #EFF6FF; border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; }
+.nickrow input { flex: 1; min-width: 180px; }
+.dbstrip { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 20px; background: #F5F3FF; border-bottom: 1px solid #DDD6FE; color: #3B0764; }
+.diffnote { color: #9A4A06; font-weight: 600; }
