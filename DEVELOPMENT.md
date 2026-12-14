@@ -109,6 +109,13 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
     matches a light by its defaults whatever commit it was built from.
   - The hash a light reports isn't proof of its source: Loneoceans builds have
     no dirty marker. A light reporting 7b19a51 carried e1917f5's defaults.
+  - Shipped lights seen with such a hash: Hank 0201 hank-lume-n1 (avr32dd20)
+    reports 653607d (2026-04-14), but Lume N1 support was only committed at
+    584d524 (2026-06-25), so it was built from 653607d plus uncommitted Lume N1
+    files. It comes after the 30c0e77 layout change and nothing settings-related
+    changed for 0201 up to 028c70c, so the current Loneoceans map fits; reads
+    and writes work (checked on a real light, 2026-12-13). No action needed if
+    a report names this commit.
   - `identify()` opens a commit build in the fork release whose layout the
     widget matched; a never-saved light shows the defaults found in its flash
     (`lightDefaults`), not the map's.
