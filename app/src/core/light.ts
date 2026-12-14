@@ -12,9 +12,13 @@ import { describeItem, presetItems } from './preset';
 /** The site that serves the catalog for the portable file (which has no site of its own). */
 export const SITE_URL = 'https://kotaraka.github.io/anduril-eeprom-editor/';
 
-/** Where the widget's catalog is: next to the page, or on the site for the portable file. */
+/**
+ * Where the widget's catalog is: next to the page when it is served over http(s), otherwise on the
+ * site. The portable file can be opened as file:, or as blob:/about: in an app's file preview,
+ * where a relative address can't be resolved at all.
+ */
 export function catalogBase(): string {
-  return location.protocol === 'file:' ? SITE_URL + 'catalog/' : new URL('catalog/', location.href).href;
+  return /^https?:$/.test(location.protocol) ? new URL('catalog/', location.href).href : SITE_URL + 'catalog/';
 }
 
 /** The parts of read()'s result we use (docs/widget.md in anduril-webflasher). */
