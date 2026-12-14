@@ -330,6 +330,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
     f.text().then((t) => p.onText(f.name, t));
   };
   const [recent, setRecent] = useState(loadRecent);
+  const [showDb, setShowDb] = useState(false);
   // Chrome/Edge: a real file dialog with named filters; .hex/.eep/.json is the
   // default, then .hex only, then profiles, plus All files
   const pick = async (kinds: 'hex' | 'json', fallback: HTMLInputElement | null) => {
@@ -385,22 +386,33 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
             <button class="btn" onClick={p.onNewDb}>New DB</button>
             {p.db && <button class={'btn' + (p.db.dirty ? ' primary' : '')} onClick={p.onSaveDb}
               title={p.db.dirty ? 'Save the database to its file' : 'No changes since the last save'}>Save DB</button>}
+            <button class="btn" disabled={!p.db} onClick={() => setShowDb(true)}
+              title={p.db ? 'List the lights in the database' : 'Open or create a database first'}>Show Database</button>
             <button class="btn" disabled={!p.db?.data.lights.length} onClick={p.onDbWrite}
               title={p.db?.data.lights.length ? 'Read a light, find it in the database and write its stored settings to it'
                 : 'Open a database with at least one light first'}>Update EEPROM from DB</button>
           </div>
-          {p.db && p.db.data.lights.length > 0 && (
-            <div class="dblist">
-              {p.db.data.lights.map((l) => (
-                <div key={l.serial} class="dbrow">
-                  <span>{l.nickname ? <b>{l.nickname}</b> : <span class="mono">{l.model}</span>}</span>
-                  <span class="dim small">{l.nickname ? `${l.model} · ` : ''}{l.name} · {l.release} · serial <span class="mono">{l.serial}</span></span>
-                </div>
-              ))}
-            </div>
-          )}
           {p.dbMsg && <p class="error">{p.dbMsg}</p>}
         </section>
+        {showDb && p.db && (
+          <Modal title={`Database ${p.db.name}`} onClose={() => setShowDb(false)}>
+            <p class="dim small">{p.db.data.lights.length} light{p.db.data.lights.length === 1 ? '' : 's'}, numbered in the order they were added.
+              {p.db.dirty ? ' Some changes are not saved to the file yet.' : ''}</p>
+            {p.db.data.lights.length
+              ? <div class="dblist">
+                  {p.db.data.lights.map((l, i) => (
+                    <div key={l.serial} class="dbrow">
+                      <span class="dbnum mono">{i + 1}</span>
+                      <span class="dbname">{l.nickname ? <b>{l.nickname}</b> : <span class="mono">{l.model} {l.name}</span>}</span>
+                      <span class="dim small dbinfo">{l.nickname ? `${l.model} ${l.name} · ` : ''}{l.release} · updated {l.updated.slice(0, 10)}
+                        <br />serial <span class="mono">{l.serial}</span></span>
+                    </div>
+                  ))}
+                </div>
+              : <p class="dim">No lights yet. Read a light with Read from light and keep <b>Save in database</b> checked.</p>}
+            <div class="actions"><button class="btn primary" onClick={() => setShowDb(false)}>Close</button></div>
+          </Modal>
+        )}
         <input ref={input} type="file" accept={acceptFor('.hex,.eep,.json')} hidden
           onChange={(e) => readFiles((e.target as HTMLInputElement).files)} />
         <input ref={profInput} type="file" accept={acceptFor('.json')} hidden
@@ -1197,7 +1209,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
               onClick={() => entry && p.onUpdateDb(entryFor(b, doc.settings, entry.serial, entry.nickname))}
               title={!doc.serial || !entry ? 'Only for a light read with Read from light and saved in the database'
                 : dbDiff.length ? `Store these settings for ${lightLabel(entry)}` : 'The database already has these settings'}>Update DB</button>
-            <button class="btn small" disabled={!p.db.dirty} onClick={p.onSaveDb}
+            <button class={'btn small' + (p.db.dirty ? ' primary' : '')} disabled={!p.db.dirty} onClick={p.onSaveDb}
               title={p.db.dirty ? 'Save the database to its file' : 'No changes since the last save'}>Save DB</button>
           </span>
         </div>
