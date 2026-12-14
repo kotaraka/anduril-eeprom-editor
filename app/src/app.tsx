@@ -464,7 +464,8 @@ function ReadLight(p: { maps: MapFile; onCancel: () => void; onOpen: (r: LightRe
         <p class="mobilenote">{PHONE ? 'On Android, use Chrome with a CH340-based UPDI adapter (USB ID 1A86:7523) on a USB OTG cable.' : 'Chrome for Android is supported.'}</p>
         <p class="dim">Connect the light with a UPDI programmer (Web Serial) or a USBasp programmer (WebUSB), then press <b>Read light</b> (or the corresponding adapter button in the widget panel).
           The flasher widget reads the light and makes a full backup; nothing is written.
-          The model and build date the light reports pick the map. When using the feature for the first time in a session, use the buttons inside the widget first, to select device and port.</p>
+          The model and build date the light reports pick the map.</p>
+        <p class="dim firstuse">When using the feature for the first time in a session, use the buttons inside the widget first, to select device and port.</p>
         {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge (Firefox: UPDI only).</div>}
         <div ref={box} class="lightbox">{!ready && !err && <span class="dim small">Loading the flasher widget…</span>}</div>
         {err && <p class="error">{err}</p>}
@@ -565,7 +566,8 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
       <p class="dim">Writes these settings ({b.target.model} {b.target.name} · {relLabel(b.release)}) to the connected light.
         The flasher widget reads the light first and keeps a backup. The editor then makes the image for the exact firmware
         the light runs (carrying the settings over by meaning if it runs another release), the widget lists every change
-        and waits for you to press <b>write</b> in its panel. Afterwards it reads the settings back to verify them. When using the feature for the first time in a session, use the buttons inside the widget first, to select device and port.</p>
+        and waits for you to press <b>write</b> in its panel. Afterwards it reads the settings back to verify them.</p>
+        <p class="dim firstuse">When using the feature for the first time in a session, use the buttons inside the widget first, to select device and port.</p>
       {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge (Firefox: UPDI only).</div>}
       <ul class="checks">
         <li class={marker ? 'ok' : 'bad'}>{marker ? '✓' : '✗'} Marker byte is 0xA5{marker ? '' : ` (it is 0x${(p.doc.marker ?? 0).toString(16).toUpperCase().padStart(2, '0')}: the light would ignore these settings; fix it on the Raw Bytes tab)`}</li>
