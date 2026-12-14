@@ -866,7 +866,7 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
             {(serial ? known || save : isp.mode === 'new' || (isp.mode === 'pick' && known)) && (
               <label class="inline gap nickrow"><span class="small">Nickname</span>
                 <input type="text" value={nick} onInput={(e) => setNick((e.target as HTMLInputElement).value)}
-                  placeholder={noSerial && isp.mode === 'new' ? nextManualName(p.db, r.model ?? '', buildName) : `optional, e.g. ${r.model ?? ''} copper`} /></label>
+                  placeholder={noSerial && isp.mode === 'new' ? nextManualName(p.db, r.model ?? '', buildName) : 'optional, e.g. KR4 Copper'} /></label>
             )}
           </div>
         )}
