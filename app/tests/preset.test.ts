@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, type MapFile } from '../src/core/maps';
 import { auxColors, auxPatterns } from '../src/core/catalog';
-import { changedItems, makePreset, parsePreset, planPreset, presetItems } from '../src/core/preset';
+import { changedItems, makePreset, parsePreset, planPreset, presetFresh, presetItems } from '../src/core/preset';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
 const aux = (b: ReturnType<typeof findBuild>, pattern: string, color: string) =>
@@ -80,5 +80,28 @@ describe('presets', () => {
   it('rejects other files', () => {
     expect(() => parsePreset('{"format":"anduril-eeprom-profile"}')).toThrow();
     expect(() => parsePreset(':100000')).toThrow();
+  });
+});
+
+describe('review marks after applying a preset from an older release', () => {
+  const all = (b: NonNullable<ReturnType<typeof findBuild>>) =>
+    makePreset(b, defaultSettings(b), new Set(presetItems(b).map((x) => x.id)), 'all');
+  const now = findBuild(maps, 'r2026-12-11', '0136')!;
+
+  it('marks settings the source release lacked, and settings with new choices', () => {
+    const f = presetFresh(maps, now, all(findBuild(maps, 'r2025-07-07', '0136')!));
+    expect(f.aux_while_on.kind).toBe('new');
+    expect(f.aux_while_on.note).toMatch(/r2025-07-07/);
+    expect(f.auxrgb_off_mode).toMatchObject({ kind: 'options' });
+    expect(f.auxrgb_off_mode.note).toMatch(/Black/);
+  });
+
+  it('marks nothing for a preset from the same release', () => {
+    expect(presetFresh(maps, now, all(now))).toEqual({});
+  });
+
+  it('marks nothing when the source release is unknown to the maps', () => {
+    const p = all(now);
+    expect(presetFresh(maps, now, { ...p, source: { ...p.source, release: 'r1999-01-01' } })).toEqual({});
   });
 });

@@ -7,7 +7,7 @@ import {
   type Release, type Settings, type Target, type Value,
 } from './core/maps';
 import {
-  PRESET_EXT, changedItems, makePreset, parsePreset, planPreset, presetItems, describeItem,
+  PRESET_EXT, changedItems, makePreset, parsePreset, planPreset, presetFresh, presetItems, describeItem,
   type PresetFile,
 } from './core/preset';
 import { buildText, catalogBase, commitOf, identify, lightDefaults, loadWidget, planLightWrite, type EepromWriteResult, type Identified, type LightRead, type LightWritePlan } from './core/light';
@@ -906,7 +906,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
               onInput={(e) => p.setDoc({ ...doc, fileName: (e.target as HTMLInputElement).value })} /></label>
           {toReview.length > 0 && (
             <button class="pill newpill" onClick={() => setTab(metaFor(toReview[0]).tab)}
-              title="Settings that didn't get a value from the file">{toReview.length} new to review</button>
+              title="Settings that didn't get a value from the file or preset">{toReview.length} new to review</button>
           )}
           {problems.length > 0 && <span class="pill errpill" title={problems.map((x) => metaFor(x.key).label).join(', ')}>{problems.length} out of range</span>}
           {doc.extra && <span class="pill warnpill">{doc.extra.to - doc.extra.from + 1} extra byte{doc.extra.to === doc.extra.from ? '' : 's'} kept</span>}
@@ -933,7 +933,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
       )}
       {freshKeys.length > 0 && (
         <div class="banner newbanner">
-          <span><span class="dotn" /> {toReview.length} setting{toReview.length === 1 ? '' : 's'} didn't get a value from the file and use the default
+          <span><span class="dotn" /> {toReview.length} new setting{toReview.length === 1 ? '' : 's'} to review
             {freshKeys.length > toReview.length ? <> · <span class="doto" /> {freshKeys.length - toReview.length} have new choices</> : null}.
             Editing a setting, or marking it reviewed, clears its mark.</span>
           <button class="btn small" onClick={() => p.setDoc({ ...doc, fresh: {} })}>Mark all reviewed</button>
@@ -1015,7 +1015,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
                       {prob && <div class="ferr">{prob.message}</div>}
                       {fresh[f.key] && (
                         <div class={'fnew ' + fresh[f.key].kind}>{fresh[f.key].note}
-                          <button class="linkbtn" onClick={() => review(f.key)}>{fresh[f.key].kind === 'options' ? 'Got it' : 'Keep default'}</button></div>
+                          <button class="linkbtn" onClick={() => review(f.key)}>{fresh[f.key].kind === 'options' ? 'Got it' : JSON.stringify(doc.settings[f.key]) === JSON.stringify(def[f.key]) ? 'Keep default' : 'Keep'}</button></div>
                       )}
                     </div>
                     <div class="fctl">
@@ -1037,9 +1037,15 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
       {dialog === 'presetSave' && <SavePresetDialog doc={doc} onClose={() => setDialog('')} />}
       {dialog === 'write' && <WriteLight maps={p.maps} doc={doc} onClose={() => setDialog('')}
         onWritten={() => { if (doc.blankLight) p.setDoc({ ...doc, note: undefined, blankLight: undefined }); }} />}
-      {applying && preset && <ApplyPresetDialog doc={doc} preset={preset.file} fileName={preset.name} again={applying === 'again'}
+      {applying && preset && <ApplyPresetDialog maps={p.maps} doc={doc} preset={preset.file} fileName={preset.name} again={applying === 'again'}
         onClose={() => setApplying('')}
-        onApply={(next) => { p.setDoc({ ...doc, settings: next }); setApplying(''); }} />}
+        onApply={(next, marks) => {
+          // the preset's values count as reviewed, like an edit; settings it lacks get marked
+          const fresh = { ...marks, ...doc.fresh };
+          for (const k of Object.keys(fresh))
+            if (JSON.stringify(next[k]) !== JSON.stringify(doc.settings[k])) delete fresh[k];
+          p.setDoc({ ...doc, settings: next, fresh }); setApplying('');
+        }} />}
       {dialog === 'switch' && <SwitchDialog maps={p.maps} doc={doc} initialRef={switchRef} onClose={() => setDialog('')}
         onApply={(d) => { p.setDoc(d); setDialog(''); }} />}
     </div>
@@ -1410,9 +1416,13 @@ function SavePresetDialog(p: { doc: Doc; onClose: () => void }) {
   );
 }
 
-function ApplyPresetDialog(p: { doc: Doc; preset: PresetFile; fileName: string; again?: boolean; onClose: () => void; onApply: (next: Settings) => void }) {
+function ApplyPresetDialog(p: { maps: MapFile; doc: Doc; preset: PresetFile; fileName: string; again?: boolean; onClose: () => void;
+  onApply: (next: Settings, marks: Record<string, Fresh>) => void }) {
   const b = p.doc.build;
   const plan = useMemo(() => planPreset(b, p.doc.settings, p.preset), [b, p.doc.settings, p.preset]);
+  const marks = useMemo(() => presetFresh(p.maps, b, p.preset), [b, p.preset]);
+  const nNew = Object.values(marks).filter((f) => f.kind === 'new').length;
+  const nOpt = Object.keys(marks).length - nNew;
   const src = p.preset.source as PresetFile['source'] | undefined;
   return (
     <Modal onClose={p.onClose} title={`${p.again ? 'Apply' : 'Load'} preset ${p.fileName}`}>
@@ -1436,10 +1446,14 @@ function ApplyPresetDialog(p: { doc: Doc; preset: PresetFile; fileName: string; 
           </>
         )}
       </div>
+      {(nNew > 0 || nOpt > 0) && (
+        <p class="dim small"><span class="dotn" /> {nNew > 0 ? `${nNew} setting${nNew === 1 ? ' is' : 's are'} new since ${p.preset.source.release} and not in the preset` : ''}
+          {nNew > 0 && nOpt > 0 ? '; ' : ''}{nOpt > 0 ? `${nOpt} gained new choices` : ''}. {nNew + nOpt === 1 ? 'It' : 'They'} will be marked for review.</p>
+      )}
       <div class="inline gap presetfoot">
         <div class="grow" />
         <button class="btn" onClick={p.onClose}>Cancel</button>
-        <button class="btn primary" disabled={!plan.changes} onClick={() => p.onApply(plan.next)}>
+        <button class="btn primary" disabled={!plan.changes && !nNew && !nOpt} onClick={() => p.onApply(plan.next, marks)}>
           {plan.changes ? `Apply ${plan.changes} ${plan.changes === 1 ? 'change' : 'changes'}` : 'Nothing to change'}</button>
       </div>
     </Modal>

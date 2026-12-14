@@ -2,10 +2,10 @@
 // Presets: a chosen subset of settings, stored by meaning, that can be
 // applied on top of any light and release.
 
-import { defaultSettings, type Build, type Settings, type Value } from './maps';
+import { defaultSettings, findBuild, relShort, type Build, type MapFile, type Settings, type Value } from './maps';
 import {
-  RAMP_GROUPS, TABS, aux1Patterns, aux1Split, describeValue, fromSemantic, metaFor,
-  tabRows, toSemantic, validate, type Semantic, type TabId,
+  RAMP_GROUPS, TABS, aux1Patterns, aux1Split, describeValue, freshSettings, fromSemantic, metaFor,
+  tabRows, toSemantic, validate, type Fresh, type Semantic, type TabId,
 } from './catalog';
 
 export const PRESET_FORMAT = 'anduril-eeprom-preset';
@@ -169,4 +169,21 @@ export function planPreset(b: Build, s: Settings, p: PresetFile): Plan {
     return { item: it, before: describeItem(b, it, s), after: describeItem(b, it, next), same, status, wanted: want, problem };
   });
   return { rows, skipped, next, changes: rows.filter((r) => !r.same).length };
+}
+
+/**
+ * Settings to review after applying `preset` to build `b`: the ones its source release didn't
+ * have (they keep whatever the light or file holds, often the defaults after a reflash) and the
+ * ones that gained choices since. Empty when the source release is unknown or the same.
+ */
+export function presetFresh(maps: MapFile, b: Build, preset: PresetFile): Record<string, Fresh> {
+  const src = preset.source;
+  if (!src || src.release === b.release.ref) return {};
+  const from = findBuild(maps, src.release, src.model) ?? findBuild(maps, src.release, b.target.model);
+  if (!from) return {};
+  const out = freshSettings(from, b, toSemantic(from, defaultSettings(from)), []);
+  const rel = relShort(from.release);
+  for (const k of Object.keys(out))
+    if (out[k].kind === 'new') out[k] = { kind: 'new', note: `Not in the preset: ${rel}, which it was saved from, didn't have this setting.` };
+  return out;
 }
