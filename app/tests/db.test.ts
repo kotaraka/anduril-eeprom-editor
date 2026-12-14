@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, type Build, type MapFile } from '../src/core/maps';
 import { auxColors, auxPatterns } from '../src/core/catalog';
-import { DbError, dbText, diffFromEntry, entryBuild, entryFor, entryHome, entryIn, findLight, mergeLights, newDb, parseDb, putLight, removeLight, renameLight } from '../src/core/db';
+import { DbError, dbText, diffFromEntry, entryBuild, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
+  nextManualName, parseDb, putLight, removeLight, renameLight, searchLights } from '../src/core/db';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
 const a = findBuild(maps, 'r2026-10-26', '0282')!;
@@ -105,5 +106,30 @@ describe('entries on maps that move on', () => {
     const { db, added } = mergeLights(file, temp);
     expect(added).toBe(1);
     expect(db.lights.map((l) => l.nickname ?? l.serial)).toEqual(['file', 'S2']);
+  });
+});
+
+describe('lights without a serial, and search', () => {
+  it('keeps ISP lights under IDs made here, named and offered model first', () => {
+    const id = newManualId();
+    expect(isManual(id)).toBe(true);
+    expect(isManual('42149178')).toBe(false);
+    expect(newManualId()).not.toBe(id);
+    const d4 = findBuild(maps, 'r2026-12-11', '0113')!;
+    let db = putLight(newDb(), entryFor(d4, defaultSettings(d4), id));
+    expect(lightLabel(findLight(db, id)!)).toMatch(/no serial/);
+    expect(nextManualName(db, '0113', d4.target.name)).toBe(`${d4.target.name} #2`);
+    db = putLight(db, entryFor(a, defaultSettings(a), newManualId(), 'other model'));
+    db = putLight(db, entryFor(a, defaultSettings(a), 'S9'));                   // has a serial: not offered
+    expect(manualLights(db, '0282').map((l) => l.model)).toEqual(['0282', '0113']);
+  });
+
+  it('finds lights by any words of their nickname, model, name, release or serial', () => {
+    let db = putLight(newDb(), entryFor(a, defaultSettings(a), 'S1', 'Lume copper'));
+    db = putLight(db, entryFor(z, defaultSettings(z), 'ABC9', 'Spare'));
+    expect(searchLights(db.lights, 'copper').map((l) => l.serial)).toEqual(['S1']);
+    expect(searchLights(db.lights, 'lume 12-11').map((l) => l.serial)).toEqual(['ABC9']);   // build name + release
+    expect(searchLights(db.lights, 'abc').map((l) => l.serial)).toEqual(['ABC9']);
+    expect(searchLights(db.lights, '  ')).toHaveLength(2);
   });
 });

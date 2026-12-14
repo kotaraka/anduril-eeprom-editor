@@ -11,7 +11,7 @@ export const DB_FORMAT = 'anduril-eeprom-reforge-db';
 export const DB_EXT = '.ardb';
 
 export interface DbLight {
-  serial: string;
+  serial: string;     // the MCU serial, or an ID made here for a light without one (ISP_PREFIX)
   nickname?: string;
   model: string;      // Anduril model number, e.g. 0282
   name: string;       // build target name, e.g. hank-lume-x1-32w
@@ -76,8 +76,42 @@ export function entryFor(b: Build, s: Settings, serial: string, nickname?: strin
            updated: new Date().toISOString() };
 }
 
+/**
+ * Lights read over ISP (ATtiny1634, ATtiny85 with a USBasp) have no serial number: they are kept under
+ * an ID made here, and the person says which stored light it is when reading or writing one.
+ */
+export const ISP_PREFIX = 'ISP-';
+export const isManual = (id: string | null | undefined) => !!id && id.toUpperCase().startsWith(ISP_PREFIX);
+export function newManualId(): string {
+  const b = new Uint8Array(6);
+  globalThis.crypto.getRandomValues(b);
+  return ISP_PREFIX + Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+/** A default nickname for a light without a serial: "hank-emisar-d4v2 #2". */
+export function nextManualName(db: LightDb | null, model: string, name: string): string {
+  const n = (db?.lights ?? []).filter((l) => isManual(l.serial) && l.model === model).length + 1;
+  return `${name} #${n}`;
+}
+/** Stored lights without a serial, the given model first: the choices for "this is…". */
+export const manualLights = (db: LightDb | null, model: string | null) =>
+  (db?.lights ?? []).filter((l) => isManual(l.serial))
+    .sort((a, b) => Number(b.model === model) - Number(a.model === model));
+
+/** How a light is shown where it has no nickname: model and build name, and its serial when it has one. */
+export const serialText = (e: DbLight) => isManual(e.serial) ? 'no serial (ISP)' : `serial ${e.serial}`;
+
 /** How a light is called: its nickname, or its model and serial. */
-export const lightLabel = (e: DbLight) => e.nickname || `${e.model} ${e.name} · serial ${e.serial}`;
+export const lightLabel = (e: DbLight) => e.nickname || `${e.model} ${e.name} · ${serialText(e)}`;
+
+/** Lights matching a search: words in the nickname, model, build name, release or serial, any order. */
+export function searchLights(lights: DbLight[], q: string): DbLight[] {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return lights;
+  return lights.filter((l) => {
+    const hay = [l.nickname ?? '', l.model, l.name, l.release, l.serial].join(' ').toLowerCase();
+    return words.every((w) => hay.includes(w));
+  });
+}
 
 /**
  * The build an entry's raw settings were made for, or null when the maps no longer have it, or the

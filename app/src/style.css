@@ -397,8 +397,8 @@ input.changed:not(:disabled) { background: #FFFAF3; }
 .dbstrip { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 20px; background: #F5F3FF; border-bottom: 1px solid #DDD6FE; color: #3B0764; }
 .diffnote { color: #9A4A06; font-weight: 600; }
 
-.dbtools { align-items: center; gap: 12px; flex-wrap: wrap; }
-.dbtools p { margin: 0; }
+.dbintro { margin: 0 0 10px; }
+.dbtools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
 .dbnamebtn { font-size: 15px; text-align: left; color: inherit; text-decoration: none; padding: 2px 4px; border-radius: 6px; }
 .dbnamebtn:hover { background: #F3E8DC; text-decoration: underline dotted; }
 .dbedit { width: 100%; }
@@ -407,3 +407,8 @@ input.changed:not(:disabled) { background: #FFFAF3; }
 .dbload { display: inline-flex; align-items: center; gap: 6px; }
 .loadicon { width: 16px; height: 16px; }
 .dbstripmsg { flex-basis: 100%; }
+.dbsearch { flex: 1; min-width: 180px; }
+.dbnick { width: 170px; padding: 4px 8px; }
+.ispchoice { gap: 6px; padding-left: 4px; }
+.ispchoice select { max-width: 100%; }
+.ispsame { margin: 8px 0; align-items: flex-start; }
