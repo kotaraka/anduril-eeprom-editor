@@ -1129,6 +1129,7 @@ function ExportDialog(p: { doc: Doc; onClose: () => void }) {
   const [fmt, setFmt] = useState<'hex' | 'bin' | 'json'>('hex');
   const [recLen, setRecLen] = useState(32);   // avrdude's own format
   const [copied, setCopied] = useState(false);
+  const [helper, setHelper] = useState(false);
   const updi = b.target.mcu === 'attiny1616' || b.target.mcu.startsWith('avr');
   const [prog, setProg] = useState(updi ? 'serialupdi' : 'usbasp');
   const img = docImage(doc);
@@ -1194,7 +1195,11 @@ function ExportDialog(p: { doc: Doc; onClose: () => void }) {
         </div>
         <div class="stack gap">
           <div class="code"><div class="dim small">Preview</div><pre>{fmt === 'json' ? profile().slice(0, 900) + '\n…' : hex.split('\n').slice(0, 10).join('\n') + (hex.split('\n').length > 11 ? '\n…' : '')}</pre></div>
-          <div class="panel tight">
+          <div>
+            <button type="button" class="btn" aria-expanded={helper} title="Copy and paste command line for Avrdude"
+              onClick={() => setHelper(!helper)}>AVRdude syntax helper</button>
+          </div>
+          {helper && <div class="panel tight">
             <div class="inline between"><b>Flash it</b>
               <select value={prog} onChange={(e) => setProg((e.target as HTMLSelectElement).value)} aria-label="Programmer">
                 <option value="usbasp">USBasp</option><option value="serialupdi">SerialUPDI</option></select></div>
@@ -1209,7 +1214,7 @@ function ExportDialog(p: { doc: Doc; onClose: () => void }) {
             </div>
             <p class="dim small">Flash the firmware first. A chip erase clears the EEPROM unless the EESAVE fuse is set.
               {prog === 'serialupdi' ? ' Replace COM3 with your serial port.' : ''}</p>
-          </div>
+          </div>}
         </div>
       </div>
     </Modal>
