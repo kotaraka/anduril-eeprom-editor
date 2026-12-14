@@ -4,8 +4,10 @@ Working notes for picking the project up again: where things stand, how the
 pieces fit, the firmware details the UI depends on, and what is still open.
 
 Site: https://kotaraka.github.io/anduril-eeprom-editor/  
-Version: 1.6.0 (`app/package.json`). The app shows it on the start screen.
-Tags with releases (portable HTML attached): `v1.1` (before presets), `v1.2` (presets), `v1.5` (read from light). 1.6.0: widget bundled from the fork, own catalog (not tagged yet).
+Version: 2.0.0 (`app/package.json`). The app shows it on the start screen.
+Tags with releases (portable HTML attached): `v1.1` (before presets), `v1.2` (presets), `v1.5` (read from light),
+`v1.6` (widget bundled from the fork, own catalog), `v1.7` (Reforge name, Android widget), `v1.7.1` (write converts
+by meaning when only meanings differ), `v2.0` (light database). 1.x is the line without the database.
 
 ## Status (2026-12-12)
 
@@ -142,6 +144,41 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 - In the editor header: Save preset (lavender) and Load preset (mint). Save
   lists every setting grouped by tab. "Changed from default" leaves out
   calibration (voltage correction, thermal offset).
+
+## Light database (.ardb, 2.0)
+
+- `app/src/core/db.ts` (file format, conversion), `app/src/core/handle-store.ts` (remembering the file),
+  UI in `app.tsx` (`DbState`, `withLight`, `ReadLight`, `DbList`, `DbWrite`, the editor's `dbstrip`).
+- JSON `format: anduril-eeprom-reforge-db`, `version: 1`, `lights: DbLight[]`, one entry per light:
+  `serial`, optional `nickname`, `model`, `name`, `release` and its `commit`, `settings` (raw, in that map),
+  `meaning` (the same by meaning, `toSemantic`), `updated`.
+  - Raw settings are used while the entry's map is the same release and commit (`entryBuild`). The fork's
+    "latest" and trunk maps move on, so an entry whose commit no longer matches is read by `meaning` instead;
+    a test checks every setting of every build of the newest release and both Loneoceans maps round-trips.
+  - Serials are matched case-insensitively; `lightSerial()` treats none, all-0 and all-F as no serial.
+- Lights without a serial (ISP: the widget reports none for USBasp reads) get an ID `ISP-` + 12 hex digits
+  (`newManualId`). Read from light offers new / "this is…" (stored ISP lights, same model first) / don't save;
+  Update EEPROM from DB asks which stored light; Write To Light asks whether the connected light is the stored
+  one (decides calibration).
+- Read rules (`withLight`): new serial → added (checkbox, on by default); known + no 0xA5 marker → the editor
+  opens with the stored settings converted to the light's release; known + saved settings → the light's own.
+  Only Update DB (editor), Store in DB (after Write To Light) or Add to DB change an entry.
+- Calibration (`CALIBRATION` in preset.ts: voltage_correction, therm_cal_offset) belongs to one driver:
+  `planLightWrite(..., { keep })` keeps the light's own when the document came from another light
+  (`doc.serial` differs from the connected light).
+- Update EEPROM from DB: `planLightWrite` from the stored build, `writeEeprom` always called (the widget compares
+  bytes and writes nothing when equal) with `require: { serial }` so a swapped light is refused.
+- `DbState.origin`: `new` until saved or opened from a file. Lights read into a new database (no file open yet)
+  are merged into the file opened next (`mergeLights`, the file's own entries win). Replacing a file with unsaved
+  changes asks first.
+- Saving: Chrome/Edge on a computer write through a File System Access handle, kept in IndexedDB so the file
+  reopens next visit (by itself once the person allows "every visit", else a Reopen button); everything is
+  feature-detected and does nothing elsewhere (Firefox, Safari, phones, file: pages). Elsewhere Save DB downloads.
+  `stamp` (lastModified) is checked before writing, so a file changed in another tab or computer isn't
+  overwritten without asking.
+- Show DB: numbered by entry order; rename in place, × delete, Load into the editor; search; sort by entry,
+  name, release date, model; draws 200 rows at a time (measured: 10 000 lights open in about 0.1 s; a light
+  is about 2.5 KB of file).
 
 ## Read and write a light (zeroflow's widget, bundled)
 
