@@ -274,6 +274,18 @@ export function App() {
         db={db} dbMsg={dbMsg} onOpenDb={openDb} onNewDb={createDb} onSaveDb={saveDb}
         onRenameLight={(serial, name) => db && changeDb(renameLight(db.data, serial, name))}
         onDeleteLight={(serial) => db && changeDb(removeLight(db.data, serial))}
+        onLoadLight={(serial) => {
+          const e = findLight(db?.data, serial);
+          const b = e && entryBuild(maps, e);
+          const conv = e && b && entryIn(maps, e, b);
+          if (!e || !b || !conv) { setDbMsg(e ? `The maps no longer have ${e.model} in ${e.release}, so its settings can't be opened.` : ''); return; }
+          const base = (e.nickname ?? `${e.model}-${e.name}`).replace(/[^\p{L}\p{N}._ -]+/gu, '').trim().replace(/\s+/g, '-') || e.model;
+          setUpgrade(null);
+          openDoc({ build: b, settings: conv.settings, image: null, recordLength: 32, serial: e.serial,
+            fileName: `${base}-${e.release}.eep.hex`,
+            note: `Loaded from the database: ${lightLabel(e)}, stored on ${e.release}. Write To Light puts these settings on any ${e.model} light `
+              + '(carried over to the release it runs); Update DB stores your changes back to this entry.' });
+        }}
         onDbWrite={() => setScreen({ id: 'dbwrite' })}
         onNew={() => setScreen({ id: 'new' })}
         onLight={() => setScreen({ id: 'light' })}
@@ -321,7 +333,7 @@ export function App() {
 function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew: () => void; onLight: () => void;
   onRecent: (r: Recent) => void; error: string;
   db: DbState | null; dbMsg: string; onOpenDb: () => void; onNewDb: () => void; onSaveDb: () => void; onDbWrite: () => void;
-  onRenameLight: (serial: string, name: string) => void; onDeleteLight: (serial: string) => void }) {
+  onRenameLight: (serial: string, name: string) => void; onDeleteLight: (serial: string) => void; onLoadLight: (serial: string) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const profInput = useRef<HTMLInputElement>(null);
   const [drag, setDrag] = useState(false);
@@ -398,7 +410,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
           {p.dbMsg && <p class="error">{p.dbMsg}</p>}
         </section>
         {showDb && p.db && <DbList maps={p.maps} db={p.db} onClose={() => setShowDb(false)}
-          onRename={p.onRenameLight} onDelete={p.onDeleteLight} />}
+          onRename={p.onRenameLight} onDelete={p.onDeleteLight} onLoad={p.onLoadLight} />}
         <input ref={input} type="file" accept={acceptFor('.hex,.eep,.json')} hidden
           onChange={(e) => readFiles((e.target as HTMLInputElement).files)} />
         <input ref={profInput} type="file" accept={acceptFor('.json')} hidden
@@ -432,7 +444,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
 
 /** The lights in the database: numbered in the order they were added, renamed in place, deleted with ×. */
 function DbList(p: { maps: MapFile; db: DbState; onClose: () => void;
-  onRename: (serial: string, name: string) => void; onDelete: (serial: string) => void }) {
+  onRename: (serial: string, name: string) => void; onDelete: (serial: string) => void; onLoad: (serial: string) => void }) {
   type Sort = 'added' | 'release' | 'model';
   const [sort, setSort] = useState<Sort>('added');
   const [editing, setEditing] = useState<string | null>(null);
@@ -481,6 +493,8 @@ function DbList(p: { maps: MapFile; db: DbState; onClose: () => void;
                 </span>
                 <span class="dim small dbinfo">{l.nickname ? `${l.model} ${l.name} · ` : ''}{l.release} · updated {l.updated.slice(0, 10)}
                   <br />serial <span class="mono">{l.serial}</span></span>
+                <button class="btn small dbload" onClick={() => p.onLoad(l.serial)} aria-label={`Load light ${n} into the editor`}
+                  title="Load these settings into the editor, to look at them, change them or write them to a light"><TabIcon id="load" cls="loadicon" /> Load</button>
                 <button class="x dbdel" aria-label={`Delete light ${n}`} title="Delete from the database" onClick={() => del(l, n)}>×</button>
               </div>
             ))}
