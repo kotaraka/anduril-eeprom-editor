@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, type Build, type MapFile } from '../src/core/maps';
 import { auxColors, auxPatterns } from '../src/core/catalog';
-import { DbError, dbText, diffFromEntry, entryBuild, entryElsewhere, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
+import { DbError, dbFileName, dbText, diffFromEntry, entryBuild, entryElsewhere, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
   nextManualName, parseDb, putLight, removeLight, renameLight, searchLights } from '../src/core/db';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
@@ -145,5 +145,17 @@ describe('an entry and the release open in the editor', () => {
     expect(entryElsewhere(now, z)).toBe(false);
     expect(now.release).toBe('r2026-12-11');
     expect(entryElsewhere({ ...now, commit: 'other00' }, z)).toBe(true);   // the fork's map moved on
+  });
+});
+
+describe('database file names', () => {
+  it('keeps letters, digits, spaces and . _ -, adds .ardb once, and falls back to lights', () => {
+    expect(dbFileName('lights')).toBe('lights.ardb');
+    expect(dbFileName('  My Hank lights 2026 ')).toBe('My Hank lights 2026.ardb');
+    expect(dbFileName('workbench.ARDB')).toBe('workbench.ardb');
+    expect(dbFileName('a/b\\c:d*e?"f<g>h|i')).toBe('abcdefghi.ardb');
+    expect(dbFileName('Фонари')).toBe('Фонари.ardb');
+    expect(dbFileName('  ')).toBe('lights.ardb');
+    expect(dbFileName('x'.repeat(100))).toBe('x'.repeat(60) + '.ardb');
   });
 });

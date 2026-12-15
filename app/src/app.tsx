@@ -16,7 +16,7 @@ import {
   type Fresh, type Loss, type TabId,
 } from './core/catalog';
 
-import { DB_EXT, DbError, dbText, diffFromEntry, entryElsewhere, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
+import { DB_EXT, DbError, dbFileName, dbText, diffFromEntry, entryElsewhere, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
   nextManualName, parseDb, putLight, removeLight, renameLight, searchLights, serialText,
   type DbLight, type LightDb } from './core/db';
 import { askFilePermission, canRemember, filePermission, forgetFile, rememberFile, rememberedFile, type RememberedFile } from './core/handle-store';
@@ -59,11 +59,14 @@ interface FileHandle { name: string; getFile(): Promise<File>; createWritable():
 // origin: 'new' until it is saved to a file or opened from one; lights read into a new one are
 // merged into the file opened next, so reading before opening the database loses nothing
 // stamp: the file's last-modified time when it was last opened or saved here, to notice changes made elsewhere
-interface DbState { data: LightDb; name: string; handle: FileHandle | null; dirty: boolean; origin: 'new' | 'file'; stamp?: number }
+// named: the person chose the file name (New DB, or a file opened or saved); a database started by reading
+// a light with none open is not, so its first Save DB asks for a name instead of reusing "lights"
+interface DbState { data: LightDb; name: string; handle: FileHandle | null; dirty: boolean; origin: 'new' | 'file'; stamp?: number; named?: boolean }
 /** What Read from light asks of the database for the light it read. replace: a known light's stored settings become the light's own. */
 interface LightOpen { serial: string; save: boolean; nickname: string; replace?: boolean }
 type FsWindow = { showOpenFilePicker?: (o: unknown) => Promise<FileHandle[]>; showSaveFilePicker?: (o: unknown) => Promise<FileHandle> };
 const DB_TYPES = [{ description: 'Light database (*.ardb)', accept: { 'application/json': [DB_EXT] } }];
+
 
 /** MCU name as the maker writes it: attiny1634 → ATtiny1634, avr32dd20 → AVR32DD20. */
 const mcuName = (m: string) => m.startsWith('attiny') ? 'ATtiny' + m.slice(6) : m.toUpperCase();
@@ -137,6 +140,8 @@ export function App() {
   const [loadedPreset, setLoadedPreset] = useState<LoadedPreset | null>(null);
   const [db, setDb] = useState<DbState | null>(null);
   const [dbMsg, setDbMsg] = useState('');
+  // asking for a database file name: for New DB, or before the first save of one started by reading a light
+  const [nameAsk, setNameAsk] = useState<{ initial: string; then: 'new' | 'save' } | null>(null);
   const dbRef = useRef(db);
   dbRef.current = db;
   const dbInput = useRef<HTMLInputElement>(null);
@@ -179,7 +184,7 @@ export function App() {
   const adoptDb = (data: LightDb, name: string, handle: FileHandle | null, stamp?: number) => {
     const cur = dbRef.current;
     const { db: merged, added } = cur?.origin === 'new' ? mergeLights(data, cur.data) : { db: data, added: 0 };
-    setDb({ data: merged, name, handle, dirty: added > 0, origin: 'file', stamp });
+    setDb({ data: merged, name, handle, dirty: added > 0, origin: 'file', stamp, named: true });
     setRemembered(null);
     setDbMsg(added ? `Added ${added} light${added === 1 ? '' : 's'} read before ${name} was opened. Save DB to keep ${added === 1 ? 'it' : 'them'} in the file.` : '');
   };
@@ -243,13 +248,24 @@ export function App() {
     if (cur?.dirty && (cur.origin === 'file' || n > 0)
         && !confirm(cur.origin === 'file' ? `${cur.name} has changes that aren't saved. Discard them?`
           : `The ${n} light${n === 1 ? '' : 's'} read aren't saved to a file. Discard ${n === 1 ? 'it' : 'them'}?`)) return;
-    setDb({ data: newDb(), name: `lights${DB_EXT}`, handle: null, dirty: true, origin: 'new' });
+    setNameAsk({ initial: 'lights', then: 'new' });
+  };
+  const startDb = (name: string) => {
+    setDb({ data: newDb(), name, handle: null, dirty: true, origin: 'new', named: true });
     setDbMsg('');
   };
   // Chrome/Edge on a computer write straight to the file; elsewhere the file is downloaded again
-  const saveDb = async () => {
-    const cur = dbRef.current;
+  const saveDb = async (chosen?: string) => {
+    let cur = dbRef.current;
     if (!cur) return;
+    if (chosen) {
+      cur = { ...cur, name: chosen, named: true };
+      setDb((d) => d && { ...d, name: chosen, named: true });
+    } else if (cur.origin === 'new' && !cur.named) {
+      // started by reading a light with no database open: name it before the first save
+      setNameAsk({ initial: cur.name.replace(/\.ardb$/i, ''), then: 'save' });
+      return;
+    }
     const text = dbText(cur.data);
     const w = window as unknown as FsWindow;
     try {
@@ -384,7 +400,7 @@ export function App() {
           if (f) openDbText(f.name, await f.text(), null);
         }} />
       {screen.id === 'start' && <Start maps={maps} onText={openText} error={error}
-        db={db} dbMsg={dbMsg} onOpenDb={openDb} onNewDb={createDb} onSaveDb={saveDb}
+        db={db} dbMsg={dbMsg} onOpenDb={openDb} onNewDb={createDb} onSaveDb={() => saveDb()}
         remembered={db ? null : remembered?.name ?? null} onReopenDb={reopenDb} onForgetDb={forgetDb}
         onRenameLight={(serial, name) => updateDb((x) => renameLight(x, serial, name))}
         onDeleteLight={(serial) => updateDb((x) => removeLight(x, serial))}
@@ -414,7 +430,7 @@ export function App() {
         onOpen={(b, up, exact, sel) => openPicked(b, up, exact, sel, screen.img, screen.fileName, screen.recordLength, screen.light)} />}
       {screen.id === 'light' && <ReadLight maps={maps} db={db?.data ?? null} onCancel={() => setScreen({ id: 'start' })}
         remembered={db ? null : remembered?.name ?? null} onOpenDb={openDb} onReopenDb={reopenDb}
-        onStore={storeRead} dbDirty={!!db?.dirty} dbName={db?.name ?? null} onSaveDb={saveDb}
+        onStore={storeRead} dbDirty={!!db?.dirty} dbName={db?.name ?? null} onSaveDb={() => saveDb()}
         onOpen={(r, id, light) => {
           const fileName = [r.model ?? 'light', r.name, commitOf(r.build) ?? r.build].filter(Boolean).join('-') + '.eep.hex';
           const b = id.build;
@@ -428,6 +444,10 @@ export function App() {
           else if (id.exact && b && id.preset) openPicked(b, null, true, id.preset, r.eeprom, fileName, 32, light);
           else setScreen({ id: 'pick', img: r.eeprom, fileName, recordLength: 32, preset: id.preset, light });
         }} />}
+      {nameAsk && <DbNameDialog initial={nameAsk.initial} saving={nameAsk.then === 'save'}
+        taken={[db?.origin === 'file' ? db.name : null, remembered?.name ?? null].filter((x): x is string => !!x)}
+        onCancel={() => setNameAsk(null)}
+        onOk={(name) => { const then = nameAsk.then; setNameAsk(null); if (then === 'new') startDb(name); else void saveDb(name); }} />}
       {screen.id === 'dbwrite' && db && <DbWrite maps={maps} db={db.data} onClose={() => setScreen({ id: 'start' })}
         onOpen={(d) => openDoc(d)} />}
       {screen.id === 'profile' && <NewDoc maps={maps} title={`Apply profile ${screen.fileName}`}
@@ -438,7 +458,7 @@ export function App() {
                     fileName: screen.fileName.replace(/\.json$/i, '') + '.eep.hex', recordLength: 32 });
         }} />}
       {screen.id === 'edit' && doc && <Editor maps={maps} doc={doc} setDoc={setDoc}
-        db={db} dbMsg={dbMsg} onUpdateDb={(e) => updateDb((x) => putLight(x, e))} onSaveDb={saveDb}
+        db={db} dbMsg={dbMsg} onUpdateDb={(e) => updateDb((x) => putLight(x, e))} onSaveDb={() => saveDb()}
         preset={loadedPreset} setPreset={setLoadedPreset}
         switchTo={upgrade} onSwitchShown={() => setUpgrade(null)}
         onHome={() => setScreen({ id: 'start' })} />}
@@ -566,6 +586,31 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
           Includes zeroflow's anduril-webflasher widget (MIT licence); Anduril and the Loneoceans fork are GPL v3.</p>
       </main>
     </div>
+  );
+}
+
+/** The name for a new database file (New DB, or the first save of one started by reading a light). */
+function DbNameDialog(p: { initial: string; saving: boolean; taken: string[]; onCancel: () => void; onOk: (name: string) => void }) {
+  const [text, setText] = useState(p.initial);
+  const name = dbFileName(text);
+  const clash = p.taken.some((t) => t.toLowerCase() === name.toLowerCase());
+  return (
+    <Modal title={p.saving ? 'Name the database' : 'New database'} onClose={p.onCancel}>
+      <p class="dim small">{p.saving
+        ? 'This database was started by reading a light while none was open. Give it a file name before saving.'
+        : 'A new, empty database. Lights you read with Read from light go into it; Save DB writes the file.'}</p>
+      <label class="stack gap small">Name
+        <input type="text" value={text} maxLength={70} ref={(el) => { if (el && document.activeElement !== el && !el.dataset.f) { el.dataset.f = '1'; el.focus(); el.select(); } }}
+          onInput={(e) => setText((e.target as HTMLInputElement).value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') p.onOk(name); }} aria-label="Database name" /></label>
+      <p class="small">File: <b class="mono">{name}</b></p>
+      {clash && <p class="small diffnote">That's the name of the database you use now. Saving the new one in the same folder under this
+        name replaces that file, so choose another name to keep both.</p>}
+      <div class="actions">
+        <button class="btn" onClick={p.onCancel}>Cancel</button>
+        <button class="btn primary" onClick={() => p.onOk(name)}>{p.saving ? 'Save' : 'Create'}</button>
+      </div>
+    </Modal>
   );
 }
 

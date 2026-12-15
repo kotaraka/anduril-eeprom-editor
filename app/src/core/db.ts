@@ -26,6 +26,12 @@ export interface LightDb { format: typeof DB_FORMAT; version: 1; lights: DbLight
 
 export class DbError extends Error {}
 
+/** A database file name from what the person typed: letters, digits, spaces and . _ - only, with the .ardb extension. */
+export function dbFileName(typed: string): string {
+  const base = typed.trim().replace(/\.ardb$/i, '').replace(/[^\p{L}\p{N} ._-]+/gu, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  return (base || 'lights') + DB_EXT;
+}
+
 export const newDb = (): LightDb => ({ format: DB_FORMAT, version: 1, lights: [] });
 
 export function parseDb(text: string): LightDb {
