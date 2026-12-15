@@ -161,6 +161,16 @@ export function entryIn(maps: MapFile, e: DbLight, to: Build): { settings: Setti
   return { settings: res.settings, fresh, converted: true };
 }
 
+/**
+ * Whether the entry is stored for another release, model or map version than build `b`: then Update DB
+ * has something to store even when every setting matches by meaning (after switching to the release
+ * the light will be updated to, so Update EEPROM from DB later writes exactly these).
+ */
+export function entryElsewhere(e: DbLight, b: Build): boolean {
+  return e.release !== b.release.ref || e.model !== b.target.model
+    || (!!e.commit && !!b.release.commit && e.commit !== b.release.commit);
+}
+
 /** Settings of build `b` that differ from the entry's (carried over to `b`); empty when they match. */
 export function diffFromEntry(maps: MapFile, e: DbLight, b: Build, s: Settings): string[] {
   const conv = entryIn(maps, e, b);

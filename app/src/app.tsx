@@ -16,7 +16,7 @@ import {
   type Fresh, type Loss, type TabId,
 } from './core/catalog';
 
-import { DB_EXT, DbError, dbText, diffFromEntry, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
+import { DB_EXT, DbError, dbText, diffFromEntry, entryElsewhere, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
   nextManualName, parseDb, putLight, removeLight, renameLight, searchLights, serialText,
   type DbLight, type LightDb } from './core/db';
 import { askFilePermission, canRemember, filePermission, forgetFile, rememberFile, rememberedFile, type RememberedFile } from './core/handle-store';
@@ -536,6 +536,13 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
   );
 }
 
+/** An ISO time as the local calendar day, YYYY-MM-DD (the database stores UTC). */
+function localDay(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso.slice(0, 10);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 /** The lights in the database: numbered in the order they were added, renamed in place, deleted with ×. */
 function DbList(p: { maps: MapFile; db: DbState; onClose: () => void;
   onRename: (serial: string, name: string) => void; onDelete: (serial: string) => void; onLoad: (serial: string) => void }) {
@@ -600,7 +607,7 @@ function DbList(p: { maps: MapFile; db: DbState; onClose: () => void;
                     : <button class="linkbtn dbnamebtn" onClick={() => start(l.serial, l.nickname ?? '')} title="Click to rename">
                         {l.nickname ? <b>{l.nickname}</b> : <span class="mono">{l.model} {l.name}</span>}</button>}
                 </span>
-                <span class="dim small dbinfo">{l.nickname ? `${l.model} ${l.name} · ` : ''}{l.release} · updated {l.updated.slice(0, 10)}
+                <span class="dim small dbinfo">{l.nickname ? `${l.model} ${l.name} · ` : ''}{l.release} · updated {localDay(l.updated)}
                   <br />{isManual(l.serial) ? serialText(l) : <>serial <span class="mono">{l.serial}</span></>}</span>
                 <button class="btn small dbload" onClick={() => p.onLoad(l.serial)} aria-label={`Load light ${n} into the editor`}
                   title="Load these settings into the editor, to look at them, change them or write them to a light"><TabIcon id="load" cls="loadicon" /> Load</button>
@@ -814,7 +821,7 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
   );
   const knownInfo = known && (
     <>
-      <div><b>In the database</b> as {lightLabel(known)} · stored on {known.release}, {known.updated.slice(0, 10)}</div>
+      <div><b>In the database</b> as {lightLabel(known)} · stored on {known.release}, {localDay(known.updated)}</div>
       <div class="small dim">{hasSaved
         ? 'The light has saved settings, so the editor opens with the light\'s settings. Update DB in the editor stores them.'
         : 'The light has no saved settings (just flashed?), so the editor opens with the settings stored in the database.'}</div>
@@ -1171,10 +1178,13 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
         if (stored) return <div class="dbread small"><span>{stored}</span></div>;
         if (entry) {
           const diff = diffFromEntry(p.maps, entry, plan.build, plan.settings);
-          if (!diff.length) return <div class="dbread small"><span class="dim">The database already has these settings for {lightLabel(entry)}.</span></div>;
+          const elsewhere = entryElsewhere(entry, plan.build);
+          if (!diff.length && !elsewhere) return <div class="dbread small"><span class="dim">The database already has these settings for {lightLabel(entry)}.</span></div>;
           return (
             <div class="dbread small inline gap wrap">
-              <span>This light is in the database as <b>{lightLabel(entry)}</b>, with {diff.length} setting{diff.length === 1 ? '' : 's'} different from what's on it now.</span>
+              <span>This light is in the database as <b>{lightLabel(entry)}</b>, {diff.length
+                ? `with ${diff.length} setting${diff.length === 1 ? '' : 's'} different from what's on it now`
+                : `stored for ${entry.release}; it now runs ${relShort(plan.build.release)}`}.</span>
               <button class="btn small primary" onClick={() => {
                 p.onStore(entryFor(plan.build, plan.settings, entry.serial, entry.nickname));
                 setStored(`Stored in the database for ${lightLabel(entry)}. Save DB to keep it in the file.`);
@@ -1428,6 +1438,8 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
   const entry = findLight(p.db?.data, doc.serial);
   const [addNick, setAddNick] = useState('');
   const dbDiff = useMemo(() => entry ? diffFromEntry(p.maps, entry, b, doc.settings) : [], [entry, b, doc.settings]);
+  // stored for another release (e.g. after switching to the one the light will be updated to): Update DB stores it for this one
+  const dbElsewhere = !!entry && entryElsewhere(entry, b);
   const loadFromDb = () => {
     const conv = entry && entryIn(p.maps, entry, b);
     if (!conv) return;
@@ -1530,7 +1542,9 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
               : !entry ? <span class="dim">this light ({isManual(doc.serial) ? 'no serial' : `serial ${doc.serial}`}) isn't in the database</span>
               : <>{lightLabel(entry)}: {dbDiff.length
                   ? <span class="diffnote">differs from the database in {dbDiff.length} setting{dbDiff.length === 1 ? '' : 's'}</span>
-                  : <span class="dim">matches the database</span>}</>}
+                  : <span class="dim">matches the database</span>}
+                {dbElsewhere && <span class="diffnote"> · stored for {entry.release}{entry.model !== b.target.model ? ` (model ${entry.model})` : ''},
+                  this is {relShort(b.release)}{entry.model !== b.target.model ? ` (model ${b.target.model})` : ''}</span>}</>}
           </span>
           <span class="inline gap">
             {doc.serial && !entry && <>
@@ -1542,9 +1556,10 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
             </>}
             {entry && dbDiff.length > 0 && <button class="btn small" onClick={loadFromDb}
               title={`Replace these settings with the ones stored for ${lightLabel(entry)} (${entry.release})`}>Load from DB</button>}
-            {p.db && <button class="btn small primary" disabled={!entry || !dbDiff.length}
+            {p.db && <button class="btn small primary" disabled={!entry || (!dbDiff.length && !dbElsewhere)}
               onClick={() => entry && p.onUpdateDb(entryFor(b, doc.settings, entry.serial, entry.nickname))}
               title={!doc.serial || !entry ? 'Only for a light read with Read from light and saved in the database'
+                : dbElsewhere ? `Store these settings for ${lightLabel(entry)} as ${relShort(b.release)}, the release open here`
                 : dbDiff.length ? `Store these settings for ${lightLabel(entry)}` : 'The database already has these settings'}>Update DB</button>}
             {p.db && <button class={'btn small' + (p.db.dirty ? ' primary' : '')} disabled={!p.db.dirty} onClick={p.onSaveDb}
               title={p.db.dirty ? 'Save the database to its file' : 'No changes since the last save'}>Save DB</button>}

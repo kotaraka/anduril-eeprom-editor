@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, type Build, type MapFile } from '../src/core/maps';
 import { auxColors, auxPatterns } from '../src/core/catalog';
-import { DbError, dbText, diffFromEntry, entryBuild, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
+import { DbError, dbText, diffFromEntry, entryBuild, entryElsewhere, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
   nextManualName, parseDb, putLight, removeLight, renameLight, searchLights } from '../src/core/db';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
@@ -131,5 +131,19 @@ describe('lights without a serial, and search', () => {
     expect(searchLights(db.lights, 'lume 12-11').map((l) => l.serial)).toEqual(['ABC9']);   // build name + release
     expect(searchLights(db.lights, 'abc').map((l) => l.serial)).toEqual(['ABC9']);
     expect(searchLights(db.lights, '  ')).toHaveLength(2);
+  });
+});
+
+describe('an entry and the release open in the editor', () => {
+  it('is out of date when stored for another release, even if every setting matches by meaning', () => {
+    const old = entryFor(a, mine(a), 'S1');                           // stored for r2026-10-26
+    const conv = entryIn(maps, old, z)!.settings;                      // switched to r2026-12-11, nothing changed
+    expect(diffFromEntry(maps, old, z, conv)).toEqual([]);
+    expect(entryElsewhere(old, z)).toBe(true);                         // so Update DB stores it for r2026-12-11
+    expect(entryElsewhere(old, a)).toBe(false);
+    const now = entryFor(z, conv, 'S1');
+    expect(entryElsewhere(now, z)).toBe(false);
+    expect(now.release).toBe('r2026-12-11');
+    expect(entryElsewhere({ ...now, commit: 'other00' }, z)).toBe(true);   // the fork's map moved on
   });
 });
