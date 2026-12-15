@@ -162,7 +162,8 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   one (decides calibration).
 - Read rules (`withLight`): new serial → added (checkbox, on by default); known + no 0xA5 marker → the editor
   opens with the stored settings converted to the light's release; known + saved settings → the light's own.
-  Only Update DB (editor), Store in DB (after Write To Light) or Add to DB change an entry.
+  Only Update DB (editor), Store in DB (after Write To Light), Add to DB, and a successful Update EEPROM from DB
+  (which stores what it wrote, in the release the light runs) change an entry.
 - Calibration (`CALIBRATION` in preset.ts: voltage_correction, therm_cal_offset) belongs to one driver:
   `planLightWrite(..., { keep })` keeps the light's own when the document came from another light
   (`doc.serial` differs from the connected light).
@@ -188,8 +189,8 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   (editor strip: "enter DB tag", Store in DB). It gets an ID `CFG-` + 12 hex digits (`newConfigId`), is listed as
   "configuration (no light)", and is never matched to a light (reads, Update EEPROM from DB and the ISP "this is…"
   list ignore it). Load it and Write To Light to apply it to any light of that model; that light keeps its own
-  calibration (`doc.serial` differs), and the write result offers to store it for that light. The strip keeps a
-  hidden slot for Load from DB so Update DB and Save DB don't move.
+  calibration (`doc.serial` differs), and the write result offers to store it for that light. The strip's buttons
+  are right-aligned (also when they wrap on a phone), so Update DB and Save DB don't move when Load from DB appears.
 - Show DB: numbered by entry order; rename in place, × delete, Load into the editor; search; sort by entry,
   name, release date, model; draws 200 rows at a time (measured: 10 000 lights open in about 0.1 s; a light
   is about 2.5 KB of file).

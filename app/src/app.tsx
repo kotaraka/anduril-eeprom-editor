@@ -1778,11 +1778,8 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
                 onClick={() => { p.onUpdateDb(entryFor(b, doc.settings, doc.serial!, addNick.trim()
                   || (isManual(doc.serial) ? nextManualName(p.db?.data ?? null, b.target.model, b.target.name) : undefined))); setAddNick(''); }}>Add to DB</button>
             </>}
-            {/* Load from DB keeps its place when hidden, so Update DB and Save DB don't move */}
-            {p.db && (entry && dbDiff.length > 0
-              ? <button class="btn small" onClick={loadFromDb}
-                  title={`Replace these settings with the ones stored for ${lightLabel(entry)} (${entry.release})`}>Load from DB</button>
-              : <button class="btn small slot" tabIndex={-1} aria-hidden="true">Load from DB</button>)}
+            {entry && dbDiff.length > 0 && <button class="btn small" onClick={loadFromDb}
+              title={`Replace these settings with the ones stored for ${lightLabel(entry)} (${entry.release})`}>Load from DB</button>}
             {p.db && <button class="btn small primary" disabled={!entry || (!dbDiff.length && !dbElsewhere)}
               onClick={() => entry && p.onUpdateDb(entryFor(b, doc.settings, entry.serial, entry.nickname))}
               title={!doc.serial ? 'For settings in the database: enter a DB tag and press Store in DB, or read a light'
