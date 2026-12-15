@@ -325,7 +325,7 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 ## UI conventions
 
 - Tabs: Ramp, Channels & Tint, Aux LEDs, Strobes & Blinkies, Lockout & Tactical,
-  Battery & Voltage, Thermal, then Raw Bytes.
+  Battery & Voltage, Thermal, then Hex Editor.
 - Marks:
   - orange dot = changed from default;
   - blue dot = new setting to review;

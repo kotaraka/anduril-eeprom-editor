@@ -48,7 +48,7 @@ interface Doc {
   recordLength: number;
   fresh?: Record<string, Fresh>;  // settings to review after moving to another release
   extra?: { from: number; to: number } | null;  // file bytes past the settings, kept as-is
-  marker?: number;   // set when the marker byte was edited on the Raw Bytes tab
+  marker?: number;   // set when the marker byte was edited on the Hex Editor tab
   note?: string;     // one-line info banner, e.g. about where the file came from
   blankLight?: boolean; // read from a light with no 0xA5 marker; the note goes once it is written
   serial?: string;     // read from this light (its MCU serial), for the light database
@@ -1316,7 +1316,7 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
             write its voltage and thermal calibration too. Untick for another light, which then keeps its own.</span></label>
       )}
       <ul class="checks">
-        <li class={marker ? 'ok' : 'bad'}>{marker ? '✓' : '✗'} Marker byte is 0xA5{marker ? '' : ` (it is 0x${(p.doc.marker ?? 0).toString(16).toUpperCase().padStart(2, '0')}: the light would ignore these settings; fix it on the Raw Bytes tab)`}</li>
+        <li class={marker ? 'ok' : 'bad'}>{marker ? '✓' : '✗'} Marker byte is 0xA5{marker ? '' : ` (it is 0x${(p.doc.marker ?? 0).toString(16).toUpperCase().padStart(2, '0')}: the light would ignore these settings; fix it on the Hex Editor tab)`}</li>
         <li class={probs.length ? 'bad' : 'ok'}>{probs.length ? `✗ ${probs.length} value${probs.length === 1 ? '' : 's'} out of range: ${probs.map((x) => metaFor(x.key).label).join(', ')}` : '✓ All values in range'}</li>
       </ul>
       {bad && <div class="banner">Some checks failed. The flasher widget refuses images like this, so fix them first.</div>}
@@ -1750,11 +1750,11 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
       )}
       {!markerOk(doc) && (
         <div class="banner errbanner">The EEPROM marker isn't 0xA5, so the light will ignore every setting below and use its factory defaults.
-          Fix it on the Raw Bytes tab.</div>
+          Fix it on the Hex Editor tab.</div>
       )}
       {doc.extra && (
         <div class="banner">The file has {doc.extra.to - doc.extra.from + 1} byte{doc.extra.to === doc.extra.from ? '' : 's'} after the settings this layout knows
-          (0x{doc.extra.from.toString(16).toUpperCase()}–0x{doc.extra.to.toString(16).toUpperCase()}). {doc.extra.to === doc.extra.from ? 'It is' : 'They are'} kept unchanged when saving and can be edited on the Raw Bytes tab.
+          (0x{doc.extra.from.toString(16).toUpperCase()}–0x{doc.extra.to.toString(16).toUpperCase()}). {doc.extra.to === doc.extra.from ? 'It is' : 'They are'} kept unchanged when saving and can be edited on the Hex Editor tab.
           Switching release or light drops them.</div>
       )}
       {freshKeys.length > 0 && (
@@ -1782,7 +1782,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
             const total = changed.filter((k) => tabsHere.some((t) => t.id === metaFor(k).tab)).length;
             return (
               <>
-              <button class={'tab raw' + (cur === 'raw' ? ' on' : '')} onClick={() => setTab('raw')}><span class="tablabel"><TabIcon id="raw" />Raw Bytes</span>
+              <button class={'tab raw' + (cur === 'raw' ? ' on' : '')} onClick={() => setTab('raw')}><span class="tablabel"><TabIcon id="raw" />Hex Editor</span>
                 <span class="badge rawbadge">{total > 0 ? total : ''}</span></button>
               {/* not part of the tab, so it isn't highlighted with it */}
               <div class="rawline"><span class="rawchanged">changed from default</span>
