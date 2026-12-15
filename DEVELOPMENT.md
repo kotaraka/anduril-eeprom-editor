@@ -4,10 +4,10 @@ Working notes for picking the project up again: where things stand, how the
 pieces fit, the firmware details the UI depends on, and what is still open.
 
 Site: https://kotaraka.github.io/anduril-eeprom-editor/  
-Version: 2.0.0 (`app/package.json`). The app shows it on the start screen.
+Version: 2.0.1 (`app/package.json`). The app shows it on the start screen.
 Tags with releases (portable HTML attached): `v1.1` (before presets), `v1.2` (presets), `v1.5` (read from light),
 `v1.6` (widget bundled from the fork, own catalog), `v1.7` (Reforge name, Android widget), `v1.7.1` (write converts
-by meaning when only meanings differ), `v2.0` (light database). 1.x is the line without the database.
+by meaning when only meanings differ), `v2.0` (light database), `v2.0.1` (Update DB after switching release, New Read). 1.x is the line without the database.
 
 ## Status (2026-12-12)
 
@@ -176,6 +176,14 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   feature-detected and does nothing elsewhere (Firefox, Safari, phones, file: pages). Elsewhere Save DB downloads.
   `stamp` (lastModified) is checked before writing, so a file changed in another tab or computer isn't
   overwritten without asking.
+- Update DB is also active when the entry is stored for another release, model or map commit than the one open
+  (`entryElsewhere`), so switching to the release a light will be updated to and pressing Update DB stores it for
+  that release. Dates show as the local day (`localDay`); the file keeps UTC.
+- New Read (read screen): `storeRead` builds the document Open in would (`docFromRead`, the preselected release when
+  the build date isn't a release) and runs `withLight` without opening it, then calls the widget session's
+  `startOver()` before reading again: the widget otherwise reuses its last reading for "the same light", and ISP
+  lights (no serial) all look the same to it. A known light with saved settings can replace its stored ones
+  (`LightOpen.replace`). Each read adds a line to the screen's list; Save DB sits there while unsaved.
 - Show DB: numbered by entry order; rename in place, × delete, Load into the editor; search; sort by entry,
   name, release date, model; draws 200 rows at a time (measured: 10 000 lights open in about 0.1 s; a light
   is about 2.5 KB of file).
