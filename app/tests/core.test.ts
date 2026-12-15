@@ -147,10 +147,10 @@ describe('compatibility groups', () => {
   it('groups the older 2ch releases that store settings identically', () => {
     const img = parseHex(fx('eeprom_D4V2-2ch.hex'), 256).bytes;
     const fit = groupsFor(img, '0135').filter((g) => g.fits);
-    expect(fit.length).toBe(1);
-    expect(fit[0].releases.map((r) => r.ref).sort())
-      .toEqual(['r2023-12-03', 'r2024-04-01', 'r2024-04-20', 'r2025-04-29']);
-    expect(describeReleases(fit[0].releases, maps.releases)).toBe('r2023-12-03 → r2025-04-29 (4 releases)');
+    // same bytes throughout; r2023-12-03 stands apart only because its voltage correction clicks are 0.05 V, not 0.04 V
+    expect(fit.map((g) => g.releases.map((r) => r.ref).sort()))
+      .toEqual([['r2024-04-01', 'r2024-04-20', 'r2025-04-29'], ['r2023-12-03']]);
+    expect(describeReleases(fit[0].releases, maps.releases)).toBe('r2024-04-01 → r2025-04-29 (3 releases)');
   });
 
   it('a 2025-07-07 dump is compatible with that release only', () => {

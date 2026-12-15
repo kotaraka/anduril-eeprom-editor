@@ -317,7 +317,9 @@ export function planLightWrite(maps: MapFile, b: Build, s: Settings, r: LightRea
     const res = fromSemantic(t, toSemantic(b, s), now);
     settings = res.settings;
     convertedFrom = b;
-    lost = res.losses.map((x) => x.message);
+    // what stays as the light has it (opts.keep, e.g. its calibration) isn't lost on the way
+    const keep = new Set(opts.keep ?? []);
+    lost = res.losses.filter((x) => !keep.has(x.key)).map((x) => x.message);
   }
   // settings that stay as the light has them, e.g. its own calibration when the settings come from another light
   const kept: string[] = [];

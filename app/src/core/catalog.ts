@@ -357,12 +357,26 @@ export function aux1Join(raw: string, off: number, lockout: number) {
     : ((lockout & 0xf) << 4) | (off & 0xf);
 }
 
-/** voltage correction: returns {center, step (V)} for this build */
+/**
+ * voltage correction: returns {center, step (V), range} for this build.
+ * - r2026-09-12 on: 20 is neutral, 0.01 V a click (range ±0.20 V).
+ * - before that, 7 is neutral and a click moves the reading by 2 of the firmware's voltage units:
+ *   0.05 V while the unit was 1/40 V (up to r2023-12-03), 0.04 V once it became 1/50 V
+ *   (ToyKeeper 7b49797, 2024-03-27, first in r2024-04-01; the manual kept saying 0.05 V).
+ *   The Loneoceans fork moved to 1/50 V later, and not on attiny85.
+ */
 export function voltCorr(b: Build) {
   const f = b.byKey.get('voltage_correction');
   const d = f ? b.defaults[f.offset] : 20;
-  return d === 7 ? { center: 7, step: 0.05, min: 1, max: 13 }
-                 : { center: 20, step: 0.01, min: 0, max: 40 };
+  if (d !== 7) return { center: 20, step: 0.01, min: 0, max: 40 };
+  return { center: 7, step: oldVoltUnit40(b) ? 0.05 : 0.04, min: 1, max: 13 };
+}
+
+/** true where the old (center 7) firmware measured the battery in 1/40 V units */
+function oldVoltUnit40(b: Build) {
+  const r = b.release;
+  if (r.unofficial) return r.ref === 'loneoceans-2025' || b.target.mcu === 'attiny85';
+  return r.date < '2024-03-27';
 }
 
 // ---------- validation (used to recognise dumps and before saving) ----------
@@ -571,10 +585,18 @@ export function fromSemantic(b: Build, sem: Semantic, base: Settings): { setting
       case 'voltage_correction': {
         const vc = voltCorr(b);
         const volts = (v as { volts: number }).volts;
+        const fmt = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : '±'}${Math.abs(x).toFixed(2)} V`;
         let raw = Math.round(volts / vc.step) + vc.center;
         if (raw < vc.min || raw > vc.max) {
-          losses.push({ key: k, message: `${volts} V is outside this release's range` });
-          raw = Math.min(vc.max, Math.max(vc.min, raw));
+          // beyond this release's range: back to no correction, to be set again on the light
+          losses.push({ key: k, message: `voltage correction ${fmt(volts)} is outside this release's range `
+            + `(${fmt((vc.min - vc.center) * vc.step)} to ${fmt((vc.max - vc.center) * vc.step)}); reset to ±0.00 V` });
+          raw = vc.center;
+        } else {
+          const got = Math.round((raw - vc.center) * vc.step * 100) / 100;
+          if (Math.abs(got - volts) > 0.004) {
+            losses.push({ key: k, message: `voltage correction ${fmt(volts)} rounded to ${fmt(got)} (this release steps by ${vc.step.toFixed(2)} V)` });
+          }
         }
         s[k] = raw; break;
       }

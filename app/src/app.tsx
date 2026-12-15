@@ -1364,7 +1364,7 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
           {calReplaced.length > 0 && <>As asked, this light's own {calReplaced.map((k) => metaFor(k).label.toLowerCase()).join(' and ')}
             {calReplaced.length === 1 ? ' was' : ' were'} replaced with the values from these settings.<br /></>}
           {plan.convertedFrom && <>The light runs {relLabel(plan.build.release)}, so the settings were carried over from {relLabel(plan.convertedFrom.release)} by meaning
-            {plan.lost.length ? `; ${plan.lost.length} could not be and stay as the light has them: ${plan.lost.join('; ')}` : ''}.<br /></>}
+            {plan.lost.length ? `; ${plan.lost.length} could not be carried over as they were and stay as the light has them unless noted: ${plan.lost.join('; ')}` : ''}.<br /></>}
           {plan.layoutMode === 'advise' && <>The flasher doesn't know this firmware's settings ({plan.madeFor.model} {buildText(plan.madeFor.build)}), so it writes
             the bytes the editor made with its {relLabel(plan.build.release)} map and asks you to confirm them. The editor checked the marker and every value.</>}
         </div>

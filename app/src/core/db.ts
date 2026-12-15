@@ -170,8 +170,10 @@ export function entryIn(maps: MapFile, e: DbLight, to: Build): { settings: Setti
       return { settings, fresh: {}, converted: from.release.ref !== to.release.ref };
     }
   }
-  // by meaning: across releases, or from a map that has moved on or is gone
-  const sem = e.meaning ?? (from ? toSemantic(from, { ...defaultSettings(from), ...e.settings }) : null);
+  // by meaning: across releases, or from a map that has moved on or is gone. Worked out again from the
+  // entry's own map when there is one (so a corrected reading, like the voltage correction steps, applies to
+  // entries stored before it); the stored meaning is for when that map is gone
+  const sem = (from ? toSemantic(from, { ...defaultSettings(from), ...e.settings }) : null) ?? e.meaning ?? null;
   if (!sem) return null;
   const res = fromSemantic(to, sem, defaultSettings(to));
   const fresh = freshSettings(from, to, sem, res.losses);
