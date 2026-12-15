@@ -450,7 +450,8 @@ export function App() {
         onCancel={() => setNameAsk(null)}
         onOk={(name) => { const then = nameAsk.then; setNameAsk(null); if (then === 'new') startDb(name); else void saveDb(name); }} />}
       {screen.id === 'dbwrite' && db && <DbWrite maps={maps} db={db.data} onClose={() => setScreen({ id: 'start' })}
-        onOpen={(d) => openDoc(d)} />}
+        onOpen={(d) => openDoc(d)} onStore={(e) => updateDb((x) => putLight(x, e))}
+        dbDirty={db.dirty} dbName={db.name} onSaveDb={() => saveDb()} />}
       {screen.id === 'profile' && <NewDoc maps={maps} title={`Apply profile ${screen.fileName}`}
         onCancel={() => setScreen({ id: 'start' })}
         onCreate={(b) => {
@@ -1074,7 +1075,10 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
 }
 
 /** Start page: read a light, find it in the database by serial and write its stored settings to it. */
-function DbWrite(p: { maps: MapFile; db: LightDb; onClose: () => void; onOpen: (d: Doc) => void }) {
+function DbWrite(p: { maps: MapFile; db: LightDb; onClose: () => void; onOpen: (d: Doc) => void;
+  onStore: (e: DbLight) => void; dbDirty: boolean; dbName: string; onSaveDb: () => void }) {
+  // after a successful write the light's entry follows it: what the light now holds, in the release it runs
+  const [synced, setSynced] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const { ready, loadErr } = useLightWidget(box);
   const [busy, setBusy] = useState(false);
@@ -1101,7 +1105,7 @@ function DbWrite(p: { maps: MapFile; db: LightDb; onClose: () => void; onOpen: (
   };
 
   const go = async () => {
-    setErr(''); setFound(null); setDone(null); setPending(null); setBusy(true);
+    setErr(''); setFound(null); setDone(null); setPending(null); setSynced(''); setBusy(true);
     try {
       const el = lightElement();
       const r = await el.read();
@@ -1146,6 +1150,14 @@ function DbWrite(p: { maps: MapFile; db: LightDb; onClose: () => void; onOpen: (
     const res = await el.writeEeprom({ eeprom: pl.eeprom, madeFor: pl.madeFor, note: pl.note, version: 'strict', layoutMode: pl.layoutMode,
                                         ...(serial ? { require: { serial } } : {}) });
     setDone(res);
+    // the light now holds these settings (written and verified, or already had them): store them for it,
+    // in its release, so the entry matches the light. Nothing changes when it already does.
+    if (entryElsewhere(e, pl.build) || diffFromEntry(p.maps, e, pl.build, pl.settings).length) {
+      p.onStore(entryFor(pl.build, pl.settings, e.serial, e.nickname));
+      setSynced(entryElsewhere(e, pl.build)
+        ? `Database updated: ${lightLabel(e)} is now stored for ${relShort(pl.build.release)}${e.model !== pl.build.target.model ? ` (model ${pl.build.target.model})` : ''}, as written (was ${e.release}).`
+        : `Database updated with the settings written to ${lightLabel(e)}.`);
+    }
   };
   const writeChosen = async () => {
     const e = findLight(p.db, pick);
@@ -1204,6 +1216,13 @@ function DbWrite(p: { maps: MapFile; db: LightDb; onClose: () => void; onOpen: (
             {f.plan.lost.length > 0 && <div class="small">Couldn't be carried over: {f.plan.lost.join('; ')}.</div>}
             {done && done.bytes.length > 0 && <div><b>Written and verified.</b>
               <span class="small dim"> The light starts with the new settings once it is disconnected from the adapter.</span></div>}
+          </div>
+        )}
+        {synced && (
+          <div class="dbread small inline gap wrap">
+            <span>{synced}</span>
+            {p.dbDirty && <span class="inline gap"><span class="unsaved">Not saved to {p.dbName} yet</span>
+              <button class="btn small primary" onClick={p.onSaveDb}>Save DB</button></span>}
           </div>
         )}
         <div class="actions">
