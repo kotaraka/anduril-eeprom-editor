@@ -48,5 +48,10 @@
   "date": "2026-12-11",
   "commit": "3cdc70a",
   "unreleased": false
+ },
+ "trunk-fcc7eb5": {
+  "date": "2026-12-12",
+  "commit": "fcc7eb5",
+  "unreleased": true
  }
 }
