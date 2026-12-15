@@ -92,12 +92,15 @@ export interface PickSel { model: string; ref: string; into: string; target: str
 // hex is the file as it was opened; sel is what was picked in the Open dialog
 interface Recent { name: string; ref: string; model: string; hex: string; when: number; sel?: PickSel }
 
+const RECENT_MAX = 5;   // files listed under Recent on the start page
+
 function loadRecent(): Recent[] {
-  try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch { return []; }
+  // older versions kept 6: show the newest RECENT_MAX
+  try { return (JSON.parse(localStorage.getItem(RECENT_KEY) || '[]') as Recent[]).slice(0, RECENT_MAX); } catch { return []; }
 }
 function pushRecent(r: Recent) {
   try {
-    const list = [r, ...loadRecent().filter((x) => x.name !== r.name)].slice(0, 6);
+    const list = [r, ...loadRecent().filter((x) => x.name !== r.name)].slice(0, RECENT_MAX);
     localStorage.setItem(RECENT_KEY, JSON.stringify(list));
   } catch { /* storage unavailable */ }
 }
