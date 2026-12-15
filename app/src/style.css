@@ -429,3 +429,4 @@ input.changed:not(:disabled) { background: #FFFAF3; }
 .dialog.about p { line-height: 1.55; }
 .memorial { position: absolute; right: 18px; bottom: 12px; font-size: 11px; color: #CFC9C0; letter-spacing: 0.02em; }
 .aboutver { color: var(--ink2); line-height: 1.6; }
+.dbbtns .slot { visibility: hidden; }

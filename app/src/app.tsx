@@ -16,8 +16,8 @@ import {
   type Fresh, type Loss, type TabId,
 } from './core/catalog';
 
-import { DB_EXT, DbError, dbFileName, dbText, diffFromEntry, entryElsewhere, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
-  nextManualName, parseDb, putLight, removeLight, renameLight, searchLights, serialText,
+import { DB_EXT, DbError, dbFileName, dbText, diffFromEntry, entryElsewhere, entryFor, entryHome, entryIn, findLight, isConfig, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
+  newConfigId, nextManualName, parseDb, putLight, removeLight, renameLight, searchLights, serialText,
   type DbLight, type LightDb } from './core/db';
 import { askFilePermission, canRemember, filePermission, forgetFile, rememberFile, rememberedFile, type RememberedFile } from './core/handle-store';
 import { FieldEditor, RampGroup } from './fields';
@@ -709,7 +709,7 @@ function DbList(p: { maps: MapFile; db: DbState; onClose: () => void;
     setEditing(null);
   };
   const del = (l: DbLight, n: number) => {
-    if (confirm(`Delete light ${n}, ${lightLabel(l)}, from the database?\n\nIts stored settings are lost once you save the database.`)) p.onDelete(l.serial);
+    if (confirm(`Delete ${isConfig(l.serial) ? 'configuration' : 'light'} ${n}, ${lightLabel(l)}, from the database?\n\nIts stored settings are lost once you save the database.`)) p.onDelete(l.serial);
   };
   const count = p.db.data.lights.length;
   return (
@@ -745,7 +745,7 @@ function DbList(p: { maps: MapFile; db: DbState; onClose: () => void;
                         {l.nickname ? <b>{l.nickname}</b> : <span class="mono">{l.model} {l.name}</span>}</button>}
                 </span>
                 <span class="dim small dbinfo">{l.nickname ? `${l.model} ${l.name} · ` : ''}{l.release} · updated {localDay(l.updated)}
-                  <br />{isManual(l.serial) ? serialText(l) : <>serial <span class="mono">{l.serial}</span></>}</span>
+                  <br />{isManual(l.serial) || isConfig(l.serial) ? serialText(l) : <>serial <span class="mono">{l.serial}</span></>}</span>
                 <button class="btn small dbload" onClick={() => p.onLoad(l.serial)} aria-label={`Load light ${n} into the editor`}
                   title="Load these settings into the editor, to look at them, change them or write them to a light"><TabIcon id="load" cls="loadicon" /> Load</button>
                 <button class="x dbdel" aria-label={`Delete light ${n}`} title="Delete from the database" onClick={() => del(l, n)}>×</button>
@@ -1325,7 +1325,7 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
         {report && <> <a href={report} target="_blank" rel="noopener noreferrer">Report this build</a> so the editor can learn it.</>}</p>}
       {plan && (plan.convertedFrom || plan.layoutMode === 'advise' || plan.kept.length > 0) && (
         <div class="banner">
-          {plan.kept.length > 0 && <>This light isn't the one these settings were read from, so it keeps its own {plan.kept.map((k) => metaFor(k).label.toLowerCase()).join(' and ')}.<br /></>}
+          {plan.kept.length > 0 && <>These settings didn't come from this light, so it keeps its own {plan.kept.map((k) => metaFor(k).label.toLowerCase()).join(' and ')}.<br /></>}
           {plan.convertedFrom && <>The light runs {relLabel(plan.build.release)}, so the settings were carried over from {relLabel(plan.convertedFrom.release)} by meaning
             {plan.lost.length ? `; ${plan.lost.length} could not be and stay as the light has them: ${plan.lost.join('; ')}` : ''}.<br /></>}
           {plan.layoutMode === 'advise' && <>The flasher doesn't know this firmware's settings ({plan.madeFor.model} {buildText(plan.madeFor.build)}), so it writes
@@ -1609,6 +1609,16 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
   const b = doc.build;
   const entry = findLight(p.db?.data, doc.serial);
   const [addNick, setAddNick] = useState('');
+  // a document not from a light (New from release, a file): kept in the database under a tag, as a configuration
+  const [tag, setTag] = useState('');
+  const storeTagged = () => {
+    const t = tag.trim();
+    if (!t || !p.db) return;
+    const e = entryFor(b, doc.settings, newConfigId(), t);
+    p.onUpdateDb(e);
+    p.setDoc({ ...doc, serial: e.serial });     // linked from now on: Update DB and Load from DB work as for a light
+    setTag('');
+  };
   const dbDiff = useMemo(() => entry ? diffFromEntry(p.maps, entry, b, doc.settings) : [], [entry, b, doc.settings]);
   // stored for another release (e.g. after switching to the one the light will be updated to): Update DB stores it for this one
   const dbElsewhere = !!entry && entryElsewhere(entry, b);
@@ -1711,14 +1721,22 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
             <b>Database</b> {p.db ? <><span class="mono">{p.db.name}</span>{p.db.dirty && <span class="unsaved"> · unsaved</span>}</>
               : <span class="dim">none open</span>}
             {' · '}{!doc.serial ? <span class="dim">this file wasn't read from a light</span>
-              : !entry ? <span class="dim">this light ({isManual(doc.serial) ? 'no serial' : `serial ${doc.serial}`}) isn't in the database</span>
+              : !entry ? <span class="dim">{isConfig(doc.serial) ? 'this configuration' : `this light (${isManual(doc.serial) ? 'no serial' : `serial ${doc.serial}`})`} isn't in the database</span>
               : <>{lightLabel(entry)}: {dbDiff.length
                   ? <span class="diffnote">differs from the database in {dbDiff.length} setting{dbDiff.length === 1 ? '' : 's'}</span>
                   : <span class="dim">matches the database</span>}
                 {dbElsewhere && <span class="diffnote"> · stored for {entry.release}{entry.model !== b.target.model ? ` (model ${entry.model})` : ''},
                   this is {relShort(b.release)}{entry.model !== b.target.model ? ` (model ${b.target.model})` : ''}</span>}</>}
           </span>
-          <span class="inline gap">
+          <span class="inline gap dbbtns">
+            {p.db && !doc.serial && <>
+              <input type="text" class="dbnick" value={tag} placeholder="enter DB tag" aria-label="DB tag"
+                onInput={(e) => setTag((e.target as HTMLInputElement).value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') storeTagged(); }} />
+              <button class="btn small primary" disabled={!tag.trim()} onClick={storeTagged}
+                title={tag.trim() ? `Keep these settings in the database as "${tag.trim()}", a configuration not tied to a light`
+                  : 'Enter a tag (name) for these settings first'}>Store in DB</button>
+            </>}
             {doc.serial && !entry && <>
               <input type="text" class="dbnick" value={addNick} placeholder="nickname (optional)" aria-label="Nickname"
                 onInput={(e) => setAddNick((e.target as HTMLInputElement).value)} />
@@ -1726,11 +1744,15 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
                 onClick={() => { p.onUpdateDb(entryFor(b, doc.settings, doc.serial!, addNick.trim()
                   || (isManual(doc.serial) ? nextManualName(p.db?.data ?? null, b.target.model, b.target.name) : undefined))); setAddNick(''); }}>Add to DB</button>
             </>}
-            {entry && dbDiff.length > 0 && <button class="btn small" onClick={loadFromDb}
-              title={`Replace these settings with the ones stored for ${lightLabel(entry)} (${entry.release})`}>Load from DB</button>}
+            {/* Load from DB keeps its place when hidden, so Update DB and Save DB don't move */}
+            {p.db && (entry && dbDiff.length > 0
+              ? <button class="btn small" onClick={loadFromDb}
+                  title={`Replace these settings with the ones stored for ${lightLabel(entry)} (${entry.release})`}>Load from DB</button>
+              : <button class="btn small slot" tabIndex={-1} aria-hidden="true">Load from DB</button>)}
             {p.db && <button class="btn small primary" disabled={!entry || (!dbDiff.length && !dbElsewhere)}
               onClick={() => entry && p.onUpdateDb(entryFor(b, doc.settings, entry.serial, entry.nickname))}
-              title={!doc.serial || !entry ? 'Only for a light read with Read from light and saved in the database'
+              title={!doc.serial ? 'For settings in the database: enter a DB tag and press Store in DB, or read a light'
+                : !entry ? 'Only for a light read with Read from light and saved in the database'
                 : dbElsewhere ? `Store these settings for ${lightLabel(entry)} as ${relShort(b.release)}, the release open here`
                 : dbDiff.length ? `Store these settings for ${lightLabel(entry)}` : 'The database already has these settings'}>Update DB</button>}
             {p.db && <button class={'btn small' + (p.db.dirty ? ' primary' : '')} disabled={!p.db.dirty} onClick={p.onSaveDb}

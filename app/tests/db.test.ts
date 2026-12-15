@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, type Build, type MapFile } from '../src/core/maps';
 import { auxColors, auxPatterns } from '../src/core/catalog';
-import { DbError, dbFileName, dbText, diffFromEntry, entryBuild, entryElsewhere, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
+import { DbError, dbFileName, dbText, isConfig, newConfigId, serialText, diffFromEntry, entryBuild, entryElsewhere, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
   nextManualName, parseDb, putLight, removeLight, renameLight, searchLights } from '../src/core/db';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
@@ -157,5 +157,21 @@ describe('database file names', () => {
     expect(dbFileName('Фонари')).toBe('Фонари.ardb');
     expect(dbFileName('  ')).toBe('lights.ardb');
     expect(dbFileName('x'.repeat(100))).toBe('x'.repeat(60) + '.ardb');
+  });
+});
+
+describe('configurations kept under a tag', () => {
+  it('get their own IDs, are listed as configurations and never offered as lights', () => {
+    const id = newConfigId();
+    expect(isConfig(id)).toBe(true);
+    expect(isManual(id)).toBe(false);
+    expect(isConfig('ISP-0123456789AB')).toBe(false);
+    let db = putLight(newDb(), entryFor(a, defaultSettings(a), id, 'Summer EDC'));
+    db = putLight(db, entryFor(a, defaultSettings(a), newManualId(), 'ISP one'));
+    const e = findLight(db, id)!;
+    expect(serialText(e)).toBe('configuration (no light)');
+    expect(lightLabel(e)).toBe('Summer EDC');
+    expect(manualLights(db, '0282').map((l) => l.nickname)).toEqual(['ISP one']);   // not in "this is…"
+    expect(searchLights(db.lights, 'summer').map((l) => l.serial)).toEqual([id]);
   });
 });

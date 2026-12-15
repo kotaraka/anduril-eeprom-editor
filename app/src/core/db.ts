@@ -93,6 +93,18 @@ export function newManualId(): string {
   globalThis.crypto.getRandomValues(b);
   return ISP_PREFIX + Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
 }
+/**
+ * A configuration kept under a tag, not tied to any light (made with New from release, a file or a preset):
+ * an ID made here with its own prefix, so it never matches a light read or written.
+ */
+export const CFG_PREFIX = 'CFG-';
+export const isConfig = (id: string | null | undefined) => !!id && id.toUpperCase().startsWith(CFG_PREFIX);
+export function newConfigId(): string {
+  const b = new Uint8Array(6);
+  globalThis.crypto.getRandomValues(b);
+  return CFG_PREFIX + Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
 /** A default nickname for a light without a serial: "hank-emisar-d4v2 #2". */
 export function nextManualName(db: LightDb | null, model: string, name: string): string {
   const n = (db?.lights ?? []).filter((l) => isManual(l.serial) && l.model === model).length + 1;
@@ -104,7 +116,8 @@ export const manualLights = (db: LightDb | null, model: string | null) =>
     .sort((a, b) => Number(b.model === model) - Number(a.model === model));
 
 /** How a light is shown where it has no nickname: model and build name, and its serial when it has one. */
-export const serialText = (e: DbLight) => isManual(e.serial) ? 'no serial (ISP)' : `serial ${e.serial}`;
+export const serialText = (e: DbLight) =>
+  isConfig(e.serial) ? 'configuration (no light)' : isManual(e.serial) ? 'no serial (ISP)' : `serial ${e.serial}`;
 
 /** How a light is called: its nickname, or its model and serial. */
 export const lightLabel = (e: DbLight) => e.nickname || `${e.model} ${e.name} · ${serialText(e)}`;
