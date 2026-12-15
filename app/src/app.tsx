@@ -585,7 +585,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
           ToyKeeper's Anduril source for every release and light. · v{__VERSION__.replace(/\.0$/, '')}{__BUILD__ && ` (${__BUILD__})`}<br />
           Free software under the GNU GPL v3, provided as is, without warranty.<br />
           Includes zeroflow's anduril-webflasher widget (MIT licence); Anduril and the Loneoceans fork are GPL v3.</p>
-        <p class="dim small startcopy">December, 2026 © Kotarak</p>
+        <p class="dim small startcopy">December 2026 © Kotarak</p>
       </main>
     </div>
   );
@@ -661,10 +661,10 @@ function commitTime(iso: string): string {
 function AboutDialog(p: { onClose: () => void }) {
   return (
     <Modal title="About" cls="about" onClose={p.onClose}>
-      <p>Anduril EEPROM Reforge is a management and configuration utility for Anduril UI flashlights. It allows the user to read,
-        store, edit and write the EEPROM configurations. It offers an extensive set of tools for cataloging configurations in a
-        database, applying presets / templates to existing configuration and creating new configuration with a friendly and
-        easy to use interface.</p>
+      <p>Anduril EEPROM Reforge is a management and configuration utility for flashlights running the Anduril UI. It reads,
+        stores, edits and writes their EEPROM configurations. It offers an extensive set of tools: a database that keeps each
+        light's configuration and carries it over to new firmware releases, presets and templates for existing configurations,
+        and new configurations from any release, all in a friendly, easy-to-use interface.</p>
       <p class="small aboutver">Version {__VERSION__}{__BUILD_TIME__ && ` · ${commitTime(__BUILD_TIME__)}`}{__BUILD__ && ` · commit ${__BUILD__}`}<br />
         Tested with Microsoft Edge and Google Chrome for mobile and desktop</p>
       <p>© 2026 Kotarak</p>

@@ -38,7 +38,7 @@ h2 { font-size: 17px; margin: 0; }
 .btn:disabled { opacity: .45; cursor: default; }
 .btn:hover:not(:disabled) { filter: brightness(.96); }
 
-input[type=number], input[type=search], input:not([type]), select, .num {
+input[type=number], input[type=search], input[type=text], input:not([type]), select, .num {
   border: 1px solid var(--ctl); border-radius: 8px; padding: 8px 10px; background: #fff; }
 .num { width: 88px; }
 .changed { border-color: var(--chg) !important; background: #FFFAF3; }
