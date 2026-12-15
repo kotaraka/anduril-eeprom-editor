@@ -432,3 +432,6 @@ input.changed:not(:disabled) { background: #FFFAF3; }
 /* the buttons stay right-aligned, also when they wrap to their own line on a phone, so Update DB and Save DB
    never move when Load from DB comes and goes on their left */
 .dbbtns { margin-left: auto; justify-content: flex-end; flex-wrap: wrap; }
+/* start page: Update EEPROM from DB at the right end of the database buttons */
+.dbpanel .inline.wrap { display: flex; }
+.dbwritebtn { margin-left: auto; }
