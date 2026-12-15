@@ -1268,6 +1268,10 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
   const manualDoc = isManual(p.doc.serial);
   const docEntry = findLight(p.db, p.doc.serial);
   const [ispSame, setIspSame] = useState(true);
+  // write the document's calibration even to a light it didn't come from (to reset that light's own); off by default
+  const [writeCal, setWriteCal] = useState(false);
+  // the calibration settings that replaced the light's own on the last write
+  const [calReplaced, setCalReplaced] = useState<string[]>([]);
   // the light written to, for Store in DB / Add to DB afterwards: its serial, or the stored light it was confirmed to be
   const [target, setTarget] = useState<{ id: string | null; model: string } | null>(null);
   const [stored, setStored] = useState('');
@@ -1284,7 +1288,11 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
       setTarget({ id: serial ?? (same ? p.doc.serial! : null), model: r.model ?? b.target.model });
       // settings read from (or stored for) another light: this light keeps its own voltage and thermal calibration
       const other = !!p.doc.serial && !same;
-      const pl = planLightWrite(p.maps, b, p.doc.settings, r, { keep: other ? CALIBRATION : [] });
+      let pl = planLightWrite(p.maps, b, p.doc.settings, r, { keep: other ? CALIBRATION : [] });
+      // asked to write the calibration anyway: the settings it would have kept are replaced instead
+      const replaced = other && writeCal && pl.ok ? pl.kept : [];
+      if (replaced.length) pl = planLightWrite(p.maps, b, p.doc.settings, r);
+      setCalReplaced(replaced);
       if (!pl.ok) { setErr(pl.reason); setReport(pl.report ?? ''); return; }
       setPlan(pl);
       if (pl.problems.length) { setErr(`Not written: ${pl.problems.join('; ')}.`); return; }
@@ -1315,6 +1323,11 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
           <span>The connected light is <b>{docEntry ? lightLabel(docEntry) : 'the stored light these settings belong to'}</b> (it has no serial number to check):
             write its voltage and thermal calibration too. Untick for another light, which then keeps its own.</span></label>
       )}
+      {p.doc.serial && (
+        <label class="inline gap small ispsame"><input type="checkbox" checked={writeCal} onChange={(e) => setWriteCal((e.target as HTMLInputElement).checked)} />
+          <span>Also write voltage and thermal calibration (replaces this light's own){manualDoc ? ', also when it is another light' : ''}.
+            Normally a light these settings didn't come from keeps its own.</span></label>
+      )}
       <ul class="checks">
         <li class={marker ? 'ok' : 'bad'}>{marker ? '✓' : '✗'} Marker byte is 0xA5{marker ? '' : ` (it is 0x${(p.doc.marker ?? 0).toString(16).toUpperCase().padStart(2, '0')}: the light would ignore these settings; fix it on the Hex Editor tab)`}</li>
         <li class={probs.length ? 'bad' : 'ok'}>{probs.length ? `✗ ${probs.length} value${probs.length === 1 ? '' : 's'} out of range: ${probs.map((x) => metaFor(x.key).label).join(', ')}` : '✓ All values in range'}</li>
@@ -1323,9 +1336,11 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
       <div ref={box} class="lightbox">{!ready && !loadErr && <span class="dim small">Loading the flasher widget…</span>}</div>
       {(loadErr || err) && <p class="error">{loadErr || err}
         {report && <> <a href={report} target="_blank" rel="noopener noreferrer">Report this build</a> so the editor can learn it.</>}</p>}
-      {plan && (plan.convertedFrom || plan.layoutMode === 'advise' || plan.kept.length > 0) && (
+      {plan && (plan.convertedFrom || plan.layoutMode === 'advise' || plan.kept.length > 0 || calReplaced.length > 0) && (
         <div class="banner">
           {plan.kept.length > 0 && <>These settings didn't come from this light, so it keeps its own {plan.kept.map((k) => metaFor(k).label.toLowerCase()).join(' and ')}.<br /></>}
+          {calReplaced.length > 0 && <>As asked, this light's own {calReplaced.map((k) => metaFor(k).label.toLowerCase()).join(' and ')}
+            {calReplaced.length === 1 ? ' was' : ' were'} replaced with the values from these settings.<br /></>}
           {plan.convertedFrom && <>The light runs {relLabel(plan.build.release)}, so the settings were carried over from {relLabel(plan.convertedFrom.release)} by meaning
             {plan.lost.length ? `; ${plan.lost.length} could not be and stay as the light has them: ${plan.lost.join('; ')}` : ''}.<br /></>}
           {plan.layoutMode === 'advise' && <>The flasher doesn't know this firmware's settings ({plan.madeFor.model} {buildText(plan.madeFor.build)}), so it writes
