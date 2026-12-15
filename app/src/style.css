@@ -418,9 +418,9 @@ input.changed:not(:disabled) { background: #FFFAF3; }
 .readlog li { margin: 2px 0; }
 /* start page: Download offline version on the left, About on the right, the description under them */
 .startfoot { margin: 16px 0 0; }
-.startbtns { display: flex; align-items: center; gap: 12px; }
+.startbtns { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .startbtns a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items: center; }
-.aboutbtn { margin-left: auto; }
+.aboutbtn { min-width: 92px; text-align: center; }
 .startfoot p { margin: 12px 0 0; }
 .startfoot + .startcredit { margin-top: -8px; }
 .startcredit + .startcopy { margin-top: -28px; }

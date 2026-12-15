@@ -620,8 +620,8 @@ function DbNameDialog(p: { initial: string; saving: boolean; taken: string[]; on
 // named with the version's digits: 2.0.1 -> Anduril_EEPROM_Reforge_v201.zip (the deploy makes the same name)
 const OFFLINE_ZIP = `Anduril_EEPROM_Reforge_v${__VERSION__.replace(/\D/g, '')}.zip`;
 /**
- * The start page's last row: Download offline version (on the website only: the portable file is the
- * offline version) on the left, About on the right.
+ * The start page's last rows: About, then Download offline version under it (on the website only: the
+ * portable file is the offline version), both on the left.
  */
 function StartFoot() {
   const [size, setSize] = useState('');
@@ -637,8 +637,8 @@ function StartFoot() {
   return (
     <div class="startfoot small">
       <div class="startbtns">
-        {!__SINGLE__ && <a class="btn small" href={OFFLINE_ZIP} download={OFFLINE_ZIP}>Download offline version (ZIP{size && `, ${size}`})</a>}
         <button class="btn small aboutbtn" onClick={() => setAbout(true)}>About</button>
+        {!__SINGLE__ && <a class="btn small" href={OFFLINE_ZIP} download={OFFLINE_ZIP}>Download offline version (ZIP{size && `, ${size}`})</a>}
       </div>
       {!__SINGLE__ && <p class="dim">One HTML file with all the maps inside. Unzip it and open it in Chrome or Edge: it works without
         internet, reading and writing lights included.</p>}
