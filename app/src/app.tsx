@@ -2004,6 +2004,7 @@ function RawView(p: { doc: Doc; setDoc: (d: Doc) => void }) {
           <div style={{ marginTop: '6px' }}><button class="btn small" onClick={() => p.setDoc({ ...p.doc, marker: undefined })}>Restore 0xA5</button></div>
         </div>
       ) : <p class="dim small">Raw edits skip range checks. Values outside a setting's range are flagged when saving.</p>}
+      <p class="hexwarn">Proceed with caution! Changes here could cause erratic behavior and need for factory reset!</p>
     </section>
   );
 }

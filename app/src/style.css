@@ -435,3 +435,4 @@ input.changed:not(:disabled) { background: #FFFAF3; }
 /* start page: Update EEPROM from DB at the right end of the database buttons */
 .dbpanel .inline.wrap { display: flex; }
 .dbwritebtn { margin-left: auto; }
+.hexwarn { color: var(--accent); font-weight: 700; margin: 8px 0 0; }
