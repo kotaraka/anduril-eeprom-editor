@@ -9,6 +9,9 @@ import pkg from './package.json';
 // short commit of this build, shown after the version on the start screen
 let build = '';
 try { build = execSync('git rev-parse --short HEAD').toString().trim(); } catch { /* not a git checkout */ }
+// the commit's time (ISO 8601 with its offset), for the About box
+let buildTime = '';
+try { buildTime = execSync('git log -1 --format=%cI').toString().trim(); } catch { /* not a git checkout */ }
 
 // the bundled <anduril-light> widget; WIDGET_DEV points at a development build
 // with the widget's fake lights, for local tests only
@@ -22,7 +25,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: './',
     resolve: { alias: { '@anduril-light': widget } },
-    define: { __SINGLE__: JSON.stringify(single), __VERSION__: JSON.stringify(pkg.version), __BUILD__: JSON.stringify(build) },
+    define: { __SINGLE__: JSON.stringify(single), __VERSION__: JSON.stringify(pkg.version), __BUILD__: JSON.stringify(build), __BUILD_TIME__: JSON.stringify(buildTime) },
     plugins: [
       preact(),
       single

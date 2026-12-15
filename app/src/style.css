@@ -416,6 +416,16 @@ input.changed:not(:disabled) { background: #FFFAF3; }
 .readlog { margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; background: #FBFAF7; }
 .readlog ol { margin: 6px 0 0; padding-left: 22px; max-height: 180px; overflow: auto; }
 .readlog li { margin: 2px 0; }
-.offline { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 16px 0 0; }
-.offline + .startcredit { margin-top: -8px; }
-.offline a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items: center; }
+/* start page: Download offline version on the left, About on the right, the description under them */
+.startfoot { margin: 16px 0 0; }
+.startbtns { display: flex; align-items: center; gap: 12px; }
+.startbtns a.btn { text-decoration: none; color: inherit; display: inline-flex; align-items: center; }
+.aboutbtn { margin-left: auto; }
+.startfoot p { margin: 12px 0 0; }
+.startfoot + .startcredit { margin-top: -8px; }
+.startcredit + .startcopy { margin-top: -28px; }
+/* About: the memorial line sits small and very light in the bottom-right corner */
+.dialog.about { position: relative; padding-bottom: 44px; max-width: 620px; }
+.dialog.about p { line-height: 1.55; }
+.memorial { position: absolute; right: 18px; bottom: 12px; font-size: 11px; color: #CFC9C0; letter-spacing: 0.02em; }
+.aboutver { color: var(--ink2); line-height: 1.6; }

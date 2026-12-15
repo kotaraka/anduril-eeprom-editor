@@ -35,6 +35,7 @@ const acceptFor = (a: string) => (PHONE ? undefined : a);
 
 declare const __VERSION__: string;
 declare const __BUILD__: string;
+declare const __BUILD_TIME__: string;
 declare const __SINGLE__: boolean;
 
 // ---------- document model ----------
@@ -578,12 +579,13 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
               Clear recent</button>
           </section>
         )}
-        {!__SINGLE__ && <OfflineDownload />}
+        <StartFoot />
         <p class="dim small startcredit"><a href="https://zeroflow.github.io/anduril-webflasher/" target="_blank" rel="noopener noreferrer">Anduril Web Flasher</a> by Zeroflow<br />
           Files never leave this device. Maps are generated from
           ToyKeeper's Anduril source for every release and light. · v{__VERSION__.replace(/\.0$/, '')}{__BUILD__ && ` (${__BUILD__})`}<br />
           Free software under the GNU GPL v3, provided as is, without warranty.<br />
           Includes zeroflow's anduril-webflasher widget (MIT licence); Anduril and the Loneoceans fork are GPL v3.</p>
+        <p class="dim small startcopy">December, 2026 © Kotarak</p>
       </main>
     </div>
   );
@@ -617,9 +619,15 @@ function DbNameDialog(p: { initial: string; saving: boolean; taken: string[]; on
 /** The site's offline version: the portable single file, zipped by the deploy (about 8 times smaller than the HTML). */
 // named with the version's digits: 2.0.1 -> Anduril_EEPROM_Reforge_v201.zip (the deploy makes the same name)
 const OFFLINE_ZIP = `Anduril_EEPROM_Reforge_v${__VERSION__.replace(/\D/g, '')}.zip`;
-function OfflineDownload() {
+/**
+ * The start page's last row: Download offline version (on the website only: the portable file is the
+ * offline version) on the left, About on the right.
+ */
+function StartFoot() {
   const [size, setSize] = useState('');
+  const [about, setAbout] = useState(false);
   useEffect(() => {
+    if (__SINGLE__) return;
     // its size, when the site is reachable (the deploy makes the file, so the build can't know it)
     fetch(OFFLINE_ZIP, { method: 'HEAD', cache: 'no-store' }).then((r) => {
       const n = Number(r.headers.get('content-length'));
@@ -627,11 +635,41 @@ function OfflineDownload() {
     }).catch(() => { /* offline: the link still works once back online */ });
   }, []);
   return (
-    <p class="small offline">
-      <a class="btn small" href={OFFLINE_ZIP} download={OFFLINE_ZIP}>Download offline version (ZIP{size && `, ${size}`})</a>
-      <span class="dim">One HTML file with all the maps inside. Unzip it and open it in Chrome or Edge: it works without
-        internet, reading and writing lights included.</span>
-    </p>
+    <div class="startfoot small">
+      <div class="startbtns">
+        {!__SINGLE__ && <a class="btn small" href={OFFLINE_ZIP} download={OFFLINE_ZIP}>Download offline version (ZIP{size && `, ${size}`})</a>}
+        <button class="btn small aboutbtn" onClick={() => setAbout(true)}>About</button>
+      </div>
+      {!__SINGLE__ && <p class="dim">One HTML file with all the maps inside. Unzip it and open it in Chrome or Edge: it works without
+        internet, reading and writing lights included.</p>}
+      {about && <AboutDialog onClose={() => setAbout(false)} />}
+    </div>
+  );
+}
+
+/** A commit time as the reader's local date and time with their time zone: "2026-12-15 05:41 EST". */
+function commitTime(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  const two = (n: number) => String(n).padStart(2, '0');
+  let tz = '';
+  try { tz = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(d).find((x) => x.type === 'timeZoneName')?.value ?? ''; }
+  catch { /* no time zone name */ }
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}${tz ? ' ' + tz : ''}`;
+}
+
+function AboutDialog(p: { onClose: () => void }) {
+  return (
+    <Modal title="About" cls="about" onClose={p.onClose}>
+      <p>Anduril EEPROM Reforge is a management and configuration utility for Anduril UI flashlights. It allows the user to read,
+        store, edit and write the EEPROM configurations. It offers an extensive set of tools for cataloging configurations in a
+        database, applying presets / templates to existing configuration and creating new configuration with a friendly and
+        easy to use interface.</p>
+      <p class="small aboutver">Version {__VERSION__}{__BUILD_TIME__ && ` · ${commitTime(__BUILD_TIME__)}`}{__BUILD__ && ` · commit ${__BUILD__}`}<br />
+        Tested with Microsoft Edge and Google Chrome for mobile and desktop</p>
+      <p>© 2026 Kotarak</p>
+      <span class="memorial">In Memory of Spotty The Cat</span>
+    </Modal>
   );
 }
 
@@ -2248,7 +2286,7 @@ function ApplyPresetDialog(p: { maps: MapFile; doc: Doc; preset: PresetFile; fil
   );
 }
 
-function Modal(p: { title: string; onClose: () => void; children: ComponentChildren }) {
+function Modal(p: { title: string; onClose: () => void; children: ComponentChildren; cls?: string }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') p.onClose(); };
     addEventListener('keydown', k);
@@ -2256,7 +2294,7 @@ function Modal(p: { title: string; onClose: () => void; children: ComponentChild
   }, []);
   return (
     <div class="scrim" onClick={(e) => { if (e.target === e.currentTarget) p.onClose(); }}>
-      <div class="dialog wide" role="dialog" aria-label={p.title}>
+      <div class={'dialog wide' + (p.cls ? ' ' + p.cls : '')} role="dialog" aria-label={p.title}>
         <div class="inline between"><h1>{p.title}</h1><button class="x" aria-label="Close" onClick={p.onClose}>×</button></div>
         {p.children}
       </div>
