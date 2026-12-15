@@ -49,8 +49,10 @@ Everything runs in the browser. Files never leave the device.
 
 - Hosted: GitHub Pages for this repo. It installs as an app on Android
   (Add to Home screen) and on desktop Chrome or Edge, and works offline.
-- Portable: download `anduril-eeprom-editor.html` from the site (or the build
-  artifact) and open it from anywhere. All maps are inside the file.
+- Portable: **Download offline version** on the start page gives a ZIP (about 130 KB)
+  with one HTML file; unzip it and open it from anywhere. All maps are inside the file,
+  and reading and writing lights works from it too (Chrome or Edge). Each GitHub release
+  also has the file, as HTML and as ZIP.
 
 Reading and writing a light works in Chrome or Edge on a computer, and in
 Chrome on Android with a CH340-based UPDI adapter on a USB OTG cable. iPhones

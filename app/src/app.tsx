@@ -35,6 +35,7 @@ const acceptFor = (a: string) => (PHONE ? undefined : a);
 
 declare const __VERSION__: string;
 declare const __BUILD__: string;
+declare const __SINGLE__: boolean;
 
 // ---------- document model ----------
 
@@ -557,6 +558,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
               Clear recent</button>
           </section>
         )}
+        {!__SINGLE__ && <OfflineDownload />}
         <p class="dim small startcredit"><a href="https://zeroflow.github.io/anduril-webflasher/" target="_blank" rel="noopener noreferrer">Anduril Web Flasher</a> by Zeroflow<br />
           Files never leave this device. Maps are generated from
           ToyKeeper's Anduril source for every release and light. · v{__VERSION__.replace(/\.0$/, '')}{__BUILD__ && ` (${__BUILD__})`}<br />
@@ -564,6 +566,27 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
           Includes zeroflow's anduril-webflasher widget (MIT licence); Anduril and the Loneoceans fork are GPL v3.</p>
       </main>
     </div>
+  );
+}
+
+/** The site's offline version: the portable single file, zipped by the deploy (about 8 times smaller than the HTML). */
+// named with the version's digits: 2.0.1 -> Anduril_EEPROM_Reforge_v201.zip (the deploy makes the same name)
+const OFFLINE_ZIP = `Anduril_EEPROM_Reforge_v${__VERSION__.replace(/\D/g, '')}.zip`;
+function OfflineDownload() {
+  const [size, setSize] = useState('');
+  useEffect(() => {
+    // its size, when the site is reachable (the deploy makes the file, so the build can't know it)
+    fetch(OFFLINE_ZIP, { method: 'HEAD', cache: 'no-store' }).then((r) => {
+      const n = Number(r.headers.get('content-length'));
+      if (r.ok && n > 0) setSize(`${Math.round(n / 1024)} KB`);
+    }).catch(() => { /* offline: the link still works once back online */ });
+  }, []);
+  return (
+    <p class="small offline">
+      <a class="btn small" href={OFFLINE_ZIP} download={OFFLINE_ZIP}>Download offline version (ZIP{size && `, ${size}`})</a>
+      <span class="dim">One HTML file with all the maps inside. Unzip it and open it in Chrome or Edge: it works without
+        internet, reading and writing lights included.</span>
+    </p>
   );
 }
 

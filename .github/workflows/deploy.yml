@@ -42,7 +42,22 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Add the portable single-file build to the site
-        run: cp dist-single/index.html dist/anduril-eeprom-editor.html
+        run: |
+          cp dist-single/index.html dist/anduril-eeprom-editor.html
+          # and zipped, for the start page's download link: about 8 times smaller, and browsers save a .zip
+          # instead of opening it. Inside: the file named with the version, as on the GitHub releases.
+          # Zip name: the version's digits (2.0.1 -> Anduril_EEPROM_Reforge_v201.zip), as the start page links it.
+          VER=$(node -p "require('./package.json').version")
+          python3 - "$VER" <<'PY'
+          import sys, zipfile
+          ver = sys.argv[1]
+          short = ver[:-2] if ver.endswith('.0') else ver
+          name = f"anduril-eeprom-reforge-v{short}.html"
+          zipname = f"dist/Anduril_EEPROM_Reforge_v{''.join(c for c in ver if c.isdigit())}.zip"
+          with zipfile.ZipFile(zipname, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+              z.write('dist-single/index.html', name)
+          print(zipname, 'holds', name)
+          PY
       - uses: actions/upload-artifact@v6
         with:
           name: anduril-eeprom-editor-portable

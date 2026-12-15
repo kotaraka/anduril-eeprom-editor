@@ -48,6 +48,8 @@ export default defineConfig(({ mode }) => {
               // the widget's catalog is large: kept after first use instead of up front
               globIgnores: ['catalog/**'],
               maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+              // the offline downloads are added after the build: never answer them with the app's page
+              navigateFallbackDenylist: [/\/anduril[-_]eeprom[-_][^/]*\.(html|zip)$/i],
               runtimeCaching: [{
                 urlPattern: ({ url }) => url.pathname.includes('/catalog/'),
                 handler: 'StaleWhileRevalidate',
