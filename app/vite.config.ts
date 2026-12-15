@@ -28,6 +28,15 @@ export default defineConfig(({ mode }) => {
     define: { __SINGLE__: JSON.stringify(single), __VERSION__: JSON.stringify(pkg.version), __BUILD__: JSON.stringify(build), __BUILD_TIME__: JSON.stringify(buildTime) },
     plugins: [
       preact(),
+      // visit counter (GoatCounter, no cookies): hosted site only, never the portable file
+      ...(single ? [] : [{
+        name: 'goatcounter',
+        transformIndexHtml: () => [{
+          tag: 'script',
+          attrs: { 'data-goatcounter': 'https://kotarak.goatcounter.com/count', async: true, src: '//gc.zgo.at/count.js' },
+          injectTo: 'body' as const,
+        }],
+      }]),
       single
         ? viteSingleFile()
         : VitePWA({
