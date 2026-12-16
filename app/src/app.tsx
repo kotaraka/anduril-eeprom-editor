@@ -1839,7 +1839,8 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
             return (
               <>
               <button class={'tab raw' + (cur === 'raw' ? ' on' : '')} onClick={() => setTab('raw')}><span class="tablabel"><TabIcon id="raw" />Hex Editor</span>
-                <span class="badge rawbadge">{total > 0 ? total : ''}</span></button>
+                <span>{!markerOk(doc) && <span class="badge errb" title="marker byte isn't 0xA5: the light would ignore these settings">!</span>}
+                <span class="badge rawbadge">{total > 0 ? total : ''}</span></span></button>
               {/* not part of the tab, so it isn't highlighted with it */}
               <div class="rawline"><span class="rawchanged">changed from default</span>
                 <span class="badge" title="settings changed from default, all tabs">{total}</span></div>
