@@ -22,13 +22,16 @@ jobs:
         image: ['debian:trixie', 'debian:bookworm', 'ubuntu:22.04', 'ubuntu:24.04', 'ubuntu:26.04']
     runs-on: ubuntu-latest
     container: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v6
       - name: Toolchain
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y gcc-avr avr-libc binutils-avr git curl unzip python3 perl ca-certificates
           git config --global --add safe.directory '*'
+      - uses: actions/checkout@v6
           avr-gcc --version | head -1
       - name: Device packs
         run: |
