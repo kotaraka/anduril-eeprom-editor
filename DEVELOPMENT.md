@@ -4,11 +4,12 @@ Working notes for picking the project up again: where things stand, how the
 pieces fit, the firmware details the UI depends on, and what is still open.
 
 Site: https://kotaraka.github.io/anduril-eeprom-editor/  
-Version: 2.1.0 (`app/package.json`). The app shows it on the start screen.
+Version: 2.1.1 (`app/package.json`). The app shows it on the start screen.
 Tags with releases (portable HTML attached): `v1.1` (before presets), `v1.2` (presets), `v1.5` (read from light),
 `v1.6` (widget bundled from the fork, own catalog), `v1.7` (Reforge name, Android widget), `v1.7.1` (write converts
 by meaning when only meanings differ), `v2.0` (light database), `v2.0.1` (Update DB after switching release, New Read), `v2.1.0` (maps for the 2023 releases
-before r2023-12-03, Hex Editor custom length, voltage correction steps per release, visit counter). 1.x is the line without the database.
+before r2023-12-03, Hex Editor custom length, voltage correction steps per release, visit counter), `v2.1.1`
+(start page icons and label, model-first Save names, firmware .hex files refused on open). 1.x is the line without the database.
 
 ## Status (2026-12-12)
 
