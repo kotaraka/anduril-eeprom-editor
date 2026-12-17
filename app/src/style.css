@@ -452,3 +452,9 @@ table.hex td.cust.chg { background: var(--accent-bg); }
 .dbhead { padding-right: 40px; }
 .startlabel { font-size: 15px; font-weight: 600; margin: 0 0 -12px; }   /* sits 10px above the cards */
 .fwcard { width: 100%; }   /* the long One-click firmware update button under the database panel */
+.fwactions { margin-top: 12px; align-items: center; }
+.fwreview p { margin: 6px 0; }
+.fwlog { width: 100%; border-collapse: collapse; margin-top: 14px; }
+.fwlog th, .fwlog td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line2); }
+.fwlog tr.failed b { color: #B91C1C; }
+.fwlog tr.updated b, .fwlog tr.current b { color: #15803D; }

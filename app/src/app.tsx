@@ -22,6 +22,7 @@ import { DB_EXT, DbError, dbFileName, dbText, diffFromEntry, entryElsewhere, ent
 import { askFilePermission, canRemember, filePermission, forgetFile, rememberFile, rememberedFile, type RememberedFile } from './core/handle-store';
 import { FieldEditor, RampGroup } from './fields';
 import { TabIcon } from './icons';
+import { firmwareIndex, planUpdate, type FirmwareIndex, type UpdatePlan } from './core/update';
 
 // Phone file pickers grey out files whose extension they have no type for
 // (.hex, .eep, .prst), with an accept list and with showOpenFilePicker (Chrome
@@ -487,7 +488,8 @@ export function App() {
         taken={[db?.origin === 'file' ? db.name : null, remembered?.name ?? null].filter((x): x is string => !!x)}
         onCancel={() => setNameAsk(null)}
         onOk={(name) => { const then = nameAsk.then; setNameAsk(null); if (then === 'new') startDb(name); else void saveDb(name); }} />}
-      {screen.id === 'fwupdate' && <FirmwareUpdate onClose={() => setScreen({ id: 'start' })} />}
+      {screen.id === 'fwupdate' && <FirmwareUpdate maps={maps} db={db?.data ?? null} onClose={() => setScreen({ id: 'start' })}
+        onStore={(e) => updateDb((x) => putLight(x, e))} dbDirty={!!db?.dirty} dbName={db?.name ?? null} onSaveDb={() => saveDb()} />}
       {screen.id === 'dbwrite' && db && <DbWrite maps={maps} db={db.data} onClose={() => setScreen({ id: 'start' })}
         onOpen={(d) => openDoc(d)} onStore={(e) => updateDb((x) => putLight(x, e))}
         dbDirty={db.dirty} dbName={db.name} onSaveDb={() => saveDb()} />}
@@ -896,7 +898,14 @@ interface LightElement extends HTMLElement {
   read(o?: unknown): Promise<LightRead>;
   writeEeprom(o: { eeprom: string | Uint8Array; madeFor: { model: string; build: string }; note?: string;
     version?: 'strict' | 'warn'; layoutMode?: 'enforce' | 'advise' | 'skip'; require?: { serial?: string } }): Promise<EepromWriteResult>;
+  flash(o: { source: { build: string; model?: string }; hexMode?: 'enforce' | 'advise' | 'skip';
+    eeprom?: { bytes: string | Uint8Array; layoutMode?: 'enforce' | 'advise' | 'skip' }; require?: { serial?: string } }): Promise<FlashResult>;
+  retry(): Promise<FlashResult>;
+  keepBackup?: ((b: { zip: () => Uint8Array; zipName: string }) => Promise<string>) | null;
 }
+/** What the widget's flash() resolves with (the parts Reforge uses). */
+interface FlashResult { model: string | null; build: string | null; name: string | null; flashVerified: boolean;
+  settings?: { layoutChecked: boolean; layoutWarnings: string[]; eeprom: Uint8Array } }
 
 // One element for the whole session: moving it keeps its connection and backup,
 // removing it from the page would end them.
@@ -1129,16 +1138,214 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
 /** Start page: read a light, find it in the database by serial and write its stored settings to it. */
 // ---------- one-click firmware update ----------
 
-function FirmwareUpdate(p: { onClose: () => void }) {
+/** The firmware Reforge's catalog can flash, from its release manifests (fetched once per session). */
+let fwIndex: Promise<FirmwareIndex> | null = null;
+function loadFirmwareIndex(): Promise<FirmwareIndex> {
+  fwIndex ??= (async () => {
+    const base = catalogBase();
+    const idx = await (await fetch(base + 'releases.json', { cache: 'no-cache' })).json() as { releases: { tag: string; hexCount?: number; manifest: string }[] };
+    const withHex = idx.releases.filter((r) => (r.hexCount ?? 0) > 0);
+    const manifests = await Promise.all(withHex.map(async (r) => ({ tag: r.tag, ...(await (await fetch(base + r.manifest, { cache: 'no-cache' })).json()) })));
+    return firmwareIndex(manifests);
+  })();
+  fwIndex.catch(() => { fwIndex = null; });
+  return fwIndex;
+}
+
+type UpdateRow = { light: string; serial: string | null; from: string; to: string;
+  status: 'updated' | 'current' | 'skipped' | 'cancelled' | 'failed'; note: string; backup?: { url: string; name: string } };
+type Planned = Extract<UpdatePlan, { ok: true }>;
+
+function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => void; onStore: (e: DbLight) => void;
+  dbDirty: boolean; dbName: string | null; onSaveDb: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const { ready, loadErr } = useLightWidget(box);
+  const [fw, setFw] = useState<FirmwareIndex | null>(null);
+  const [fwErr, setFwErr] = useState('');
+  const [step, setStep] = useState<'idle' | 'reading' | 'review' | 'flashing' | 'failed'>('idle');
+  const [cur, setCur] = useState<{ r: LightRead; plan: Planned } | null>(null);
+  const [err, setErr] = useState('');
+  const [log, setLog] = useState<UpdateRow[]>([]);
+  const [addDb, setAddDb] = useState(true);
+  const backup = useRef<{ url: string; name: string } | null>(null);
+  const supported = 'serial' in navigator || 'usb' in navigator;
+  useClearOnReconnect(() => setErr(''), step === 'reading' || step === 'flashing');
+
+  useEffect(() => {
+    loadFirmwareIndex().then(setFw, () => setFwErr('Could not read Reforge\'s firmware catalog, so nothing can be updated. Check the connection and open this screen again.'));
+    // keep every backup the flasher reads; the one taken before a flash goes into that light's log row.
+    // Set once the widget is defined: set before, it would sit on the element and hide the widget's own setter.
+    const el = lightElement();
+    let live = true;
+    loadWidget().then(() => {
+      if (!live) return;
+      el.keepBackup = async ({ zip, zipName }) => {
+        backup.current = { url: URL.createObjectURL(new Blob([zip() as Uint8Array<ArrayBuffer>], { type: 'application/zip' })), name: zipName };
+        return 'kept by Reforge';
+      };
+    }, () => { /* the widget's own error shows */ });
+    return () => { live = false; el.keepBackup = null; };
+  }, []);
+
+  const lightName = (r: LightRead, plan?: Planned) => plan?.from.target.name ?? r.name ?? r.model ?? 'light';
+  const add = (row: UpdateRow) => setLog((l) => [...l, row]);
+  const storeOk = (r: LightRead) => addDb && !!p.db && !!lightSerial(r);
+
+  /** Read the light in the adapter, plan its update, and flash it right away when there is nothing to accept first. */
+  const update = async () => {
+    if (!fw) return;
+    setErr(''); setCur(null); setStep('reading');
+    let r: LightRead;
+    try {
+      // a fresh read for every light: the widget reuses its last reading for "the same light"
+      try { await (lightElement() as unknown as { session?: { startOver?: () => Promise<void> } }).session?.startOver?.(); } catch { /* reads anyway */ }
+      backup.current = null;
+      r = await lightElement().read();
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code !== 'cancelled' && code !== 'no-adapter') setErr((e as Error).message || String(e));
+      setStep('idle');
+      return;
+    }
+    const serial = lightSerial(r);
+    // a light that never saved settings takes its database entry, when the database knows it
+    const e = serial ? findLight(p.db, serial) : null;
+    const home = e && entryHome(p.maps, e);
+    const plan = planUpdate(p.maps, r, fw, home && e ? { build: home, settings: e.settings } : undefined);
+    if (!plan.ok) {
+      add({ light: r.name ?? r.model ?? 'light', serial, from: buildText(r.build), to: '', status: 'skipped', note: plan.reason });
+      setStep('idle');
+      return;
+    }
+    if (plan.upToDate) {
+      if (storeOk(r)) p.onStore(entryFor(plan.to, plan.settings, serial!, e?.nickname));
+      add({ light: lightName(r, plan), serial, from: relShort(plan.from.release), to: relShort(plan.to.release), status: 'current',
+        note: 'Already on the newest official release; nothing flashed.' + (storeOk(r) ? ' Kept in the database.' : '') });
+      setStep('idle');
+      return;
+    }
+    setCur({ r, plan });
+    if (plan.confirm.length || plan.losses.length) { setStep('review'); return; }
+    await flash(r, plan);
+  };
+
+  const finish = (r: LightRead, plan: Planned) => {
+    const serial = lightSerial(r);
+    const stored = storeOk(r);
+    if (stored) p.onStore(entryFor(plan.to, plan.settings, serial!, findLight(p.db, serial!)?.nickname));
+    const fresh = Object.values(plan.fresh).filter((f) => f.kind === 'new').length;
+    add({ light: lightName(r, plan), serial, from: relShort(plan.from.release), to: relShort(plan.to.release), status: 'updated',
+      note: [plan.blank ? (plan.fromFallback ? 'The light had no saved settings: its database entry was written.' : 'The light had no saved settings: it starts on the defaults.') : 'Settings carried over.',
+        fresh ? `${fresh} new setting${fresh === 1 ? '' : 's'} at the default.` : '',
+        plan.losses.length ? `${plan.losses.length} could not be carried over as they were.` : '',
+        stored ? 'Saved in the database.' : addDb && p.db && !serial ? 'Not added to the database: the light has no serial number.' : ''].filter(Boolean).join(' '),
+      backup: backup.current ?? undefined });
+    setCur(null);
+    setStep('idle');
+  };
+  const failed = (r: LightRead, plan: Planned, e: unknown) => {
+    const x = e as { code?: string; message?: string; detail?: { retry?: boolean; stage?: string } };
+    if (x.code === 'cancelled') {
+      add({ light: lightName(r, plan), serial: lightSerial(r), from: relShort(plan.from.release), to: relShort(plan.to.release), status: 'cancelled',
+        note: 'Cancelled in the flasher; nothing was changed.' });
+      setCur(null); setStep('idle');
+      return;
+    }
+    setErr(x.message || String(e));
+    if (x.detail?.retry) { setStep('failed'); return; }   // the light is half-way: retry on the same light
+    add({ light: lightName(r, plan), serial: lightSerial(r), from: relShort(plan.from.release), to: relShort(plan.to.release), status: 'failed',
+      note: x.message || String(e), backup: backup.current ?? undefined });
+    setCur(null); setStep('idle');
+  };
+  const flash = async (r: LightRead, plan: Planned) => {
+    setStep('flashing');
+    const serial = lightSerial(r);
+    try {
+      await lightElement().flash({ source: plan.source, hexMode: 'enforce',
+        eeprom: { bytes: plan.eeprom, layoutMode: plan.layoutMode }, ...(serial ? { require: { serial } } : {}) });
+      finish(r, plan);
+    } catch (e) { failed(r, plan, e); }
+  };
+  const retry = async () => {
+    if (!cur) return;
+    setErr(''); setStep('flashing');
+    try { await lightElement().retry(); finish(cur.r, cur.plan); } catch (e) { failed(cur.r, cur.plan, e); }
+  };
+  const giveUp = () => {
+    if (!cur) return;
+    add({ light: lightName(cur.r, cur.plan), serial: lightSerial(cur.r), from: relShort(cur.plan.from.release), to: relShort(cur.plan.to.release),
+      status: 'failed', note: 'The flash failed and was not retried. If the light stays dark, restore its backup ZIP on the flasher page.',
+      backup: backup.current ?? undefined });
+    setCur(null); setErr(''); setStep('idle');
+  };
+
+  const busy = step === 'reading' || step === 'flashing';
+  const plan = cur?.plan;
+  const STATUS: Record<UpdateRow['status'], string> = { updated: '✓ updated', current: '✓ up to date', skipped: '– skipped', cancelled: '– cancelled', failed: '✗ failed' };
   return (
     <div class="page center">
       <div class="dialog wide">
         <h1>One-click firmware update</h1>
+        <p class="mobilenote">{PHONE ? 'On Android, use Chrome with a CH340-based UPDI adapter (USB ID 1A86:7523) on a USB OTG cable.' : 'Chrome for Android is supported.'}</p>
         <p class="dim">Connect a light and press <b>Update this light</b>. Reforge reads it, picks ToyKeeper's newest official release
-          for it, carries its settings over to that release and hands both to the flasher, which flashes the firmware, writes the
-          settings and checks them, after one press of its <b>flash</b> key.</p>
-        <p class="dim small">This screen is being built on the dev-2.1.3 branch.</p>
-        <div class="inline gap"><button class="btn" onClick={p.onClose}>Back</button></div>
+          for it and carries its settings over to that release, calibration included; settings new in that release start at their
+          defaults. The flasher then asks once: press its <b>flash</b> key, and it flashes the firmware, writes the settings and checks
+          both. Then connect the next light and press <b>Update this light</b> again.</p>
+        <p class="dim firstuse">When using the feature for the first time in a session, use the buttons inside the widget first, to select device and port.</p>
+        {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge.</div>}
+        {fwErr && <p class="error">{fwErr}</p>}
+        <div ref={box} class="lightbox">{!ready && !loadErr && <span class="dim small">Loading the flasher widget…</span>}</div>
+        {(loadErr || err) && <p class="error">{loadErr || err}</p>}
+
+        {step === 'review' && plan && cur && (
+          <div class="banner fwreview">
+            <b>{lightName(cur.r, plan)}: {relShort(plan.from.release)} → {relShort(plan.to.release)}</b>
+            {plan.confirm.map((c) => <p key={c}>{c}</p>)}
+            {plan.losses.length > 0 && <>
+              <p>These settings could not be carried over as they were; the new release's defaults are used for them:</p>
+              <ul class="small">{plan.losses.map((l) => <li key={l.key + l.message}>{l.message}</li>)}</ul>
+            </>}
+            <div class="inline gap">
+              <button class="btn primary" onClick={() => flash(cur.r, plan)}>Continue</button>
+              <button class="btn" onClick={() => { add({ light: lightName(cur.r, plan), serial: lightSerial(cur.r), from: relShort(plan.from.release),
+                to: relShort(plan.to.release), status: 'cancelled', note: 'Cancelled before flashing; nothing was changed.' }); setCur(null); setStep('idle'); }}>Cancel</button>
+            </div>
+          </div>
+        )}
+        {step === 'failed' && cur && (
+          <div class="banner">
+            <p>The update of {lightName(cur.r, cur.plan)} did not finish. Reconnect the same light if needed and press <b>Retry</b>.
+              If the light stays dark, restore its backup ZIP on the flasher page.</p>
+            <div class="inline gap">
+              <button class="btn primary" onClick={retry}>Retry</button>
+              <button class="btn" onClick={giveUp}>Stop</button>
+            </div>
+          </div>
+        )}
+
+        <div class="inline gap wrap fwactions">
+          <button class="btn primary" disabled={!fw || !ready || busy || step === 'review' || step === 'failed'} onClick={update}>
+            {step === 'reading' ? 'Reading…' : step === 'flashing' ? 'Flashing…' : 'Update this light'}</button>
+          <label class="check small"><input type="checkbox" checked={addDb && !!p.db} disabled={!p.db} onChange={(e) => setAddDb((e.target as HTMLInputElement).checked)} />
+            {p.db ? `Keep each updated light in the database (${p.dbName ?? 'open database'})` : 'Open a database on the start page to keep updated lights in it'}</label>
+          {p.db && p.dbDirty && <button class="btn primary" onClick={p.onSaveDb}>Save DB</button>}
+          <button class="btn" disabled={busy} onClick={p.onClose}>Back</button>
+        </div>
+
+        {log.length > 0 && (
+          <table class="fwlog small">
+            <thead><tr><th>Light</th><th>From → to</th><th>Result</th><th></th></tr></thead>
+            <tbody>{log.map((x, i) => (
+              <tr key={i} class={x.status}>
+                <td>{x.light}{x.serial && <div class="dim mono">{x.serial}</div>}</td>
+                <td class="mono">{x.from}{x.to && ` → ${x.to}`}</td>
+                <td><b>{STATUS[x.status]}</b><div class="dim">{x.note}</div></td>
+                <td>{x.backup && <a href={x.backup.url} download={x.backup.name}>backup ZIP</a>}</td>
+              </tr>))}
+            </tbody>
+          </table>
+        )}
+        <LightCredit />
       </div>
     </div>
   );
