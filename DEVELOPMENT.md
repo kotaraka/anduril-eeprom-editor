@@ -3,7 +3,7 @@
 Working notes for picking the project up again: where things stand, how the
 pieces fit, the firmware details the UI depends on, and what is still open.
 
-Site: https://kotaraka.github.io/anduril-eeprom-editor/  
+Site: https://reforge.kotarak.net/ (custom domain; https://kotaraka.github.io/anduril-eeprom-editor/ redirects to it)  
 Version: 2.1.2 (`app/package.json`). The app shows it on the start screen.
 Tags with releases (portable HTML attached): `v1.1` (before presets), `v1.2` (presets), `v1.5` (read from light),
 `v1.6` (widget bundled from the fork, own catalog), `v1.7` (Reforge name, Android widget), `v1.7.1` (write converts

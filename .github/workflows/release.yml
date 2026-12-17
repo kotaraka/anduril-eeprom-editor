@@ -56,7 +56,7 @@ jobs:
           for f in forks:
               print(f"Unofficial: {f['label']}, commit {f['commit']} ({f['date']}), {len(f['targets'])} lights.")
           print(f"Lights: {sum(len(r['targets']) for r in d['releases'])} builds.\n")
-          print("Hosted version: https://kotaraka.github.io/anduril-eeprom-editor/")
+          print("Hosted version: https://reforge.kotarak.net/")
           PY
       - name: Publish
         run: |
