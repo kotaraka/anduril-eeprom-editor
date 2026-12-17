@@ -281,3 +281,29 @@ describe('a Loneoceans commit newer than the maps', () => {
     expect(u).not.toMatch(/SECRET1/);
   });
 });
+
+describe('custom length bytes', () => {
+  const b = findBuild(maps, 'r2026-12-11', '0113')!;
+  const end = b.base + b.configSize;
+  it('are written as they are, past the map, and switch the flasher to advise', () => {
+    const r = light(b);
+    const bytes = r.eeprom.slice(); bytes[end] = 0x42; bytes[end + 1] = 0x43;
+    const pl = planLightWrite(maps, b, defaultSettings(b), r, { custom: { bytes, from: end, to: end + 4 } });
+    if (!pl.ok) throw new Error(pl.reason);
+    expect(pl.custom).toEqual({ from: end, to: end + 4, changed: 2, dropped: false });
+    expect(pl.layoutMode).toBe('advise');
+    expect(parseHex(pl.eeprom).bytes[end]).toBe(0x42);
+    const same = planLightWrite(maps, b, defaultSettings(b), r, { custom: { bytes: r.eeprom, from: end, to: end + 4 } });
+    if (!same.ok) throw new Error(same.reason);
+    expect(same.layoutMode).toBe('enforce');
+    expect(same.custom?.changed).toBe(0);
+  });
+  it('are left out when the light runs another release', () => {
+    const old = findBuild(maps, 'r2025-07-07', '0113')!;
+    const r = light(old);
+    const pl = planLightWrite(maps, b, defaultSettings(b), r, { custom: { bytes: r.eeprom, from: end, to: end + 4 } });
+    if (!pl.ok) throw new Error(pl.reason);
+    expect(pl.custom?.dropped).toBe(true);
+    expect(pl.layoutMode).toBe('enforce');
+  });
+});

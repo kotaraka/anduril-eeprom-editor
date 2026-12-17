@@ -436,3 +436,10 @@ input.changed:not(:disabled) { background: #FFFAF3; }
 .dbpanel .inline.wrap { display: flex; }
 .dbwritebtn { margin-left: auto; }
 .hexwarn { color: var(--accent); font-weight: 700; margin: 8px 0 0; }
+table.hex td.out { cursor: default; }
+table.hex td.cust { background: #FFF7E6; }
+table.hex td.cust.chg { background: var(--accent-bg); }
+.customlen { margin-top: 10px; align-items: center; }
+.customlen input.num { width: 90px; }
+.customlen input.num:disabled { background: #F3F2EF; color: #A8A29E; }
+.checks .warn { color: #B45309; }

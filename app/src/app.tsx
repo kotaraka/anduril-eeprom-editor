@@ -52,6 +52,9 @@ interface Doc {
   note?: string;     // one-line info banner, e.g. about where the file came from
   blankLight?: boolean; // read from a light with no 0xA5 marker; the note goes once it is written
   serial?: string;     // read from this light (its MCU serial), for the light database
+  // "Allow custom length" on the Hex Editor tab: bytes editable from the marker on (len, decimal, at least the
+  // map's own length), and the image as it was when it was ticked, to put back what is untouched or unticked
+  custom?: { len: number; orig: Uint8Array };
 }
 
 // ---------- light database file ----------
@@ -79,6 +82,21 @@ function docImage(d: Doc): Uint8Array {
   return img;
 }
 const markerOk = (d: Doc) => d.marker === undefined || d.marker === 0xa5;
+/** the map's own length: the marker and the settings after it */
+const mapLen = (b: Build) => b.configSize + 1;
+/** a document without its custom length: bytes past the map go back to what they were before it was allowed */
+function dropCustom(d: Doc): Doc {
+  if (!d.custom) return d;
+  const img = docImage(d), end = d.build.base + d.build.configSize;
+  for (let a = end; a < img.length && a < d.custom.orig.length; a++) img[a] = d.custom.orig[a];
+  return { ...d, image: img, custom: undefined };
+}
+/** the custom bytes past the map that will be written, as [from, to) addresses, or null */
+function customRange(d: Doc): { from: number; to: number } | null {
+  if (!d.custom || d.custom.len <= mapLen(d.build)) return null;
+  const from = d.build.base + d.build.configSize;
+  return { from, to: d.build.base - 1 + d.custom.len };
+}
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -883,6 +901,7 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  useClearOnReconnect(() => setErr(''), busy);
   const [res, setRes] = useState<{ r: LightRead; id: Identified } | null>(null);
   const supported = 'serial' in navigator || 'usb' in navigator;
   const pending = useRef(false);
@@ -1086,6 +1105,7 @@ function DbWrite(p: { maps: MapFile; db: LightDb; onClose: () => void; onOpen: (
   const { ready, loadErr } = useLightWidget(box);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  useClearOnReconnect(() => setErr(''), busy);
   const [found, setFound] = useState<{ r: LightRead; e: DbLight; plan: Extract<LightWritePlan, { ok: true }>; fresh: string[] } | null>(null);
   const [done, setDone] = useState<EepromWriteResult | null>(null);
   const supported = 'serial' in navigator || 'usb' in navigator;
@@ -1240,6 +1260,27 @@ function DbWrite(p: { maps: MapFile; db: LightDb; onClose: () => void; onOpen: (
 }
 
 /** Put the shared widget element into a box while the component is shown. */
+/**
+ * Clears a dialog's error from an earlier attempt once the person starts over in the widget itself
+ * (Connect after a lost connection, or a read from its own buttons): the old message is stale then.
+ * Phases of the editor's own read/write (busy) don't count, so their errors stay until the next attempt.
+ */
+function useClearOnReconnect(clear: () => void, busy: boolean) {
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  const clearRef = useRef(clear);
+  clearRef.current = clear;
+  useEffect(() => {
+    const el = lightElement() as unknown as EventTarget;
+    const on = (e: Event) => {
+      const ph = (e as CustomEvent<{ phase?: string }>).detail?.phase;
+      if (!busyRef.current && (ph === 'connecting' || ph === 'reading')) clearRef.current();
+    };
+    el.addEventListener('state', on);
+    return () => el.removeEventListener('state', on);
+  }, []);
+}
+
 function useLightWidget(box: { current: HTMLDivElement | null }) {
   const [ready, setReady] = useState(false);
   const [loadErr, setLoadErr] = useState('');
@@ -1285,6 +1326,7 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
   const [done, setDone] = useState<EepromWriteResult | null>(null);
   const [plan, setPlan] = useState<Extract<LightWritePlan, { ok: true }> | null>(null);
   const [report, setReport] = useState('');
+  useClearOnReconnect(() => { setErr(''); setReport(''); }, busy);
   const supported = 'serial' in navigator || 'usb' in navigator;
   // a document linked to a stored light without a serial (ISP): the person says whether it is the light connected
   const manualDoc = isManual(p.doc.serial);
@@ -1310,10 +1352,12 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
       setTarget({ id: serial ?? (same ? p.doc.serial! : null), model: r.model ?? b.target.model });
       // settings read from (or stored for) another light: this light keeps its own voltage and thermal calibration
       const other = !!p.doc.serial && !same;
-      let pl = planLightWrite(p.maps, b, p.doc.settings, r, { keep: other ? CALIBRATION : [] });
+      const cr = customRange(p.doc);
+      const custom = cr && { ...cr, bytes: docImage(p.doc) };
+      let pl = planLightWrite(p.maps, b, p.doc.settings, r, { keep: other ? CALIBRATION : [], custom });
       // asked to write the calibration anyway: the settings it would have kept are replaced instead
       const replaced = other && writeCal && pl.ok ? pl.kept : [];
-      if (replaced.length) pl = planLightWrite(p.maps, b, p.doc.settings, r);
+      if (replaced.length) pl = planLightWrite(p.maps, b, p.doc.settings, r, { custom });
       setCalReplaced(replaced);
       if (!pl.ok) { setErr(pl.reason); setReport(pl.report ?? ''); return; }
       setPlan(pl);
@@ -1353,19 +1397,25 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
       <ul class="checks">
         <li class={marker ? 'ok' : 'bad'}>{marker ? '✓' : '✗'} Marker byte is 0xA5{marker ? '' : ` (it is 0x${(p.doc.marker ?? 0).toString(16).toUpperCase().padStart(2, '0')}: the light would ignore these settings; fix it on the Hex Editor tab)`}</li>
         <li class={probs.length ? 'bad' : 'ok'}>{probs.length ? `✗ ${probs.length} value${probs.length === 1 ? '' : 's'} out of range: ${probs.map((x) => metaFor(x.key).label).join(', ')}` : '✓ All values in range'}</li>
+        {(() => { const cr = customRange(p.doc); return cr && (
+          <li class="warn">! Custom length: {cr.to - cr.from} byte{cr.to - cr.from === 1 ? '' : 's'} past the map (0x{cr.from.toString(16).toUpperCase()}–0x{(cr.to - 1).toString(16).toUpperCase()}) are written as they are, without checks</li>); })()}
       </ul>
       {bad && <div class="banner">Some checks failed. The flasher widget refuses images like this, so fix them first.</div>}
       <div ref={box} class="lightbox">{!ready && !loadErr && <span class="dim small">Loading the flasher widget…</span>}</div>
       {(loadErr || err) && <p class="error">{loadErr || err}
         {report && <> <a href={report} target="_blank" rel="noopener noreferrer">Report this build</a> so the editor can learn it.</>}</p>}
-      {plan && (plan.convertedFrom || plan.layoutMode === 'advise' || plan.kept.length > 0 || calReplaced.length > 0) && (
+      {plan && (plan.convertedFrom || plan.layoutMode === 'advise' || plan.kept.length > 0 || calReplaced.length > 0 || plan.custom) && (
         <div class="banner">
+          {plan.custom?.dropped && <>The custom-length bytes were not written: the light runs another release, where those bytes would mean something else.<br /></>}
+          {plan.custom && !plan.custom.dropped && <>{plan.custom.changed
+            ? `${plan.custom.changed} of the custom-length bytes differ from the light's; the flasher lists them for you to confirm.`
+            : 'The custom-length bytes are the same as on the light.'}<br /></>}
           {plan.kept.length > 0 && <>These settings didn't come from this light, so it keeps its own {plan.kept.map((k) => metaFor(k).label.toLowerCase()).join(' and ')}.<br /></>}
           {calReplaced.length > 0 && <>As asked, this light's own {calReplaced.map((k) => metaFor(k).label.toLowerCase()).join(' and ')}
             {calReplaced.length === 1 ? ' was' : ' were'} replaced with the values from these settings.<br /></>}
           {plan.convertedFrom && <>The light runs {relLabel(plan.build.release)}, so the settings were carried over from {relLabel(plan.convertedFrom.release)} by meaning
             {plan.lost.length ? `; ${plan.lost.length} could not be carried over as they were and stay as the light has them unless noted: ${plan.lost.join('; ')}` : ''}.<br /></>}
-          {plan.layoutMode === 'advise' && <>The flasher doesn't know this firmware's settings ({plan.madeFor.model} {buildText(plan.madeFor.build)}), so it writes
+          {plan.layoutMode === 'advise' && !plan.custom?.changed && <>The flasher doesn't know this firmware's settings ({plan.madeFor.model} {buildText(plan.madeFor.build)}), so it writes
             the bytes the editor made with its {relLabel(plan.build.release)} map and asks you to confirm them. The editor checked the marker and every value.</>}
         </div>
       )}
@@ -1810,7 +1860,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
       )}
       {doc.extra && (
         <div class="banner">The file has {doc.extra.to - doc.extra.from + 1} byte{doc.extra.to === doc.extra.from ? '' : 's'} after the settings this layout knows
-          (0x{doc.extra.from.toString(16).toUpperCase()}–0x{doc.extra.to.toString(16).toUpperCase()}). {doc.extra.to === doc.extra.from ? 'It is' : 'They are'} kept unchanged when saving and can be edited on the Hex Editor tab.
+          (0x{doc.extra.from.toString(16).toUpperCase()}–0x{doc.extra.to.toString(16).toUpperCase()}). {doc.extra.to === doc.extra.from ? 'It is' : 'They are'} kept unchanged when saving. To edit {doc.extra.to === doc.extra.from ? 'it' : 'them'}, tick Allow custom length on the Hex Editor tab.
           Switching release or light drops them.</div>
       )}
       {freshKeys.length > 0 && (
@@ -1917,7 +1967,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
         </main>
       </div>
       {dialog === 'export' && <ExportDialog doc={doc} onClose={() => setDialog('')} />}
-      {dialog === 'presetSave' && <SavePresetDialog doc={doc} onClose={() => setDialog('')} />}
+      {dialog === 'presetSave' && <SavePresetDialog doc={doc} loaded={preset} onSaved={p.setPreset} onClose={() => setDialog('')} />}
       {dialog === 'write' && <WriteLight maps={p.maps} doc={doc} onClose={() => setDialog('')} db={p.db?.data ?? null} onStore={p.onUpdateDb}
         onWritten={() => { if (doc.blankLight) p.setDoc({ ...doc, note: undefined, blankLight: undefined }); }} />}
       {applying && preset && <ApplyPresetDialog maps={p.maps} doc={doc} preset={preset.file} fileName={preset.name} again={applying === 'again'}
@@ -1946,21 +1996,41 @@ function RawView(p: { doc: Doc; setDoc: (d: Doc) => void }) {
   const fieldAt = (a: number) => b.fields.find((f) => a >= b.base + f.offset && a < b.base + f.offset + f.size);
   const sf = fieldAt(sel);
   const rows = [];
+  const cust = p.doc.custom;
+  const start = b.base - 1, cfgEnd = b.base + b.configSize;
+  const maxLen = img.length - start;
+  const editEnd = start + (cust?.len ?? mapLen(b));   // first byte that can't be edited
   for (let r = 0; r < img.length; r += 16) {
     rows.push(
       <tr key={r}>
         <th scope="row">0x{r.toString(16).toUpperCase().padStart(3, '0')}</th>
         {Array.from({ length: 16 }, (_, c) => {
           const a = r + c;
-          const inCfg = a >= b.base - 1 && a < b.base + b.configSize;
-          const isMarker = a === b.base - 1;
-          const cls = [a === sel ? 'sel' : '', img[a] !== defImg[a] && inCfg ? 'chg' : '', !inCfg ? 'out' : '',
+          const inCfg = a >= start && a < cfgEnd;
+          const inCust = !inCfg && a >= cfgEnd && a < editEnd;
+          const isMarker = a === start;
+          const changed = inCfg ? img[a] !== defImg[a] : inCust && img[a] !== cust!.orig[a];
+          const cls = [a === sel ? 'sel' : '', changed ? 'chg' : '', inCust ? 'cust' : '', !inCfg && !inCust ? 'out' : '',
                        sf && fieldAt(a) === sf ? 'grp' : '', dead && !isMarker ? 'dead' : '', dead && isMarker ? 'badmarker' : ''].join(' ');
-          return <td key={c} class={cls} onClick={() => setSel(a)}>{img[a].toString(16).toUpperCase().padStart(2, '0')}</td>;
+          return <td key={c} class={cls} onClick={inCfg || inCust ? () => setSel(a) : undefined}>{img[a].toString(16).toUpperCase().padStart(2, '0')}</td>;
         })}
       </tr>,
     );
   }
+  const setCustom = (on: boolean) => {
+    if (!on) { p.setDoc(dropCustom(p.doc)); setSel((s) => (s >= cfgEnd ? b.base : s)); return; }
+    p.setDoc({ ...p.doc, image: img, custom: { len: mapLen(b), orig: img.slice() } });
+  };
+  const setLen = (v: number) => {
+    if (!cust || Number.isNaN(v)) return;
+    const len = Math.max(mapLen(b), Math.min(maxLen, Math.round(v)));
+    // bytes no longer in reach go back to what they were
+    const n = img.slice();
+    for (let a = start + len; a < n.length; a++) n[a] = cust.orig[a];
+    p.setDoc({ ...p.doc, image: n, custom: { ...cust, len } });
+    if (sel >= start + len) setSel(b.base);
+  };
+  const hx = (a: number) => '0x' + a.toString(16).toUpperCase().padStart(2, '0');
   const setByte = (v: number) => {
     if (sel === b.base - 1) {   // the marker: kept separately so it isn't forced back to 0xA5
       p.setDoc({ ...p.doc, marker: v & 0xff });
@@ -1985,7 +2055,7 @@ function RawView(p: { doc: Doc; setDoc: (d: Doc) => void }) {
       <div class="inline gapl wrap">
         <div class="stack">
           <span class="dim small">Selected byte</span>
-          <b class="mono">0x{sel.toString(16).toUpperCase().padStart(2, '0')} · {sel === b.base - 1 ? 'marker' : sf ? sf.raw : 'outside settings'}</b>
+          <b class="mono">0x{sel.toString(16).toUpperCase().padStart(2, '0')} · {sel === b.base - 1 ? 'marker' : sf ? sf.raw : 'custom length · outside the map, not checked'}</b>
           {sf && <span class="dim small">{metaFor(sf.key).label} · default {JSON.stringify(defaultSettings(b)[sf.key])}</span>}
         </div>
         <label class="stack small">Hex
@@ -2005,6 +2075,15 @@ function RawView(p: { doc: Doc; setDoc: (d: Doc) => void }) {
           <div style={{ marginTop: '6px' }}><button class="btn small" onClick={() => p.setDoc({ ...p.doc, marker: undefined })}>Restore 0xA5</button></div>
         </div>
       ) : <p class="dim small">Raw edits skip range checks. Values outside a setting's range are flagged when saving.</p>}
+      <div class="inline gap wrap customlen">
+        <label class="inline gap small"><input type="checkbox" checked={!!cust} onChange={(e) => setCustom((e.target as HTMLInputElement).checked)} />
+          Allow custom length</label>
+        <input class="num" type="number" min={mapLen(b)} max={maxLen} step={1} disabled={!cust} value={cust?.len ?? mapLen(b)}
+          aria-label="Editable length in bytes, from the marker"
+          onChange={(e) => setLen(parseInt((e.target as HTMLInputElement).value, 10))} />
+        <span class="dim small">bytes from the marker ({hx(start)}–{hx(editEnd - 1)}) · map {mapLen(b)}, up to {maxLen}
+          {cust && cust.len > mapLen(b) ? <> · {hx(cfgEnd)}–{hx(editEnd - 1)} are outside the map: the firmware doesn't read them, nothing checks them, and they are written to the light as they are</> : ''}</span>
+      </div>
       <p class="hexwarn">Proceed with caution! Changes here could cause erratic behavior and need for factory reset!</p>
     </section>
   );
@@ -2153,10 +2232,10 @@ function SwitchDialog(p: { maps: MapFile; doc: Doc; initialRef?: string | null; 
   const apply = () => {
     if (!to || !conv) return;
     if (mode === 'bytes' && sameLayout) {
-      p.onApply({ ...p.doc, build: to, note: undefined, blankLight: undefined });
+      p.onApply({ ...dropCustom(p.doc), build: to, note: undefined, blankLight: undefined });
     } else {
       const same = meaningSignature(from) === meaningSignature(to) && from.target.model === to.target.model;
-      p.onApply({ ...p.doc, build: to, note: undefined, blankLight: undefined, settings: conv.settings, image: null, extra: null,
+      p.onApply({ ...p.doc, custom: undefined, build: to, note: undefined, blankLight: undefined, settings: conv.settings, image: null, extra: null,
                   fresh: same ? p.doc.fresh : { ...conv.fresh } });
     }
   };
@@ -2234,33 +2313,40 @@ function Losses({ losses }: { losses: Loss[] }) {
   );
 }
 
-async function saveText(fileName: string, text: string, type: string, desc: string, ext: string) {
-  const w = window as unknown as { showSaveFilePicker?: (o: unknown) => Promise<{ createWritable(): Promise<{ write(d: unknown): Promise<void>; close(): Promise<void> }> }> };
+/** Saves a text file; returns the name it was saved under (the one picked in the save dialog), or false if cancelled. */
+async function saveText(fileName: string, text: string, type: string, desc: string, ext: string): Promise<string | false> {
+  const w = window as unknown as { showSaveFilePicker?: (o: unknown) => Promise<{ name?: string; createWritable(): Promise<{ write(d: unknown): Promise<void>; close(): Promise<void> }> }> };
   if (w.showSaveFilePicker) {
     try {
       const h = await w.showSaveFilePicker({ suggestedName: fileName, types: [{ description: desc, accept: { [type]: [ext] } }] });
       const s = await h.createWritable();
       await s.write(text);
       await s.close();
-      return true;
+      return h.name || fileName;
     } catch (e) { if ((e as Error).name === 'AbortError') return false; }
   }
   download(fileName, text, type);
-  return true;
+  return fileName;
 }
 
-function SavePresetDialog(p: { doc: Doc; onClose: () => void }) {
+function SavePresetDialog(p: { doc: Doc; loaded: LoadedPreset | null; onSaved: (x: LoadedPreset) => void; onClose: () => void }) {
   const b = p.doc.build;
   const items = useMemo(() => presetItems(b), [b]);
   const changed = useMemo(() => changedItems(b, p.doc.settings), [b, p.doc.settings]);
   const changedNoCal = items.filter((i) => changed.has(i.id) && !i.calibration).map((i) => i.id);
-  const [sel, setSel] = useState<Set<string>>(new Set());
-  const [name, setName] = useState('my-preset' + PRESET_EXT);
+  // with a preset loaded, start from it: its name and the settings it holds (that this build has), to save it again
+  const [sel, setSel] = useState<Set<string>>(() => new Set(p.loaded
+    ? p.loaded.file.items.map((x) => x.id).filter((id) => items.some((i) => i.id === id)) : []));
+  const [name, setName] = useState(p.loaded?.name || 'my-preset' + PRESET_EXT);
   const toggle = (id: string) => setSel((old) => { const n = new Set(old); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const fileName = name.trim().replace(/\.(prst|json)$/i, '') + PRESET_EXT;
   const save = async () => {
     const preset = makePreset(b, p.doc.settings, sel, fileName.replace(/\.prst$/i, ''));
-    if (await saveText(fileName, JSON.stringify(preset, null, 1), 'application/json', `Anduril preset (*${PRESET_EXT})`, PRESET_EXT)) p.onClose();
+    const saved = await saveText(fileName, JSON.stringify(preset, null, 1), 'application/json', `Anduril preset (*${PRESET_EXT})`, PRESET_EXT);
+    if (!saved) return;
+    // the saved preset is the loaded one from now on, so Apply Preset applies what was just saved
+    p.onSaved({ file: { ...preset, name: saved.replace(/\.(prst|json)$/i, '') }, name: saved });
+    p.onClose();
   };
   return (
     <Modal onClose={p.onClose} title="Save preset">

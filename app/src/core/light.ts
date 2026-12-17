@@ -220,6 +220,9 @@ export function lightDefaults(b: Build, r: LightRead): Settings {
 export interface PlannedChange { label: string; from: string; to: string }
 
 /** What Write To Light sends to the widget's writeEeprom(), or why the editor won't. */
+/** custom-length bytes past the map: [from, to), how many differ from the light, or dropped after a conversion */
+export interface LightCustom { from: number; to: number; changed: number; dropped: boolean }
+
 export type LightWritePlan =
   | { ok: false; reason: string; report?: string }   // report: a link to tell the editor's author
   | {
@@ -229,6 +232,7 @@ export type LightWritePlan =
       convertedFrom: Build | null;      // the file's build, when its settings were carried over
       lost: string[];                   // settings that could not be carried over (kept as on the light)
       kept: string[];                   // keys kept as the light has them on request (opts.keep), where they differed
+      custom: LightCustom | null;       // custom-length bytes past the map (opts.custom)
       layoutMode: 'enforce' | 'advise'; // enforce: the widget knows this firmware's settings
       madeFor: { model: string; build: string };
       eeprom: string;                   // Intel HEX of the marker and the settings block only
@@ -300,7 +304,7 @@ function lightBuild(maps: MapFile, b: Build, r: LightRead): Build | { reason: st
  * and the editor's map of that firmware. Settings from a file of another release are carried over by meaning.
  */
 export function planLightWrite(maps: MapFile, b: Build, s: Settings, r: LightRead,
-                               opts: { keep?: Iterable<string> } = {}): LightWritePlan {
+                               opts: { keep?: Iterable<string>; custom?: { bytes: Uint8Array; from: number; to: number } | null } = {}): LightWritePlan {
   if (!r.model) return { ok: false, reason: 'The light reports no model number, so the editor cannot tell which firmware it runs.' };
   if (r.model !== b.target.model) {
     return { ok: false, reason: `The light is model ${r.model}; these settings are for ${b.target.model} ${b.target.name}.` };
@@ -329,6 +333,19 @@ export function planLightWrite(maps: MapFile, b: Build, s: Settings, r: LightRea
     kept.push(k);
   }
   const img = imageFromSettings(t, settings, r.eeprom);
+  // "Allow custom length": bytes past the map, written as they are, only to the same layout (after a conversion
+  // they would land on other meanings, so they are left out)
+  let segEnd = t.base + t.configSize, custom: LightCustom | null = null;
+  const c = opts.custom;
+  if (c && c.to > c.from) {
+    if (convertedFrom || t.base !== b.base || c.to > r.eeprom.length) custom = { from: c.from, to: c.to, changed: 0, dropped: true };
+    else {
+      let changed = 0;
+      for (let a = c.from; a < c.to; a++) { if (r.eeprom[a] !== c.bytes[a]) changed++; img[a] = c.bytes[a]; }
+      segEnd = c.to;
+      custom = { from: c.from, to: c.to, changed, dropped: false };
+    }
+  }
   const problems = [
     ...(img[t.base - 1] === 0xa5 ? [] : ['the marker byte is not 0xA5']),
     ...validate(t, settings).map((x) => `${metaFor(x.key).label}: ${x.message}`),
@@ -343,10 +360,11 @@ export function planLightWrite(maps: MapFile, b: Build, s: Settings, r: LightRea
     + (changes.length ? changes.map((c) => `${c.label}: ${c.from} → ${c.to}`).join('; ') : 'No settings change.');
   if (note.length > 500) note = note.slice(0, 480).replace(/;[^;]*$/, '') + `; and ${changes.length} changes in all.`;
   return {
-    ok: true, build: t, settings, convertedFrom, lost, kept,
-    layoutMode: r.layout ? 'enforce' : 'advise',
+    ok: true, build: t, settings, convertedFrom, lost, kept, custom,
+    // the flasher refuses bytes outside the settings it knows unless asked to advise (it then lists them for confirmation)
+    layoutMode: r.layout && !custom?.changed ? 'enforce' : 'advise',
     madeFor: { model: r.model, build: r.build },
-    eeprom: segmentHex(img, t.base - 1, t.base + t.configSize),
+    eeprom: segmentHex(img, t.base - 1, segEnd),
     changes, note, problems,
   };
 }
