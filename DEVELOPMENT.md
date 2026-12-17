@@ -4,13 +4,13 @@ Working notes for picking the project up again: where things stand, how the
 pieces fit, the firmware details the UI depends on, and what is still open.
 
 Site: https://reforge.kotarak.net/ (custom domain; https://kotaraka.github.io/anduril-eeprom-editor/ redirects to it)  
-Version: 2.1.2 (`app/package.json`). The app shows it on the start screen.
+Version: 2.1.3 (`app/package.json`). The app shows it on the start screen.
 Tags with releases (portable HTML attached): `v1.1` (before presets), `v1.2` (presets), `v1.5` (read from light),
 `v1.6` (widget bundled from the fork, own catalog), `v1.7` (Reforge name, Android widget), `v1.7.1` (write converts
 by meaning when only meanings differ), `v2.0` (light database), `v2.0.1` (Update DB after switching release, New Read), `v2.1.0` (maps for the 2023 releases
 before r2023-12-03, Hex Editor custom length, voltage correction steps per release, visit counter), `v2.1.1`
 (start page icons and label, model-first Save names, firmware .hex files refused on open), `v2.1.2` (renamed
-Kotarak's Anduril Config Reforge). 1.x is the line without the database.
+Kotarak's Anduril Config Reforge), `v2.1.3` (Automatic Firmware Update). 1.x is the line without the database.
 
 ## Status (2026-12-12)
 
@@ -297,6 +297,34 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   Never deploy a `WIDGET_DEV` build. In Playwright, press the widget's own keys
   (connect, then write in its panel).
 
+## Automatic Firmware Update (2.1.3)
+
+- `app/src/core/update.ts`: `updateTarget()` picks the newest OFFICIAL ToyKeeper release (never trunk, never a
+  fork) that has the light in the maps and its firmware in the catalog (`firmwareIndex()` from the release
+  manifests' `entries[].modelNumber` with a hex `file`); a newer release whose firmware hasn't reached the
+  catalog is passed over. `planUpdate()` identifies the light (`identify()`, refuses anything not exact or
+  whose flasher layout disagrees), refuses downgrading an official release, asks (`confirm`) before moving a
+  Loneoceans or trunk light to the official release, and carries the settings over by meaning onto the
+  target's defaults (so settings new in the target keep their defaults; `fresh` flags them). A light with no
+  marker gets its DB entry when given, else the defaults. Output: `source` and the marker+settings segment
+  as Intel HEX for the widget's 1-step `flash({ source: { build, model }, hexMode: 'enforce',
+  eeprom: { bytes, layoutMode: 'enforce' }, require: { serial } })`.
+- `FirmwareUpdate` in `app.tsx`: per light, a fresh read (`session.startOver()` first), the plan, a review
+  only when there is something to accept (fork/trunk, losses), then `flash()`; the widget's own press stays.
+  `keepBackup` (set once the widget is defined, or the element's own property hides the widget's setter)
+  keeps each backup as a ZIP link in the log row. A failed flash with `detail.retry` offers Retry
+  (`el.retry()`). Optional DB: lights with a serial are stored with `entryFor(to, settings, serial)`.
+- The firmware index is read from `catalogBase()`, falling back to `SITE_URL + 'catalog/'`; the error names
+  the address that failed. `SITE_URL` must be the custom domain (reforge.kotarak.net): the github.io
+  address redirects there, and a page opened from a file can't follow that redirect for a fetch.
+- Tests: `tests/update.test.ts` (every official build to the newest, every Loneoceans build ToyKeeper also
+  has, new settings at defaults). Fake-light runs: `?fake=attiny1616&hex=sofirn-sp10-pro&release=r2026-10-26&settings=saved`
+  (UPDI, serial), `?fake=attiny85&hex=hank-emisar-d18&release=r2026-10-26&settings=saved` (ISP),
+  and the Loneoceans Lume N1 query above (review with Continue/Cancel).
+- The site hosts the firmware itself, in the catalog copied from the fork (`tools/catalog/make-catalog.py`):
+  nothing is fetched from zeroflow's site. New ToyKeeper firmware arrives when zeroflow adds it and the fork
+  is synced (the maps update daily, so the maps can be a few days ahead of the firmware).
+
 ## Firmware facts the UI relies on
 
 - **Marker:** the EEPROM starts with the 0xA5 marker at `eepStart` (always 0),
@@ -365,10 +393,19 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 
 ## Ideas not started
 
+- Offline file with the flasher catalog built in (layouts, manifests and fingerprints, about 3.9 MB, no
+  firmware): reading would show "identical to the official build" and writes keep the widget's strict check
+  without internet. Online first, built-in as the fallback (a built-in catalog is frozen at build time).
+  The widget only takes the catalog as a URL, so it needs either intercepting its fetches or a catalog
+  option in the fork (offered upstream to zeroflow, to keep the fork equal to his). Firmware updates would
+  still need internet (the firmware files are 8.6 MB).
+- Automatic Firmware Update for Loneoceans lights to his newest commit (today they move to ToyKeeper's
+  release after a confirmation).
+- Build the firmware .hex files in the maps workflow (it already compiles every light of every release),
+  checked byte for byte against ToyKeeper's, so new firmware doesn't wait for zeroflow's catalog.
+
 - Use ToyKeeper's exact wording for the tint ramp style options.
 - Drop the bytes-per-line selector.
-- Flash straight from the browser over WebUSB / Web Serial.
-- Run the maps workflow daily instead of weekly.
 - Build trunk snapshots, or accept a 15C version number, to identify
   unofficial or in-between builds.
 - Import a custom map for a self-built firmware.

@@ -608,7 +608,8 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
           <TabIcon id="flashup" cls="cardicon" />
           <b>Automatic Firmware Update</b>
           <span>Reads the light, flashes ToyKeeper's newest official firmware and writes the light's settings back, carried over
-            to the new release. For one light or a whole batch, a couple of clicks each.</span>
+            to the new release. For one light or a whole batch, a couple of clicks each.
+            <b class="fwnet"> Internet connection needed for this operation!</b></span>
         </button>
         {showDb && p.db && <DbList maps={p.maps} db={p.db} onClose={() => setShowDb(false)}
           onRename={p.onRenameLight} onDelete={p.onDeleteLight} onLoad={p.onLoadLight} />}

@@ -458,3 +458,4 @@ table.hex td.cust.chg { background: var(--accent-bg); }
 .fwlog th, .fwlog td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line2); }
 .fwlog tr.failed b { color: #B91C1C; }
 .fwlog tr.updated b, .fwlog tr.current b { color: #15803D; }
+.fwcard .fwnet { font-size: inherit; color: var(--ink); }   /* the card's bold note, at body size */

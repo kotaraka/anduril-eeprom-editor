@@ -42,6 +42,13 @@ and save them as an EEPROM `.hex` file ready to flash.
   Load any stored light into the editor to look at it, change it or write it to another
   light of the same model (which keeps its own calibration). In Chrome or Edge on a
   computer the file is remembered and saved in place; elsewhere it is downloaded again.
+- **Automatic Firmware Update** (new in 2.1.3): for one light or a batch, Reforge reads
+  the light, flashes ToyKeeper's newest official firmware for it and writes its settings
+  back, carried over to the new release by meaning (calibration included; settings new in
+  that release start at their defaults). One press of the flasher's key per light; the
+  backup taken before each flash is kept. Loneoceans and trunk lights move to the official
+  release only after you confirm. Needs an internet connection: the firmware comes from
+  the site's catalog.
 
 Everything runs in the browser. Files never leave the device.
 
