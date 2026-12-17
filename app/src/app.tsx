@@ -108,6 +108,9 @@ function changedKeys(d: Doc) {
 const RECENT_KEY = 'anduril-eeprom-recent';
 export interface PickSel { model: string; ref: string; into: string; target: string }
 // hex is the file as it was opened; sel is what was picked in the Open dialog
+/** Largest text a file to open may be: an EEPROM .hex of 512 bytes in 1-byte records is under 8 KB, a settings
+ *  profile a few KB. Anything past this is refused before it is parsed. */
+const MAX_OPEN_TEXT = 64 * 1024;
 interface Recent { name: string; ref: string; model: string; hex: string; when: number; sel?: PickSel }
 
 const RECENT_MAX = 5;   // files listed under Recent on the start page
@@ -373,6 +376,14 @@ export function App() {
 
   const openText = (name: string, text: string, preset?: PickSel) => {
     setError('');
+    // a firmware (flash) .hex is the usual mistake: it's a .hex too, but its data runs far past any EEPROM
+    const maxEeprom = Math.max(...maps!.releases.flatMap((r) => r.targets.map((t) => t.eepromSize)));
+    const notEeprom = (what: string) => setError(`${name} is not an EEPROM .hex or a settings file: ${what}. `
+      + 'It looks like a firmware .hex, which goes on the light with a flasher, not here.');
+    if (text.length > MAX_OPEN_TEXT) {
+      notEeprom(`it is ${Math.round(text.length / 1024)} KB, far more than any EEPROM file or settings profile`);
+      return;
+    }
     if (/^\s*\{/.test(text)) {
       try {
         const j = JSON.parse(text);
@@ -383,6 +394,10 @@ export function App() {
     }
     try {
       const h = parseHex(text);
+      if (h.bytes.length > maxEeprom) {
+        notEeprom(`it holds ${h.bytes.length} bytes of data, more than the largest Anduril EEPROM (${maxEeprom} bytes)`);
+        return;
+      }
       setScreen({ id: 'pick', img: h.bytes, fileName: name, recordLength: h.recordLength, preset });
     } catch (e) {
       setError(`${name}: ${e instanceof HexError ? e.message : 'could not read file'}`);
