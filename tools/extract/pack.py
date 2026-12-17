@@ -69,7 +69,7 @@ def main():
                                 layout=lk, traits=tk, defaults=t['defaults'],
                                 wl=1 if t['wear_levelled'] else 0,
                                 eepStart=v.get('EEP_START', 0),
-                                eepromSize=v.get('EEPROM_SIZE', 256)))
+                                eepromSize=v.get('EEPROM_SIZE', v.get('EEPSIZE', 256))))
         targets.sort(key=lambda t: t['model'])
         m = meta.get(ref, {})
         rel = dict(ref=ref, date=m.get('date', ref[1:11]),

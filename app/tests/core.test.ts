@@ -45,6 +45,14 @@ describe('intel hex', () => {
 });
 
 describe('maps', () => {
+  it('every build has its settings inside its EEPROM', () => {
+    const bad: string[] = [];
+    for (const r of maps.releases) for (const t of r.targets) {
+      const b = findBuild(maps, r.ref, t.model)!;
+      if (b.base + b.configSize > t.eepromSize) bad.push(`${r.ref} ${t.model}: ${b.base}+${b.configSize} > ${t.eepromSize}`);
+    }
+    expect(bad).toEqual([]);
+  });
   it('has all releases with targets', () => {
     const official = maps.releases.filter((r) => !r.unofficial);
     expect(official.length).toBeGreaterThanOrEqual(10);
