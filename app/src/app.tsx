@@ -606,7 +606,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
         </section>
         <button class="card fwcard" onClick={p.onFwUpdate}>
           <TabIcon id="flashup" cls="cardicon" />
-          <b>One-click firmware update</b>
+          <b>Automatic Firmware Update</b>
           <span>Reads the light, flashes ToyKeeper's newest official firmware and writes the light's settings back, carried over
             to the new release. For one light or a whole batch, a couple of clicks each.</span>
         </button>
@@ -1136,7 +1136,7 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
 }
 
 /** Start page: read a light, find it in the database by serial and write its stored settings to it. */
-// ---------- one-click firmware update ----------
+// ---------- Automatic Firmware Update ----------
 
 /** The firmware Reforge's catalog can flash, from its release manifests (fetched once per session). */
 let fwIndex: Promise<FirmwareIndex> | null = null;
@@ -1300,7 +1300,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   return (
     <div class="page center">
       <div class="dialog wide">
-        <h1>One-click firmware update</h1>
+        <h1>Automatic Firmware Update</h1>
         <p class="mobilenote">{PHONE ? 'On Android, use Chrome with a CH340-based UPDI adapter (USB ID 1A86:7523) on a USB OTG cable.' : 'Chrome for Android is supported.'}</p>
         <p class="dim">Connect a light and press <b>Update this light</b>. Reforge reads it, picks ToyKeeper's newest official release
           for it and carries its settings over to that release, calibration included; settings new in that release start at their
