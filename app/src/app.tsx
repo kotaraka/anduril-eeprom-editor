@@ -38,6 +38,7 @@ declare const __VERSION__: string;
 declare const __BUILD__: string;
 declare const __BUILD_TIME__: string;
 declare const __SINGLE__: boolean;
+declare const __LO_MIRROR__: string;
 
 // ---------- document model ----------
 
@@ -1170,7 +1171,8 @@ function loadFirmwareIndex(): Promise<FirmwareIndex> {
 /** Loneoceans' published firmware as Reforge mirrors it (app/public/loneoceans/); null when it can't be read. */
 let loMirror: Promise<{ base: string; mirror: LoMirror } | null> | null = null;
 function loBases(): string[] {
-  return [...new Set([...(/^https?:$/.test(location.protocol) ? [new URL('loneoceans/', location.href).href] : []), SITE_URL + 'loneoceans/'])];
+  return [...new Set([...(__LO_MIRROR__ ? [__LO_MIRROR__] : []),
+    ...(/^https?:$/.test(location.protocol) ? [new URL('loneoceans/', location.href).href] : []), SITE_URL + 'loneoceans/'])];
 }
 function loadLoMirror(): Promise<{ base: string; mirror: LoMirror } | null> {
   loMirror ??= (async () => {

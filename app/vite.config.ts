@@ -25,7 +25,9 @@ export default defineConfig(({ mode }) => {
   return {
     base: './',
     resolve: { alias: { '@anduril-light': widget } },
-    define: { __SINGLE__: JSON.stringify(single), __VERSION__: JSON.stringify(pkg.version), __BUILD__: JSON.stringify(build), __BUILD_TIME__: JSON.stringify(buildTime) },
+    define: { __SINGLE__: JSON.stringify(single), __VERSION__: JSON.stringify(pkg.version), __BUILD__: JSON.stringify(build), __BUILD_TIME__: JSON.stringify(buildTime),
+      // test builds only: where to read the Loneoceans mirror before it is on the live site
+      __LO_MIRROR__: JSON.stringify(process.env.LO_MIRROR ?? '') },
     plugins: [
       preact(),
       // visit counter (GoatCounter, no cookies): hosted site only, never the portable file

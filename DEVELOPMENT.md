@@ -4,7 +4,7 @@ Working notes for picking the project up again: where things stand, how the
 pieces fit, the firmware details the UI depends on, and what is still open.
 
 Site: https://reforge.kotarak.net/ (custom domain; https://kotaraka.github.io/anduril-eeprom-editor/ redirects to it)  
-Version: 2.1.3 (`app/package.json`). The app shows it on the start screen.
+Version: 2.1.4 (`app/package.json`). The app shows it on the start screen.
 Tags with releases (portable HTML attached): `v1.1` (before presets), `v1.2` (presets), `v1.5` (read from light),
 `v1.6` (widget bundled from the fork, own catalog), `v1.7` (Reforge name, Android widget), `v1.7.1` (write converts
 by meaning when only meanings differ), `v2.0` (light database), `v2.0.1` (Update DB after switching release, New Read), `v2.1.0` (maps for the 2023 releases
@@ -325,6 +325,36 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   nothing is fetched from zeroflow's site. New ToyKeeper firmware arrives when zeroflow adds it and the fork
   is synced (the maps update daily, so the maps can be a few days ahead of the firmware).
 
+## Loneoceans firmware mirror and choice (2.1.4)
+
+- Loneoceans publishes .hex files only on his page (https://loneoceans.com/labs/lume/); his repo has none.
+  Our builds of his repo don't match his files byte for byte (checked 2026-12-17 at the commit each file
+  names, with avr-gcc 5.4, 7.3, 14.2 and 14.3: all differ from the jump table on), and some of his files
+  were built from uncommitted changes (zeroflow's `scripts/forks/loneoceans.json`: the Lume X1 files say
+  7b19a51 but carry e1917f5's defaults). So Reforge mirrors his files rather than building its own.
+- `tools/loneoceans/mirror.py` (workflow `loneoceans.yml`, daily at 07:47 UTC after the maps run, and on
+  pushes that change the mirror): reads every .hex linked on his page; takes the model and version string
+  from inside the file (his page and file names have been inconsistent); recognises the build by its default
+  settings, which must appear exactly once in the flash and equal the defaults of a Loneoceans layout in
+  `maps.json` or a commit in `forks-history.json` (so the commit label is not trusted); keeps the newest
+  published file per model. A newest file it can't recognise is skipped and the copy mirrored before stays.
+  A page that can't be read changes nothing. Output: `app/public/loneoceans/` (the files and `index.json`:
+  per file the model, published date, version, release whose layout it has, its defaults, SHA-256; plus
+  Loneoceans commit dates since 2023 and the skipped files). Commits only when something changed, then
+  starts the deploy (main only). First run 2026-12-17: 14 lights; the E12C (0445) is skipped, no
+  Loneoceans map has it. All 14 SHA-256 equal the ones zeroflow recorded.
+- `planLoUpdate()` in `update.ts`: only for a light that runs Loneoceans firmware (`isLoneoceans()`) and a
+  model in the mirror. Target: `loBuild()`, the file's release layout with the defaults found in the file.
+  Up to date when the light's build commit is the file's; refused when the light's commit is unknown or
+  dated after the file was published (no downgrade). Source `{ file }`: the app downloads it from the
+  mirror, checks the SHA-256 and passes `flash({ source: { hex } , hexMode: 'enforce', ... })`.
+- UI: a Loneoceans light with a mirrored file always gets the review, with "Continue with latest
+  [ToyKeeper / Loneoceans]" (ToyKeeper preselected; Loneoceans when ToyKeeper has no firmware for it).
+  When the mirror has the model but the Loneoceans plan is refused, the review says why.
+- Tests: `tests/update-lo.test.ts`. Fake-light run: `?fake=attiny1616&loneoceans&serial=0102030405060708090A`
+  (on his 0461 file: Loneoceans is "already on it"; edit the test copy's `dist/loneoceans/index.json` to
+  another version to see a Loneoceans flash; a wrong SHA-256 is refused before flashing).
+
 ## Firmware facts the UI relies on
 
 - **Marker:** the EEPROM starts with the 0xA5 marker at `eepStart` (always 0),
@@ -399,8 +429,6 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   The widget only takes the catalog as a URL, so it needs either intercepting its fetches or a catalog
   option in the fork (offered upstream to zeroflow, to keep the fork equal to his). Firmware updates would
   still need internet (the firmware files are 8.6 MB).
-- Automatic Firmware Update for Loneoceans lights to his newest commit (today they move to ToyKeeper's
-  release after a confirmation).
 - Build the firmware .hex files in the maps workflow (it already compiles every light of every release),
   checked byte for byte against ToyKeeper's, so new firmware doesn't wait for zeroflow's catalog.
 

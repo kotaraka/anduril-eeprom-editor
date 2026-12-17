@@ -46,9 +46,12 @@ and save them as an EEPROM `.hex` file ready to flash.
   the light, flashes ToyKeeper's newest official firmware for it and writes its settings
   back, carried over to the new release by meaning (calibration included; settings new in
   that release start at their defaults). One press of the flasher's key per light; the
-  backup taken before each flash is kept. Loneoceans and trunk lights move to the official
-  release only after you confirm. Needs an internet connection: the firmware comes from
-  the site's catalog.
+  backup taken before each flash is kept. Trunk lights move to the official release only
+  after you confirm. A light running Loneoceans firmware gets a choice (new in 2.1.4):
+  "Continue with latest" ToyKeeper (the default) or Loneoceans, which flashes his newest
+  published firmware for that light. Reforge keeps its own copy of his published files,
+  refreshed daily from his page. Needs an internet connection: the firmware comes from
+  the site.
 
 Everything runs in the browser. Files never leave the device.
 
