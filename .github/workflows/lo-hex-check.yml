@@ -31,8 +31,8 @@ jobs:
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y gcc-avr avr-libc binutils-avr git curl unzip python3 perl ca-certificates
           git config --global --add safe.directory '*'
-      - uses: actions/checkout@v6
           avr-gcc --version | head -1
+      - uses: actions/checkout@v6
       - name: Device packs
         run: |
           mkdir -p ../dfp-zip ../dfp/attiny ../dfp/avrdd
