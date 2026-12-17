@@ -451,3 +451,4 @@ table.hex td.cust.chg { background: var(--accent-bg); }
 .card b { padding-right: 40px; }
 .dbhead { padding-right: 40px; }
 .startlabel { font-size: 15px; font-weight: 600; margin: 0 0 -12px; }   /* sits 10px above the cards */
+.fwcard { width: 100%; }   /* the long One-click firmware update button under the database panel */

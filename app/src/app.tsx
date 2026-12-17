@@ -153,6 +153,7 @@ type Screen =
   | { id: 'profile'; sem: Record<string, unknown>; fileName: string }
   | { id: 'light' }
   | { id: 'dbwrite' }
+  | { id: 'fwupdate' }
   | { id: 'edit' };
 
 export function App() {
@@ -456,6 +457,7 @@ export function App() {
               + 'Update DB stores your changes back to this entry.' });
         }}
         onDbWrite={() => setScreen({ id: 'dbwrite' })}
+        onFwUpdate={() => setScreen({ id: 'fwupdate' })}
         onNew={() => setScreen({ id: 'new' })}
         onLight={() => setScreen({ id: 'light' })}
         onRecent={(r) => openText(r.name, r.hex, r.sel ?? { model: r.model, ref: r.ref, into: r.ref, target: '' })} />}
@@ -485,6 +487,7 @@ export function App() {
         taken={[db?.origin === 'file' ? db.name : null, remembered?.name ?? null].filter((x): x is string => !!x)}
         onCancel={() => setNameAsk(null)}
         onOk={(name) => { const then = nameAsk.then; setNameAsk(null); if (then === 'new') startDb(name); else void saveDb(name); }} />}
+      {screen.id === 'fwupdate' && <FirmwareUpdate onClose={() => setScreen({ id: 'start' })} />}
       {screen.id === 'dbwrite' && db && <DbWrite maps={maps} db={db.data} onClose={() => setScreen({ id: 'start' })}
         onOpen={(d) => openDoc(d)} onStore={(e) => updateDb((x) => putLight(x, e))}
         dbDirty={db.dirty} dbName={db.name} onSaveDb={() => saveDb()} />}
@@ -509,6 +512,7 @@ export function App() {
 function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew: () => void; onLight: () => void;
   onRecent: (r: Recent) => void; error: string;
   db: DbState | null; dbMsg: string; onOpenDb: () => void; onNewDb: () => void; onSaveDb: () => void; onDbWrite: () => void;
+  onFwUpdate: () => void;
   onRenameLight: (serial: string, name: string) => void; onDeleteLight: (serial: string) => void; onLoadLight: (serial: string) => void;
   remembered: string | null; onReopenDb: () => void; onForgetDb: () => void }) {
   const input = useRef<HTMLInputElement>(null);
@@ -598,6 +602,12 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
           </div>
           {p.dbMsg && <p class="error">{p.dbMsg}</p>}
         </section>
+        <button class="card fwcard" onClick={p.onFwUpdate}>
+          <TabIcon id="flashup" cls="cardicon" />
+          <b>One-click firmware update</b>
+          <span>Reads the light, flashes ToyKeeper's newest official firmware and writes the light's settings back, carried over
+            to the new release. For one light or a whole batch, a couple of clicks each.</span>
+        </button>
         {showDb && p.db && <DbList maps={p.maps} db={p.db} onClose={() => setShowDb(false)}
           onRename={p.onRenameLight} onDelete={p.onDeleteLight} onLoad={p.onLoadLight} />}
         <input ref={input} type="file" accept={acceptFor('.hex,.eep,.json')} hidden
@@ -1117,6 +1127,23 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
 }
 
 /** Start page: read a light, find it in the database by serial and write its stored settings to it. */
+// ---------- one-click firmware update ----------
+
+function FirmwareUpdate(p: { onClose: () => void }) {
+  return (
+    <div class="page center">
+      <div class="dialog wide">
+        <h1>One-click firmware update</h1>
+        <p class="dim">Connect a light and press <b>Update this light</b>. Reforge reads it, picks ToyKeeper's newest official release
+          for it, carries its settings over to that release and hands both to the flasher, which flashes the firmware, writes the
+          settings and checks them, after one press of its <b>flash</b> key.</p>
+        <p class="dim small">This screen is being built on the dev-2.1.3 branch.</p>
+        <div class="inline gap"><button class="btn" onClick={p.onClose}>Back</button></div>
+      </div>
+    </div>
+  );
+}
+
 function DbWrite(p: { maps: MapFile; db: LightDb; onClose: () => void; onOpen: (d: Doc) => void;
   onStore: (e: DbLight) => void; dbDirty: boolean; dbName: string; onSaveDb: () => void }) {
   // after a successful write the light's entry follows it: what the light now holds, in the release it runs
