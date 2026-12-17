@@ -58,7 +58,8 @@ export default defineConfig(({ mode }) => {
             workbox: {
               globPatterns: ['**/*.{js,css,html,svg,png,json}'],
               // the widget's catalog is large: kept after first use instead of up front
-              globIgnores: ['catalog/**'],
+              // the Loneoceans mirror is fetched fresh when the update screen needs it
+              globIgnores: ['catalog/**', 'loneoceans/**'],
               maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
               // the offline downloads are added after the build: never answer them with the app's page
               navigateFallbackDenylist: [/\/anduril[-_](eeprom|config)[-_][^/]*\.(html|zip)$/i],

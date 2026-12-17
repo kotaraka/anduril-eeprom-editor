@@ -459,3 +459,5 @@ table.hex td.cust.chg { background: var(--accent-bg); }
 .fwlog tr.failed b { color: #B91C1C; }
 .fwlog tr.updated b, .fwlog tr.current b { color: #15803D; }
 .fwcard .fwnet { font-size: inherit; color: var(--ink); }   /* the card's bold note, at body size */
+.fwchoice { margin: 0.4em 0; font-weight: 600; }
+.fwchoice select { font-weight: normal; }

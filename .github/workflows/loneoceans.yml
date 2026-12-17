@@ -1,0 +1,42 @@
+name: Mirror Loneoceans firmware
+
+# Copies the firmware Loneoceans publishes on his own page into the site
+# (app/public/loneoceans/), for the Automatic Firmware Update's Loneoceans
+# choice. See tools/loneoceans/mirror.py for how each file is checked.
+# Runs daily after the maps workflow (whose fork history it relies on), and
+# commits only when the mirrored files or the list of skipped files changed.
+
+on:
+  schedule:
+    - cron: '47 7 * * *'
+  workflow_dispatch:
+  # also when the mirror itself changes (dev-2.1.4: to fill the mirror while it is built; drop before merging)
+  push:
+    branches: [main, dev-2.1.4]
+    paths: ['tools/loneoceans/**', '.github/workflows/loneoceans.yml']
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Loneoceans' repo (commit dates)
+        run: git clone -q --filter=blob:none --no-checkout https://github.com/loneoceans/anduril.git ../lo
+      - name: Mirror
+        run: python3 tools/loneoceans/mirror.py app/src/data/maps.json tools/extract/forks-history.json ../lo app/public/loneoceans
+      - name: Commit if changed
+        run: |
+          if [ -z "$(git status --porcelain -- app/public/loneoceans)" ]; then echo "mirror unchanged"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A app/public/loneoceans
+          git commit -m "Update the Loneoceans firmware mirror"
+          git push
+          # pushes made with GITHUB_TOKEN don't trigger workflows; start the deploy directly (main only)
+          if [ "$GITHUB_REF" = refs/heads/main ]; then gh workflow run deploy.yml --ref main; fi
+        env:
+          GH_TOKEN: ${{ github.token }}

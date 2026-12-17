@@ -22,7 +22,7 @@ import { DB_EXT, DbError, dbFileName, dbText, diffFromEntry, entryElsewhere, ent
 import { askFilePermission, canRemember, filePermission, forgetFile, rememberFile, rememberedFile, type RememberedFile } from './core/handle-store';
 import { FieldEditor, RampGroup } from './fields';
 import { TabIcon } from './icons';
-import { firmwareIndex, planUpdate, type FirmwareIndex, type UpdatePlan } from './core/update';
+import { firmwareIndex, isLoneoceans, lightBuild, planLoUpdate, planUpdate, type FirmwareIndex, type LoMirror, type UpdatePlan } from './core/update';
 
 // Phone file pickers grey out files whose extension they have no type for
 // (.hex, .eep, .prst), with an accept list and with showOpenFilePicker (Chrome
@@ -609,7 +609,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
           <b>Automatic Firmware Update</b>
           <span>Reads the light, flashes ToyKeeper's newest official firmware and writes the light's settings back, carried over
             to the new release. For one light or a whole batch, a couple of clicks each.
-            <b class="fwnet"> Internet connection needed for this operation!</b></span>
+            <b class="fwnet"> Internet connection is required for this operation!</b></span>
         </button>
         {showDb && p.db && <DbList maps={p.maps} db={p.db} onClose={() => setShowDb(false)}
           onRename={p.onRenameLight} onDelete={p.onDeleteLight} onLoad={p.onLoadLight} />}
@@ -899,7 +899,7 @@ interface LightElement extends HTMLElement {
   read(o?: unknown): Promise<LightRead>;
   writeEeprom(o: { eeprom: string | Uint8Array; madeFor: { model: string; build: string }; note?: string;
     version?: 'strict' | 'warn'; layoutMode?: 'enforce' | 'advise' | 'skip'; require?: { serial?: string } }): Promise<EepromWriteResult>;
-  flash(o: { source: { build: string; model?: string }; hexMode?: 'enforce' | 'advise' | 'skip';
+  flash(o: { source: { build: string; model?: string } | { hex: string | Uint8Array }; hexMode?: 'enforce' | 'advise' | 'skip';
     eeprom?: { bytes: string | Uint8Array; layoutMode?: 'enforce' | 'advise' | 'skip' }; require?: { serial?: string } }): Promise<FlashResult>;
   retry(): Promise<FlashResult>;
   keepBackup?: ((b: { zip: () => Uint8Array; zipName: string }) => Promise<string>) | null;
@@ -1167,6 +1167,35 @@ function loadFirmwareIndex(): Promise<FirmwareIndex> {
   return fwIndex;
 }
 
+/** Loneoceans' published firmware as Reforge mirrors it (app/public/loneoceans/); null when it can't be read. */
+let loMirror: Promise<{ base: string; mirror: LoMirror } | null> | null = null;
+function loBases(): string[] {
+  return [...new Set([...(/^https?:$/.test(location.protocol) ? [new URL('loneoceans/', location.href).href] : []), SITE_URL + 'loneoceans/'])];
+}
+function loadLoMirror(): Promise<{ base: string; mirror: LoMirror } | null> {
+  loMirror ??= (async () => {
+    for (const base of loBases()) {
+      try { return { base, mirror: await fetchJson<LoMirror>(base + 'index.json') }; } catch { /* next */ }
+    }
+    loMirror = null;   // try again next time
+    return null;
+  })();
+  return loMirror;
+}
+/** A mirrored firmware file as text, checked against the SHA-256 the mirror recorded. */
+async function loHex(base: string, file: string, sha256: string): Promise<string> {
+  let res: Response;
+  try { res = await fetch(base + encodeURIComponent(file), { cache: 'no-cache' }); }
+  catch (e) { throw new Error(`Could not download ${file} from Reforge's Loneoceans mirror (${(e as Error).message || 'no connection'}).`); }
+  if (!res.ok) throw new Error(`Could not download ${file} from Reforge's Loneoceans mirror (HTTP ${res.status}).`);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (crypto.subtle) {
+    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    if (hash !== sha256) throw new Error(`${file} from Reforge's Loneoceans mirror is not the file that was mirrored (SHA-256 differs); nothing was flashed.`);
+  }
+  return new TextDecoder().decode(bytes);
+}
+
 type UpdateRow = { light: string; serial: string | null; from: string; to: string;
   status: 'updated' | 'current' | 'skipped' | 'cancelled' | 'failed'; note: string; backup?: { url: string; name: string } };
 type Planned = Extract<UpdatePlan, { ok: true }>;
@@ -1178,7 +1207,10 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   const [fw, setFw] = useState<FirmwareIndex | null>(null);
   const [fwErr, setFwErr] = useState('');
   const [step, setStep] = useState<'idle' | 'reading' | 'review' | 'flashing' | 'failed'>('idle');
-  const [cur, setCur] = useState<{ r: LightRead; plan: Planned } | null>(null);
+  // the light being updated: its ToyKeeper plan and, for a Loneoceans light, the Loneoceans one; `choice` is the one to flash
+  const [cur, setCur] = useState<{ r: LightRead; plan: Planned; tk: Planned | null; tkNote: string; lo: Planned | null; loNote: string } | null>(null);
+  const [choice, setChoice] = useState<'tk' | 'lo'>('tk');
+  const [mirror, setMirror] = useState<{ base: string; mirror: LoMirror } | null>(null);
   const [err, setErr] = useState('');
   const [log, setLog] = useState<UpdateRow[]>([]);
   const [addDb, setAddDb] = useState(true);
@@ -1187,6 +1219,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   useClearOnReconnect(() => setErr(''), step === 'reading' || step === 'flashing');
 
   useEffect(() => {
+    loadLoMirror().then(setMirror);
     loadFirmwareIndex().then(setFw, (e) => setFwErr(`Could not read Reforge's firmware catalog, so nothing can be updated (${(e as Error).message}). `
       + 'Check the connection and open this screen again.'));
     // keep every backup the flasher reads; the one taken before a flash goes into that light's log row.
@@ -1204,6 +1237,8 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   }, []);
 
   const lightName = (r: LightRead, plan?: Planned) => plan?.from.target.name ?? r.name ?? r.model ?? 'light';
+  /** Where a plan goes, for the log: a release, or Loneoceans' published firmware. */
+  const toText = (plan: Planned) => plan.loneoceans ? `Loneoceans ${plan.loneoceans.published}` : relShort(plan.to.release);
   const add = (row: UpdateRow) => setLog((l) => [...l, row]);
   const storeOk = (r: LightRead) => addDb && !!p.db && !!lightSerial(r);
 
@@ -1227,9 +1262,21 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     // a light that never saved settings takes its database entry, when the database knows it
     const e = serial ? findLight(p.db, serial) : null;
     const home = e && entryHome(p.maps, e);
-    const plan = planUpdate(p.maps, r, fw, home && e ? { build: home, settings: e.settings } : undefined);
+    const fallback = home && e ? { build: home, settings: e.settings } : undefined;
+    const plan = planUpdate(p.maps, r, fw, fallback);
+    // a light that runs Loneoceans firmware can also stay on it: his newest published firmware, mirrored by Reforge
+    const lb = lightBuild(p.maps, r);
+    const lo = mirror && lb.ok && isLoneoceans(lb.from) && mirror.mirror.firmware.some((f) => f.model === r.model)
+      ? planLoUpdate(p.maps, r, mirror.mirror, fallback) : null;
+    if (lo?.ok) {
+      setCur({ r, plan: plan.ok ? plan : lo, tk: plan.ok ? plan : null, tkNote: plan.ok ? '' : plan.reason, lo, loNote: '' });
+      setChoice(plan.ok ? 'tk' : 'lo');
+      setStep('review');
+      return;
+    }
     if (!plan.ok) {
-      add({ light: r.name ?? r.model ?? 'light', serial, from: buildText(r.build), to: '', status: 'skipped', note: plan.reason });
+      add({ light: r.name ?? r.model ?? 'light', serial, from: buildText(r.build), to: '', status: 'skipped',
+        note: plan.reason + (lo && !lo.ok ? ` Loneoceans: ${lo.reason}` : '') });
       setStep('idle');
       return;
     }
@@ -1240,7 +1287,8 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
       setStep('idle');
       return;
     }
-    setCur({ r, plan });
+    setCur({ r, plan, tk: plan, tkNote: '', lo: null, loNote: lo && !lo.ok ? lo.reason : '' });
+    setChoice('tk');
     if (plan.confirm.length || plan.losses.length) { setStep('review'); return; }
     await flash(r, plan);
   };
@@ -1250,7 +1298,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     const stored = storeOk(r);
     if (stored) p.onStore(entryFor(plan.to, plan.settings, serial!, findLight(p.db, serial!)?.nickname));
     const fresh = Object.values(plan.fresh).filter((f) => f.kind === 'new').length;
-    add({ light: lightName(r, plan), serial, from: relShort(plan.from.release), to: relShort(plan.to.release), status: 'updated',
+    add({ light: lightName(r, plan), serial, from: relShort(plan.from.release), to: toText(plan), status: 'updated',
       note: [plan.blank ? (plan.fromFallback ? 'The light had no saved settings: its database entry was written.' : 'The light had no saved settings: it starts on the defaults.') : 'Settings carried over.',
         fresh ? `${fresh} new setting${fresh === 1 ? '' : 's'} at the default.` : '',
         plan.losses.length ? `${plan.losses.length} could not be carried over as they were.` : '',
@@ -1262,14 +1310,14 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   const failed = (r: LightRead, plan: Planned, e: unknown) => {
     const x = e as { code?: string; message?: string; detail?: { retry?: boolean; stage?: string } };
     if (x.code === 'cancelled') {
-      add({ light: lightName(r, plan), serial: lightSerial(r), from: relShort(plan.from.release), to: relShort(plan.to.release), status: 'cancelled',
+      add({ light: lightName(r, plan), serial: lightSerial(r), from: relShort(plan.from.release), to: toText(plan), status: 'cancelled',
         note: 'Cancelled in the flasher; nothing was changed.' });
       setCur(null); setStep('idle');
       return;
     }
     setErr(x.message || String(e));
     if (x.detail?.retry) { setStep('failed'); return; }   // the light is half-way: retry on the same light
-    add({ light: lightName(r, plan), serial: lightSerial(r), from: relShort(plan.from.release), to: relShort(plan.to.release), status: 'failed',
+    add({ light: lightName(r, plan), serial: lightSerial(r), from: relShort(plan.from.release), to: toText(plan), status: 'failed',
       note: x.message || String(e), backup: backup.current ?? undefined });
     setCur(null); setStep('idle');
   };
@@ -1277,7 +1325,11 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     setStep('flashing');
     const serial = lightSerial(r);
     try {
-      await lightElement().flash({ source: plan.source, hexMode: 'enforce',
+      const f = plan.loneoceans;
+      const source = 'file' in plan.source
+        ? { hex: await loHex(mirror!.base, plan.source.file, f!.sha256) }
+        : plan.source;
+      await lightElement().flash({ source, hexMode: 'enforce',
         eeprom: { bytes: plan.eeprom, layoutMode: plan.layoutMode }, ...(serial ? { require: { serial } } : {}) });
       finish(r, plan);
     } catch (e) { failed(r, plan, e); }
@@ -1289,7 +1341,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   };
   const giveUp = () => {
     if (!cur) return;
-    add({ light: lightName(cur.r, cur.plan), serial: lightSerial(cur.r), from: relShort(cur.plan.from.release), to: relShort(cur.plan.to.release),
+    add({ light: lightName(cur.r, cur.plan), serial: lightSerial(cur.r), from: relShort(cur.plan.from.release), to: toText(cur.plan),
       status: 'failed', note: 'The flash failed and was not retried. If the light stays dark, restore its backup ZIP on the flasher page.',
       backup: backup.current ?? undefined });
     setCur(null); setErr(''); setStep('idle');
@@ -1305,7 +1357,8 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
         <p class="mobilenote">{PHONE ? 'On Android, use Chrome with a CH340-based UPDI adapter (USB ID 1A86:7523) on a USB OTG cable.' : 'Chrome for Android is supported.'}</p>
         <p class="dim">Connect a light and press <b>Update this light</b>. Reforge reads it, picks ToyKeeper's newest official release
           for it and carries its settings over to that release, calibration included; settings new in that release start at their
-          defaults. The flasher then asks once: press its <b>flash</b> key, and it flashes the firmware, writes the settings and checks
+          defaults. A light that runs Loneoceans firmware can instead stay on Loneoceans: his newest published firmware for it,
+          which Reforge keeps a copy of. The flasher then asks once: press its <b>flash</b> key, and it flashes the firmware, writes the settings and checks
           both. Then connect the next light and press <b>Update this light</b> again.</p>
         <p class="dim firstuse">When using the feature for the first time in a session, use the buttons inside the widget first, to select device and port.</p>
         {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge.</div>}
@@ -1315,16 +1368,41 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
 
         {step === 'review' && plan && cur && (
           <div class="banner fwreview">
-            <b>{lightName(cur.r, plan)}: {relShort(plan.from.release)} → {relShort(plan.to.release)}</b>
-            {plan.confirm.map((c) => <p key={c}>{c}</p>)}
+            <b>{lightName(cur.r, plan)}: {relShort(plan.from.release)} → {toText(plan)}</b>
+            {cur.lo && <p>This light runs Loneoceans firmware. It can move to ToyKeeper's newest official release, or stay on Loneoceans
+              with his newest published firmware for it.</p>}
+            {cur.lo && (
+              <label class="inline gap fwchoice">Continue with latest
+                <select value={choice} onChange={(e) => {
+                  const c = (e.target as HTMLSelectElement).value as 'tk' | 'lo';
+                  setChoice(c); setCur({ ...cur, plan: c === 'lo' ? cur.lo! : cur.tk! });
+                }}>
+                  <option value="tk" disabled={!cur.tk}>ToyKeeper{cur.tk ? ` (${relShort(cur.tk.to.release)})` : ' (not available)'}</option>
+                  <option value="lo">Loneoceans ({cur.lo.loneoceans!.published}{cur.lo.upToDate ? ', already on it' : ''})</option>
+                </select></label>
+            )}
+            {choice === 'tk' && !cur.lo && plan.confirm.map((c) => <p key={c}>{c}</p>)}
+            {choice === 'tk' && cur.lo && <p>ToyKeeper: its settings are carried over, but features only Loneoceans firmware has go away.</p>}
+            {cur.lo && !cur.tk && <p class="dim small">ToyKeeper: {cur.tkNote}</p>}
+            {choice === 'lo' && plan.loneoceans && (plan.upToDate
+              ? <p>The light already runs Loneoceans' newest published firmware for it (build {plan.loneoceans.version.slice(2)}); nothing will be flashed.</p>
+              : <p>Loneoceans: Reforge flashes his newest published firmware for this light (build {plan.loneoceans.version.slice(2)}, published {plan.loneoceans.published}),
+                  a copy Reforge keeps of the file on his page, and carries the settings over.</p>)}
+            {cur.loNote && <p class="dim small">Loneoceans firmware is not offered: {cur.loNote}</p>}
             {plan.losses.length > 0 && <>
               <p>These settings could not be carried over as they were; the new release's defaults are used for them:</p>
               <ul class="small">{plan.losses.map((l) => <li key={l.key + l.message}>{l.message}</li>)}</ul>
             </>}
             <div class="inline gap">
-              <button class="btn primary" onClick={() => flash(cur.r, plan)}>Continue</button>
+              <button class="btn primary" onClick={() => {
+                if (!plan.upToDate) { void flash(cur.r, plan); return; }
+                if (storeOk(cur.r)) p.onStore(entryFor(plan.to, plan.settings, lightSerial(cur.r)!, findLight(p.db, lightSerial(cur.r)!)?.nickname));
+                add({ light: lightName(cur.r, plan), serial: lightSerial(cur.r), from: relShort(plan.from.release), to: toText(plan), status: 'current',
+                  note: "Already on Loneoceans' newest published firmware; nothing flashed." + (storeOk(cur.r) ? ' Kept in the database.' : '') });
+                setCur(null); setStep('idle');
+              }}>Continue</button>
               <button class="btn" onClick={() => { add({ light: lightName(cur.r, plan), serial: lightSerial(cur.r), from: relShort(plan.from.release),
-                to: relShort(plan.to.release), status: 'cancelled', note: 'Cancelled before flashing; nothing was changed.' }); setCur(null); setStep('idle'); }}>Cancel</button>
+                to: toText(plan), status: 'cancelled', note: 'Cancelled before flashing; nothing was changed.' }); setCur(null); setStep('idle'); }}>Cancel</button>
             </div>
           </div>
         )}
