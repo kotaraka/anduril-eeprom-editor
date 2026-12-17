@@ -66,6 +66,38 @@ describe('one-click update: the settings', () => {
     expect(img.length).toBe(p.to.base + p.to.configSize);
   });
 
+  it('sets settings the light\'s release did not have to the target\'s defaults, and flags them', () => {
+    const b = findBuild(maps, 'r2023-05-30', '0135')!;
+    // an r2023-05-30 light with nothing left at its default
+    const s = { ...defaultSettings(b), ramp_style: 1, voltage_correction: 9, therm_ceil: 50 };
+    const p = planUpdate(maps, light(b, s), allFw);
+    if (!p.ok) throw new Error(p.reason);
+    const def = defaultSettings(p.to);
+    const fresh = Object.entries(p.fresh).filter(([, f]) => f.kind === 'new').map(([k]) => k);
+    // r2023-05-30 had no blink channel, smooth steps or per-strobe channels
+    for (const k of ['blink_channel', 'smooth_steps_style', 'strobe_channels']) {
+      expect(fresh).toContain(k);
+      expect(p.settings[k]).toEqual(def[k]);
+    }
+    // and what it did have is the light's, not the default
+    expect(p.settings.ramp_style).toBe(1);
+    expect(p.settings.therm_ceil).toBe(50);
+  });
+
+  it('gives every new setting the target default, for every older build', () => {
+    const bad: string[] = [];
+    for (const rel of official.slice(1)) for (const t of rel.targets) {
+      if (!newest.targets.some((x) => x.model === t.model)) continue;
+      const b = makeBuild(maps, rel, t);
+      const p = planUpdate(maps, light(b), allFw);
+      if (!p.ok) continue;
+      const def = defaultSettings(p.to);
+      for (const [k, f] of Object.entries(p.fresh))
+        if (f.kind === 'new' && JSON.stringify(p.settings[k]) !== JSON.stringify(def[k])) bad.push(`${rel.ref} ${t.model} ${k}`);
+    }
+    expect(bad).toEqual([]);
+  }, 120_000);
+
   it('knows a light already on the newest release', () => {
     const b = findBuild(maps, newest.ref, '0135')!;
     const p = planUpdate(maps, light(b), allFw);
