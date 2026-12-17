@@ -19,19 +19,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-22.04]
-    runs-on: ${{ matrix.os }}
+        image: ['debian:trixie', 'debian:bookworm', 'ubuntu:22.04', 'ubuntu:24.04', 'ubuntu:26.04']
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
     steps:
       - uses: actions/checkout@v6
       - name: Toolchain
         run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-avr avr-libc binutils-avr
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y gcc-avr avr-libc binutils-avr git curl unzip python3 perl ca-certificates
+          git config --global --add safe.directory '*'
           avr-gcc --version | head -1
-      - uses: actions/cache@v5
-        with:
-          path: ../dfp-zip
-          key: dfp-${{ env.ATTINY_DFP }}-${{ env.AVRDD_DFP }}
       - name: Device packs
         run: |
           mkdir -p ../dfp-zip ../dfp/attiny ../dfp/avrdd
@@ -58,7 +56,7 @@ jobs:
         run: |
           C="$GITHUB_WORKSPACE/tools/lo-check/compare.py"
           OUT=$GITHUB_WORKSPACE/report.md
-          echo "### avr-gcc: $(avr-gcc --version | head -1) on ${{ matrix.os }}" > $OUT
+          echo "### avr-gcc: $(avr-gcc --version | head -1) on ${{ matrix.image }} ($(dpkg-query -W -f='${Version}' gcc-avr))" > $OUT
           cd ../lo
           for f in ../theirs/*.hex; do
             read -r model ver < <(python3 "$C" version "$f")
@@ -73,14 +71,16 @@ jobs:
             git checkout -q -f "$hash"; git clean -qfdx
             mkdir -p arch; ln -sfn "$PWD/../dfp" arch/dfp
             rm -rf hex; ./make lume > ../build-$hash.log 2>&1 || true
+            ./make e12c >> ../build-$hash.log 2>&1 || true
+            for h in hex/*.hex; do echo "$(python3 "$C" version "$h" | cut -d' ' -f1) $h"; done > ../ours.txt
             got=$(bin/version-string.sh c)
             echo "**commit $(git log -1 --format='%h %cs') (our version string $got)**" >> $OUT
             grep " $ver\$" ../index.txt | while read -r file model v; do
-              name=$(echo "$file" | sed -E 's/^anduril\.//; s/(-hwid[0-9]{4})?-[0-9]{4}-[0-9]{2}-[0-9]{2}\.hex$//')
-              if [ -f "hex/anduril.$name.hex" ]; then
-                echo "- $file ($model): $(python3 "$C" diff "../theirs/$file" "hex/anduril.$name.hex")" >> $OUT
+              ours=$(awk -v m="$model" '$1==m {print $2; exit}' ../ours.txt)
+              if [ -n "$ours" ]; then
+                echo "- $file ($model): $(python3 "$C" diff "../theirs/$file" "$ours")" >> $OUT
               else
-                echo "- $file ($model): no build of ours named $name" >> $OUT
+                echo "- $file ($model): no build of ours for model $model" >> $OUT
               fi
             done
           done
