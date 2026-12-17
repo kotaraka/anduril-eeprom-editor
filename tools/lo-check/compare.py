@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
-"""Compare Loneoceans' published .hex files with our builds, byte for byte."""
-import os, re, sys, glob
+"""Loneoceans' published .hex vs our build of the same light.
+
+usage: compare.py version THEIRS.hex        -> prints the embedded version string
+       compare.py diff THEIRS.hex OURS.hex  -> one-line verdict
+"""
+import re, sys
 
 def load(path):
     mem, base = {}, 0
@@ -16,32 +20,23 @@ def load(path):
     return mem
 
 def blob(mem):
-    if not mem: return b''
-    top = max(mem) + 1
-    return bytes(mem.get(i, 0xff) for i in range(top))
+    return bytes(mem.get(i, 0xff) for i in range(max(mem) + 1)) if mem else b''
 
-theirs_dir, ours_dir = sys.argv[1], sys.argv[2]
-ours = {os.path.basename(p)[len('anduril.'):-4]: p for p in glob.glob(ours_dir + '/anduril.*.hex')}
-rows = []
-for p in sorted(glob.glob(theirs_dir + '/*.hex')):
-    f = os.path.basename(p)
-    m = re.match(r'anduril\.(.+?)(?:-hwid(\d{4}))?-(\d{4}-\d{2}-\d{2})\.hex$', f)
-    if not m: rows.append((f, '?', 'unrecognised name')); continue
-    name, date = m.group(1), m.group(3)
-    o = ours.get(name)
-    if not o: rows.append((f, date, 'no build of ours named ' + name)); continue
-    a, b = load(p), load(o)
-    A, B = blob(a), blob(b)
-    if a == b:
-        rows.append((f, date, 'IDENTICAL (%d bytes)' % len(a))); continue
-    diffs = [i for i in range(max(len(A), len(B))) if (A[i:i+1] or b'\xff') != (B[i:i+1] or b'\xff')]
-    # show differing runs with ASCII context (version string shows up as text)
-    runs, start = [], diffs[0]
-    for x, y in zip(diffs, diffs[1:] + [None]):
-        if y is None or y > x + 4: runs.append((start, x)); start = y
-    desc = []
-    for s, e in runs[:6]:
-        ctx = lambda X: X[max(0, s-8):e+9]
-        desc.append('0x%04x-0x%04x theirs %r ours %r' % (s, e, ctx(A), ctx(B)))
-    rows.append((f, date, 'DIFFERENT: sizes %d vs %d, %d bytes differ in %d places; %s' % (len(a), len(b), len(diffs), len(runs), ' | '.join(desc))))
-for r in rows: print(' | '.join(r))
+def version(B):
+    m = re.search(rb'(\d{4})\.([0-9A-Za-z.+#-]{3,30})\x00', B)
+    return (m.group(1).decode(), m.group(2).decode()) if m else ('?', '?')
+
+if sys.argv[1] == 'version':
+    print(*version(blob(load(sys.argv[2]))))
+    sys.exit()
+
+a, b = load(sys.argv[2]), load(sys.argv[3])
+A, B = blob(a), blob(b)
+if a == b:
+    print('IDENTICAL (%d bytes)' % len(a)); sys.exit()
+n = max(len(A), len(B))
+diffs = [i for i in range(n) if (A[i:i+1] or b'\xff') != (B[i:i+1] or b'\xff')]
+first = diffs[0]
+print('DIFFERENT: %d vs %d bytes, %d differ, first at 0x%04x (theirs %s / ours %s), versions %s / %s'
+      % (len(a), len(b), len(diffs), first, A[first:first+8].hex(), B[first:first+8].hex(),
+         '.'.join(version(A)), '.'.join(version(B))))

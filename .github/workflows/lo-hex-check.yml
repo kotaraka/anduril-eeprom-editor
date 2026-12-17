@@ -16,7 +16,11 @@ env:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
       - name: Toolchain
@@ -48,29 +52,36 @@ jobs:
         run: |
           git clone https://github.com/loneoceans/anduril.git ../lo
           cd ../lo
-          git fetch -q --tags https://github.com/ToyKeeper/anduril.git 'refs/tags/r2*:refs/tags/r2*' || true
           git log -1 --format='tip %H %cs'
           git tag | tail -5
-      - name: Build at each publish date and compare
+      - name: Build each file at its own commit and compare
         run: |
-          OUT=$PWD/../report.md
-          echo "## Loneoceans published hex vs our builds" > $OUT
-          echo "avr-gcc: $(avr-gcc --version | head -1)" >> $OUT
+          C="$GITHUB_WORKSPACE/tools/lo-check/compare.py"
+          OUT=$GITHUB_WORKSPACE/report.md
+          echo "### avr-gcc: $(avr-gcc --version | head -1) on ${{ matrix.os }}" > $OUT
           cd ../lo
-          for d in $(ls ../theirs/*.hex | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | sort -u); do
-            c=$(git rev-list -1 --before="$d 23:59:59" HEAD)
-            git checkout -q -f "$c"; git clean -qfdx
+          for f in ../theirs/*.hex; do
+            read -r model ver < <(python3 "$C" version "$f")
+            echo "$(basename "$f") $model $ver"
+          done > ../index.txt
+          cat ../index.txt
+          for ver in $(awk '{print $3}' ../index.txt | sort -u); do
+            hash=${ver#0.}
+            if ! git cat-file -e "$hash^{commit}" 2>/dev/null; then
+              echo "- version $ver: no such commit in his repo, skipped" >> $OUT; continue
+            fi
+            git checkout -q -f "$hash"; git clean -qfdx
             mkdir -p arch; ln -sfn "$PWD/../dfp" arch/dfp
-            echo "### Files dated $d: built at $(git log -1 --format='%h %cs' $c), version $(bin/version-string.sh c)" >> $OUT
-            rm -rf hex; ./make lume > ../build-$d.log 2>&1 || echo "(some builds failed, see log)" >> $OUT
-            mkdir -p ../theirs-$d ../ours-$d
-            cp ../theirs/*"$d".hex ../theirs-$d/; cp hex/*.hex ../ours-$d/ 2>/dev/null || true
-            python3 "$GITHUB_WORKSPACE/tools/lo-check/compare.py" ../theirs-$d ../ours-$d | sed 's/^/- /' >> $OUT
+            rm -rf hex; ./make lume > ../build-$hash.log 2>&1 || true
+            got=$(bin/version-string.sh c)
+            echo "**commit $(git log -1 --format='%h %cs') (our version string $got)**" >> $OUT
+            grep " $ver\$" ../index.txt | while read -r file model v; do
+              name=$(echo "$file" | sed -E 's/^anduril\.//; s/(-hwid[0-9]{4})?-[0-9]{4}-[0-9]{2}-[0-9]{2}\.hex$//')
+              if [ -f "hex/anduril.$name.hex" ]; then
+                echo "- $file ($model): $(python3 "$C" diff "../theirs/$file" "hex/anduril.$name.hex")" >> $OUT
+              else
+                echo "- $file ($model): no build of ours named $name" >> $OUT
+              fi
+            done
           done
           cat $OUT; cat $OUT >> "$GITHUB_STEP_SUMMARY"
-          cp -r ../report.md ../build-*.log ../theirs ../ours-* "$GITHUB_WORKSPACE/" 2>/dev/null; mkdir -p "$GITHUB_WORKSPACE/out"; mv "$GITHUB_WORKSPACE"/report.md "$GITHUB_WORKSPACE"/build-*.log "$GITHUB_WORKSPACE"/theirs "$GITHUB_WORKSPACE"/ours-* "$GITHUB_WORKSPACE/out/"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: lo-hex-check
-          path: out
