@@ -10,7 +10,7 @@ import {
   CALIBRATION, PRESET_EXT, changedItems, makePreset, parsePreset, planPreset, presetFresh, presetItems, describeItem,
   type PresetFile,
 } from './core/preset';
-import { buildText, catalogBase, commitOf, identify, lightDefaults, lightSerial, loadWidget, planLightWrite, type EepromWriteResult, type Identified, type LightRead, type LightWritePlan } from './core/light';
+import { SITE_URL, buildText, catalogBase, commitOf, identify, lightDefaults, lightSerial, loadWidget, planLightWrite, type EepromWriteResult, type Identified, type LightRead, type LightWritePlan } from './core/light';
 import {
   RAMP_GROUPS, TABS, countInvalid, rampSize, describeValue, loadImage, tabRows, freshSettings, fromSemantic, meaningDiff, meaningSignature, metaFor, toSemantic, validate,
   type Fresh, type Loss, type TabId,
@@ -1140,13 +1140,27 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
 
 /** The firmware Reforge's catalog can flash, from its release manifests (fetched once per session). */
 let fwIndex: Promise<FirmwareIndex> | null = null;
+async function fetchJson<T>(url: string): Promise<T> {
+  let res: Response;
+  try { res = await fetch(url, { cache: 'no-cache' }); } catch (e) { throw new Error(`${url}: ${(e as Error).message || 'no connection'}`); }
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  try { return await res.json() as T; } catch { throw new Error(`${url}: not JSON`); }
+}
+async function firmwareFrom(base: string): Promise<FirmwareIndex> {
+  const idx = await fetchJson<{ releases: { tag: string; hexCount?: number; manifest?: string }[] }>(base + 'releases.json');
+  const withHex = idx.releases.filter((r) => (r.hexCount ?? 0) > 0 && r.manifest);
+  const manifests = await Promise.all(withHex.map(async (r) => ({ tag: r.tag, ...(await fetchJson<object>(base + r.manifest)) })));
+  return firmwareIndex(manifests);
+}
 function loadFirmwareIndex(): Promise<FirmwareIndex> {
   fwIndex ??= (async () => {
-    const base = catalogBase();
-    const idx = await (await fetch(base + 'releases.json', { cache: 'no-cache' })).json() as { releases: { tag: string; hexCount?: number; manifest: string }[] };
-    const withHex = idx.releases.filter((r) => (r.hexCount ?? 0) > 0);
-    const manifests = await Promise.all(withHex.map(async (r) => ({ tag: r.tag, ...(await (await fetch(base + r.manifest, { cache: 'no-cache' })).json()) })));
-    return firmwareIndex(manifests);
+    // the catalog the flasher widget uses; if that fails, the live site's (a page opened from an unexpected place)
+    const bases = [...new Set([catalogBase(), SITE_URL + 'catalog/'])];
+    const errors: string[] = [];
+    for (const base of bases) {
+      try { return await firmwareFrom(base); } catch (e) { errors.push((e as Error).message); }
+    }
+    throw new Error(errors.join('; '));
   })();
   fwIndex.catch(() => { fwIndex = null; });
   return fwIndex;
@@ -1172,7 +1186,8 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   useClearOnReconnect(() => setErr(''), step === 'reading' || step === 'flashing');
 
   useEffect(() => {
-    loadFirmwareIndex().then(setFw, () => setFwErr('Could not read Reforge\'s firmware catalog, so nothing can be updated. Check the connection and open this screen again.'));
+    loadFirmwareIndex().then(setFw, (e) => setFwErr(`Could not read Reforge's firmware catalog, so nothing can be updated (${(e as Error).message}). `
+      + 'Check the connection and open this screen again.'));
     // keep every backup the flasher reads; the one taken before a flash goes into that light's log row.
     // Set once the widget is defined: set before, it would sit on the element and hide the widget's own setter.
     const el = lightElement();
