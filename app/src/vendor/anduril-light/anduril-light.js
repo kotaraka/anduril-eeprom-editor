@@ -31,11 +31,20 @@ function t(e) {
 	return e.fork ? `${e.fork.name}, commit ${e.fork.commit}` : `release ${e.tag}`;
 }
 function n(e) {
+	return e.verified && (e.flashable === "updi" || e.flashable === "isp");
+}
+function r(e) {
+	return [...e].sort((e, t) => {
+		let n = e.releaseDate ?? "", r = t.releaseDate ?? "";
+		return n === r ? e.tag < t.tag ? 1 : e.tag > t.tag ? -1 : 0 : n < r ? 1 : -1;
+	});
+}
+function i(e) {
 	let t = new Uint8Array(e.length / 2);
 	for (let n = 0; n < t.length; n++) t[n] = parseInt(e.slice(2 * n, 2 * n + 2), 16);
 	return t;
 }
-function r(e, t, n = 2) {
+function a(e, t, n = 2) {
 	let r = [];
 	if (!t.length) return r;
 	let i = t[0];
@@ -45,72 +54,72 @@ function r(e, t, n = 2) {
 	}
 	return r;
 }
-function i(e, t) {
+function o(e, t) {
 	if (t.length / 2 < 16) return { kind: "too-short" };
-	let i = r(e, n(t));
-	return i.length === 0 ? { kind: "none" } : i.length > 1 ? { kind: "several" } : {
+	let n = a(e, i(t));
+	return n.length === 0 ? { kind: "none" } : n.length > 1 ? { kind: "several" } : {
 		kind: "once",
-		address: i[0]
+		address: n[0]
 	};
 }
 // src/lib/version.ts
-var a = "0-9a-z:;<=>?", o = "((?:\\+\\d+)?(?:#\\d+)?)(?!\\d)", s = RegExp(`(?<![${a}])([0-9][${a}]{3,7})\\.(\\d{4}-\\d{2}-\\d{2})${o}`, "g"), c = RegExp(`(?<![${a}])([0-9][${a}]{3,7})\\.0\\.([0-9a-f]{7,40})(?![0-9a-z])`, "g"), l = /(?<!\d)(\d{4})(\d{2})(\d{2})(\d{4})(?!\d)/g;
-function u(e) {
+var s = "0-9a-z:;<=>?", c = "((?:\\+\\d+)?(?:#\\d+)?)(?!\\d)", l = RegExp(`(?<![${s}])([0-9][${s}]{3,7})\\.(\\d{4}-\\d{2}-\\d{2})${c}`, "g"), u = RegExp(`(?<![${s}])([0-9][${s}]{3,7})\\.0\\.([0-9a-f]{7,40})(?![0-9a-z])`, "g"), d = /(?<!\d)(\d{4})(\d{2})(\d{2})(\d{4})(?!\d)/g;
+function f(e) {
 	let t = e.indexOf(".");
 	return t < 0 ? null : e.slice(t + 1);
 }
-var d = (e) => /^\d{4}-\d{2}-\d{2}$/.test(e);
-function f(e, t, n) {
+var p = (e) => /^\d{4}-\d{2}-\d{2}$/.test(e);
+function m(e, t, n) {
 	let r = new Date(Date.UTC(e, t - 1, n));
 	return r.getUTCFullYear() === e && r.getUTCMonth() === t - 1 && r.getUTCDate() === n;
 }
-var p = ":;<=>?";
-function m(e) {
+var h = ":;<=>?";
+function g(e) {
 	let t = "";
 	for (let n of e) {
-		let e = p.indexOf(n);
+		let e = h.indexOf(n);
 		t += e >= 0 ? "abcdef"[e] : n;
 	}
 	return t;
 }
-function h(e) {
+function _(e) {
 	let t = "", n = 32768;
 	for (let r = 0; r < e.length; r += n) t += String.fromCharCode(...e.subarray(r, r + n));
 	return t;
 }
-function g(e) {
+function v(e) {
 	return e.every((e) => e === 255);
 }
-function _(e, t) {
-	if (e.length > 0 && g(e)) return {
+function y(e, t) {
+	if (e.length > 0 && v(e)) return {
 		status: "empty",
 		candidates: []
 	};
-	let n = h(e), r = /* @__PURE__ */ new Map();
-	for (let e of n.matchAll(s)) {
+	let n = _(e), r = /* @__PURE__ */ new Map();
+	for (let e of n.matchAll(l)) {
 		let t = e[0];
 		if (r.has(t)) continue;
 		let n = {
 			raw: t,
-			modelNumber: m(e[1]),
+			modelNumber: g(e[1]),
 			buildDate: e[2],
 			isDevBuild: e[3] !== ""
 		};
 		e[3] && (n.devSuffix = e[3]), r.set(t, n);
 	}
-	for (let e of n.matchAll(c)) {
+	for (let e of n.matchAll(u)) {
 		let t = e[0];
 		r.has(t) || r.set(t, {
 			raw: t,
-			modelNumber: m(e[1]),
+			modelNumber: g(e[1]),
 			buildDate: `0.${e[2]}`,
 			commit: e[2],
 			isDevBuild: !1
 		});
 	}
-	if (r.size === 0 && t) for (let e of n.matchAll(l)) {
+	if (r.size === 0 && t) for (let e of n.matchAll(d)) {
 		let [n, i, a, o, s] = e;
-		!r.has(n) && f(+i, +a, +o) && t(s) && r.set(n, {
+		!r.has(n) && m(+i, +a, +o) && t(s) && r.set(n, {
 			raw: n,
 			modelNumber: s,
 			buildDate: `${i}-${a}-${o}`,
@@ -131,41 +140,41 @@ function _(e, t) {
 		candidates: i
 	};
 }
-function v(e) {
-	let t = RegExp(`^([0-9][${a}]{3,7})\\.(\\d{4}-\\d{2}-\\d{2})${o}$`).exec(e);
+function b(e) {
+	let t = RegExp(`^([0-9][${s}]{3,7})\\.(\\d{4}-\\d{2}-\\d{2})${c}$`).exec(e);
 	if (t) return {
-		modelNumber: m(t[1]),
+		modelNumber: g(t[1]),
 		buildDate: t[2]
 	};
-	let n = RegExp(`^([0-9][${a}]{3,7})\\.0\\.([0-9a-f]{7,40})$`).exec(e);
+	let n = RegExp(`^([0-9][${s}]{3,7})\\.0\\.([0-9a-f]{7,40})$`).exec(e);
 	if (n) return {
-		modelNumber: m(n[1]),
+		modelNumber: g(n[1]),
 		buildDate: `0.${n[2]}`
 	};
 	let r = /^(\d{4})(\d{2})(\d{2})(\d{4})$/.exec(e);
-	return r && f(+r[1], +r[2], +r[3]) ? {
+	return r && m(+r[1], +r[2], +r[3]) ? {
 		modelNumber: r[4],
 		buildDate: `${r[1]}-${r[2]}-${r[3]}`
 	} : null;
 }
 // src/lib/build-match.ts
-function y(e, t) {
+function x(e, t) {
 	if (t.length > e.length) return !1;
 	for (let n = 0; n < t.length; n++) if (e[n] !== t[n]) return !1;
 	return !0;
 }
-function b(e, t) {
+function S(e, t) {
 	return e.eepStart !== t.eepStart || e.size !== t.size || e.fields.length !== t.fields.length ? !1 : e.fields.every((e, n) => {
 		let r = t.fields[n];
 		return e.name === r.name && e.offset === r.offset && e.type === r.type && e.count === r.count;
 	});
 }
-var x = (e) => Date.parse(`${e}T00:00:00Z`) / 864e5;
-function S(e, t) {
-	let n = d(t) ? x(t) : 1e400, r = (e) => e.manifest.releaseDate ? Math.abs(x(e.manifest.releaseDate) - n) : 1e400;
+var C = (e) => Date.parse(`${e}T00:00:00Z`) / 864e5;
+function w(e, t) {
+	let n = p(t) ? C(t) : 1e400, r = (e) => e.manifest.releaseDate ? Math.abs(C(e.manifest.releaseDate) - n) : 1e400;
 	return [...e].sort((e, t) => r(e) - r(t) || (t.manifest.releaseDate ?? "").localeCompare(e.manifest.releaseDate ?? ""))[0];
 }
-async function C(t, n) {
+async function ee(t, n) {
 	if (!t.versionString) return {
 		kind: "unknown",
 		reason: "no-version"
@@ -174,7 +183,7 @@ async function C(t, n) {
 	for (let o of r.releases) {
 		let r = await n.manifest(o.manifest);
 		i.push(r);
-		for (let i of r.entries) if (i.embeddedVersion === t.versionString && y(t.flash, await n.hexImage(i, r))) {
+		for (let i of r.entries) if (i.embeddedVersion === t.versionString && x(t.flash, await n.hexImage(i, r))) {
 			if (i.layout) {
 				let t = await n.layout(r, i.layout);
 				if (!t.combined) return {
@@ -191,7 +200,7 @@ async function C(t, n) {
 			};
 		}
 	}
-	return await w(t, n, i) || (a ? {
+	return await T(t, n, i) || (a ? {
 		kind: "unknown",
 		reason: "no-layout",
 		...a
@@ -200,34 +209,34 @@ async function C(t, n) {
 		reason: "no-match"
 	});
 }
-async function w(e, t, n) {
-	let r = e.versionString ? v(e.versionString) : null;
+async function T(e, t, n) {
+	let r = e.versionString ? b(e.versionString) : null;
 	if (!r || !e.mcu) return null;
-	let a = [...n];
-	for (let e of (await t.layoutIndex()).releases) a.push(await t.manifest(e.manifest));
-	let o = /* @__PURE__ */ new Map(), s = [];
-	for (let n of a) for (let a of n.entries) {
-		if (a.modelNumber !== r.modelNumber || a.mcu !== e.mcu || !a.layout) continue;
-		let c = await t.layout(n, a.layout);
+	let i = [...n];
+	for (let e of (await t.layoutIndex()).releases) i.push(await t.manifest(e.manifest));
+	let a = /* @__PURE__ */ new Map(), s = [];
+	for (let n of i) for (let i of n.entries) {
+		if (i.modelNumber !== r.modelNumber || i.mcu !== e.mcu || !i.layout) continue;
+		let c = await t.layout(n, i.layout);
 		if (c.combined) continue;
-		let l = o.get(c.defaults);
-		l === void 0 && o.set(c.defaults, l = i(e.flash, c.defaults).kind === "once"), l && s.push({
-			entry: a,
+		let l = a.get(c.defaults);
+		l === void 0 && a.set(c.defaults, l = o(e.flash, c.defaults).kind === "once"), l && s.push({
+			entry: i,
 			manifest: n,
 			layout: c
 		});
 	}
-	return s.length ? s.every((e) => b(e.layout, s[0].layout)) ? {
+	return s.length ? s.every((e) => S(e.layout, s[0].layout)) ? {
 		kind: "matched",
 		evidence: "defaults",
-		...S(s, r.buildDate)
+		...w(s, r.buildDate)
 	} : {
 		kind: "unknown",
 		reason: "ambiguous"
 	} : null;
 }
-// ../ext/anduril-webflasher/node_modules/fflate/esm/browser.js
-var T = Uint8Array, E = Uint16Array, ee = Int32Array, te = new T([
+// node_modules/fflate/esm/browser.js
+var E = Uint8Array, D = Uint16Array, O = Int32Array, te = new E([
 	0,
 	0,
 	0,
@@ -260,7 +269,7 @@ var T = Uint8Array, E = Uint16Array, ee = Int32Array, te = new T([
 	0,
 	0,
 	0
-]), ne = new T([
+]), ne = new E([
 	0,
 	0,
 	0,
@@ -293,7 +302,7 @@ var T = Uint8Array, E = Uint16Array, ee = Int32Array, te = new T([
 	13,
 	0,
 	0
-]), re = new T([
+]), k = new E([
 	16,
 	17,
 	18,
@@ -313,42 +322,42 @@ var T = Uint8Array, E = Uint16Array, ee = Int32Array, te = new T([
 	14,
 	1,
 	15
-]), D = function(e, t) {
-	for (var n = new E(31), r = 0; r < 31; ++r) n[r] = t += 1 << e[r - 1];
-	for (var i = new ee(n[30]), r = 1; r < 30; ++r) for (var a = n[r]; a < n[r + 1]; ++a) i[a] = a - n[r] << 5 | r;
+]), A = function(e, t) {
+	for (var n = new D(31), r = 0; r < 31; ++r) n[r] = t += 1 << e[r - 1];
+	for (var i = new O(n[30]), r = 1; r < 30; ++r) for (var a = n[r]; a < n[r + 1]; ++a) i[a] = a - n[r] << 5 | r;
 	return {
 		b: n,
 		r: i
 	};
-}, O = D(te, 2), k = O.b, ie = O.r;
-k[28] = 258, ie[258] = 28;
-var A = D(ne, 0);
-A.b;
-for (var ae = A.r, j = new E(32768), M = 0; M < 32768; ++M) {
-	var N = (M & 43690) >> 1 | (M & 21845) << 1;
-	N = (N & 52428) >> 2 | (N & 13107) << 2, N = (N & 61680) >> 4 | (N & 3855) << 4, j[M] = ((N & 65280) >> 8 | (N & 255) << 8) >> 1;
+}, re = A(te, 2), j = re.b, ie = re.r;
+j[28] = 258, ie[258] = 28;
+var M = A(ne, 0);
+M.b;
+for (var ae = M.r, N = new D(32768), P = 0; P < 32768; ++P) {
+	var F = (P & 43690) >> 1 | (P & 21845) << 1;
+	F = (F & 52428) >> 2 | (F & 13107) << 2, F = (F & 61680) >> 4 | (F & 3855) << 4, N[P] = ((F & 65280) >> 8 | (F & 255) << 8) >> 1;
 }
-for (var P = (function(e, t, n) {
-	for (var r = e.length, i = 0, a = new E(t); i < r; ++i) e[i] && ++a[e[i] - 1];
-	var o = new E(t);
+for (var I = (function(e, t, n) {
+	for (var r = e.length, i = 0, a = new D(t); i < r; ++i) e[i] && ++a[e[i] - 1];
+	var o = new D(t);
 	for (i = 1; i < t; ++i) o[i] = o[i - 1] + a[i - 1] << 1;
 	var s;
 	if (n) {
-		s = new E(1 << t);
+		s = new D(1 << t);
 		var c = 15 - t;
-		for (i = 0; i < r; ++i) if (e[i]) for (var l = i << 4 | e[i], u = t - e[i], d = o[e[i] - 1]++ << u, f = d | (1 << u) - 1; d <= f; ++d) s[j[d] >> c] = l;
-	} else for (s = new E(r), i = 0; i < r; ++i) e[i] && (s[i] = j[o[e[i] - 1]++] >> 15 - e[i]);
+		for (i = 0; i < r; ++i) if (e[i]) for (var l = i << 4 | e[i], u = t - e[i], d = o[e[i] - 1]++ << u, f = d | (1 << u) - 1; d <= f; ++d) s[N[d] >> c] = l;
+	} else for (s = new D(r), i = 0; i < r; ++i) e[i] && (s[i] = N[o[e[i] - 1]++] >> 15 - e[i]);
 	return s;
-}), F = new T(288), M = 0; M < 144; ++M) F[M] = 8;
-for (var M = 144; M < 256; ++M) F[M] = 9;
-for (var M = 256; M < 280; ++M) F[M] = 7;
-for (var M = 280; M < 288; ++M) F[M] = 8;
-for (var I = new T(32), M = 0; M < 32; ++M) I[M] = 5;
-var oe = /*#__PURE__*/ P(F, 9, 0), L = /*#__PURE__*/ P(I, 5, 0), se = function(e) {
+}), oe = new E(288), P = 0; P < 144; ++P) oe[P] = 8;
+for (var P = 144; P < 256; ++P) oe[P] = 9;
+for (var P = 256; P < 280; ++P) oe[P] = 7;
+for (var P = 280; P < 288; ++P) oe[P] = 8;
+for (var L = new E(32), P = 0; P < 32; ++P) L[P] = 5;
+var se = /*#__PURE__*/ I(oe, 9, 0), ce = /*#__PURE__*/ I(L, 5, 0), le = function(e) {
 	return (e + 7) / 8 | 0;
-}, ce = function(e, t, n) {
-	return (t == null || t < 0) && (t = 0), (n == null || n > e.length) && (n = e.length), new T(e.subarray(t, n));
-}, le = [
+}, ue = function(e, t, n) {
+	return (t == null || t < 0) && (t = 0), (n == null || n > e.length) && (n = e.length), new E(e.subarray(t, n));
+}, R = [
 	"unexpected EOF",
 	"invalid block type",
 	"invalid length/literal",
@@ -364,26 +373,26 @@ var oe = /*#__PURE__*/ P(F, 9, 0), L = /*#__PURE__*/ P(I, 5, 0), se = function(e
 	"stream finishing",
 	"invalid zip data",
 	"comment too long"
-], R = function(e, t, n) {
-	var r = Error(t || le[e]);
-	if (r.code = e, Error.captureStackTrace && Error.captureStackTrace(r, R), !n) throw r;
+], z = function(e, t, n) {
+	var r = Error(t || R[e]);
+	if (r.code = e, Error.captureStackTrace && Error.captureStackTrace(r, z), !n) throw r;
 	return r;
-}, z = function(e, t, n) {
-	n <<= t & 7;
-	var r = t / 8 | 0;
-	e[r] |= n, e[r + 1] |= n >> 8;
 }, B = function(e, t, n) {
 	n <<= t & 7;
 	var r = t / 8 | 0;
+	e[r] |= n, e[r + 1] |= n >> 8;
+}, de = function(e, t, n) {
+	n <<= t & 7;
+	var r = t / 8 | 0;
 	e[r] |= n, e[r + 1] |= n >> 8, e[r + 2] |= n >> 16;
-}, ue = function(e, t) {
+}, fe = function(e, t) {
 	for (var n = [], r = 0; r < e.length; ++r) e[r] && n.push({
 		s: r,
 		f: e[r]
 	});
 	var i = n.length, a = n.slice();
 	if (i <= 1) {
-		var o = i && n[0].s, s = new T(o + 1);
+		var o = i && n[0].s, s = new E(o + 1);
 		return s[o] = 1, {
 			t: s,
 			l: 1
@@ -408,7 +417,7 @@ var oe = /*#__PURE__*/ P(F, 9, 0), L = /*#__PURE__*/ P(I, 5, 0), se = function(e
 		r: l
 	};
 	for (var p = a[0].s, r = 1; r < i; ++r) a[r].s > p && (p = a[r].s);
-	var m = new E(p + 1), h = V(n[d - 1], m, 0);
+	var m = new D(p + 1), h = V(n[d - 1], m, 0);
 	if (h > t) {
 		var r = 0, g = 0, _ = h - t, v = 1 << _;
 		for (a.sort(function(e, t) {
@@ -429,14 +438,14 @@ var oe = /*#__PURE__*/ P(F, 9, 0), L = /*#__PURE__*/ P(I, 5, 0), se = function(e
 		h = t;
 	}
 	return {
-		t: new T(m),
+		t: new E(m),
 		l: h
 	};
 }, V = function(e, t, n) {
 	return e.s == -1 ? Math.max(V(e.l, t, n + 1), V(e.r, t, n + 1)) : t[e.s] = n;
-}, de = function(e) {
+}, pe = function(e) {
 	for (var t = e.length; t && !e[--t];);
-	for (var n = new E(++t), r = 0, i = e[0], a = 1, o = function(e) {
+	for (var n = new D(++t), r = 0, i = e[0], a = 1, o = function(e) {
 		n[r++] = e;
 	}, s = 1; s <= t; ++s) if (e[s] == i && s != t) ++a;
 	else {
@@ -454,44 +463,44 @@ var oe = /*#__PURE__*/ P(F, 9, 0), L = /*#__PURE__*/ P(I, 5, 0), se = function(e
 		c: n.subarray(0, r),
 		n: t
 	};
-}, fe = function(e, t) {
+}, me = function(e, t) {
 	for (var n = 0, r = 0; r < t.length; ++r) n += e[r] * t[r];
 	return n;
-}, pe = function(e, t, n) {
-	var r = n.length, i = se(t + 2);
+}, he = function(e, t, n) {
+	var r = n.length, i = le(t + 2);
 	e[i] = r, e[i + 1] = r >> 8, e[i + 2] = e[i] ^ 255, e[i + 3] = e[i + 1] ^ 255;
 	for (var a = 0; a < r; ++a) e[i + a + 4] = n[a];
 	return (i + 4 + r) * 8;
-}, H = function(e, t, n, r, i, a, o, s, c, l, u) {
-	z(t, u++, n), ++i[256];
-	for (var d = ue(i, 15), f = d.t, p = d.l, m = ue(a, 15), h = m.t, g = m.l, _ = de(f), v = _.c, y = _.n, b = de(h), x = b.c, S = b.n, C = new E(19), w = 0; w < v.length; ++w) ++C[v[w] & 31];
+}, ge = function(e, t, n, r, i, a, o, s, c, l, u) {
+	B(t, u++, n), ++i[256];
+	for (var d = fe(i, 15), f = d.t, p = d.l, m = fe(a, 15), h = m.t, g = m.l, _ = pe(f), v = _.c, y = _.n, b = pe(h), x = b.c, S = b.n, C = new D(19), w = 0; w < v.length; ++w) ++C[v[w] & 31];
 	for (var w = 0; w < x.length; ++w) ++C[x[w] & 31];
-	for (var T = ue(C, 7), ee = T.t, D = T.l, O = 19; O > 4 && !ee[re[O - 1]]; --O);
-	var k = l + 5 << 3, ie = fe(i, F) + fe(a, I) + o, A = fe(i, f) + fe(a, h) + o + 14 + 3 * O + fe(C, ee) + 2 * C[16] + 3 * C[17] + 7 * C[18];
-	if (c >= 0 && k <= ie && k <= A) return pe(t, u, e.subarray(c, c + l));
-	var ae, j, M, N;
-	if (z(t, u, 1 + (A < ie)), u += 2, A < ie) {
-		ae = P(f, p, 0), j = f, M = P(h, g, 0), N = h;
-		var se = P(ee, D, 0);
-		z(t, u, y - 257), z(t, u + 5, S - 1), z(t, u + 10, O - 4), u += 14;
-		for (var w = 0; w < O; ++w) z(t, u + 3 * w, ee[re[w]]);
+	for (var ee = fe(C, 7), T = ee.t, E = ee.l, O = 19; O > 4 && !T[k[O - 1]]; --O);
+	var A = l + 5 << 3, re = me(i, oe) + me(a, L) + o, j = me(i, f) + me(a, h) + o + 14 + 3 * O + me(C, T) + 2 * C[16] + 3 * C[17] + 7 * C[18];
+	if (c >= 0 && A <= re && A <= j) return he(t, u, e.subarray(c, c + l));
+	var ie, M, ae, N;
+	if (B(t, u, 1 + (j < re)), u += 2, j < re) {
+		ie = I(f, p, 0), M = f, ae = I(h, g, 0), N = h;
+		var P = I(T, E, 0);
+		B(t, u, y - 257), B(t, u + 5, S - 1), B(t, u + 10, O - 4), u += 14;
+		for (var w = 0; w < O; ++w) B(t, u + 3 * w, T[k[w]]);
 		u += 3 * O;
-		for (var ce = [v, x], le = 0; le < 2; ++le) for (var R = ce[le], w = 0; w < R.length; ++w) {
-			var V = R[w] & 31;
-			z(t, u, se[V]), u += ee[V], V > 15 && (z(t, u, R[w] >> 5 & 127), u += R[w] >> 12);
+		for (var F = [v, x], le = 0; le < 2; ++le) for (var ue = F[le], w = 0; w < ue.length; ++w) {
+			var R = ue[w] & 31;
+			B(t, u, P[R]), u += T[R], R > 15 && (B(t, u, ue[w] >> 5 & 127), u += ue[w] >> 12);
 		}
-	} else ae = oe, j = F, M = L, N = I;
+	} else ie = se, M = oe, ae = ce, N = L;
 	for (var w = 0; w < s; ++w) {
-		var H = r[w];
-		if (H > 255) {
-			var V = H >> 18 & 31;
-			B(t, u, ae[V + 257]), u += j[V + 257], V > 7 && (z(t, u, H >> 23 & 31), u += te[V]);
-			var me = H & 31;
-			B(t, u, M[me]), u += N[me], me > 3 && (B(t, u, H >> 5 & 8191), u += ne[me]);
-		} else B(t, u, ae[H]), u += j[H];
+		var z = r[w];
+		if (z > 255) {
+			var R = z >> 18 & 31;
+			de(t, u, ie[R + 257]), u += M[R + 257], R > 7 && (B(t, u, z >> 23 & 31), u += te[R]);
+			var V = z & 31;
+			de(t, u, ae[V]), u += N[V], V > 3 && (de(t, u, z >> 5 & 8191), u += ne[V]);
+		} else de(t, u, ie[z]), u += M[z];
 	}
-	return B(t, u, ae[256]), u + j[256];
-}, me = /*#__PURE__*/ new ee([
+	return de(t, u, ie[256]), u + M[256];
+}, _e = /*#__PURE__*/ new O([
 	65540,
 	131080,
 	131088,
@@ -501,156 +510,156 @@ var oe = /*#__PURE__*/ P(F, 9, 0), L = /*#__PURE__*/ P(I, 5, 0), se = function(e
 	1048832,
 	2114560,
 	2117632
-]), he = /*#__PURE__*/ new T(0), ge = function(e, t, n, r, i, a) {
-	var o = a.z == null ? e.length : a.z, s = new T(r + o + 5 * (1 + Math.ceil(o / 7e3)) + i), c = s.subarray(r, s.length - i), l = a.l, u = (a.r || 0) & 7, d = a.w || 0;
+]), ve = /*#__PURE__*/ new E(0), ye = function(e, t, n, r, i, a) {
+	var o = a.z == null ? e.length : a.z, s = new E(r + o + 5 * (1 + Math.ceil(o / 7e3)) + i), c = s.subarray(r, s.length - i), l = a.l, u = (a.r || 0) & 7, d = a.w || 0;
 	if (t) {
 		u && (c[0] = a.r >> 3);
-		for (var f = me[t - 1], p = f >> 13, m = f & 8191, h = (1 << n) - 1, g = a.p || new E(32768), _ = a.h || new E(h + 1), v = Math.ceil(n / 3), y = 2 * v, b = function(t) {
+		for (var f = _e[t - 1], p = f >> 13, m = f & 8191, h = (1 << n) - 1, g = a.p || new D(32768), _ = a.h || new D(h + 1), v = Math.ceil(n / 3), y = 2 * v, b = function(t) {
 			return (e[t] ^ e[t + 1] << v ^ e[t + 2] << y) & h;
-		}, x = new ee(25e3), S = new E(288), C = new E(32), w = 0, re = 0, D = a.i || 0, O = 0, k = d; D + 2 < o; ++D) {
-			var A = b(D), j = D & 32767, M = _[A];
-			if (g[j] = M, _[A] = j, d <= D) {
-				var N = o - D;
-				if ((w > 7e3 || O > 24576) && (N > 423 || !l)) {
-					u = H(e, c, 0, x, S, C, re, O, k, D - k, u), O = w = re = 0, k = D;
+		}, x = new O(25e3), S = new D(288), C = new D(32), w = 0, ee = 0, T = a.i || 0, k = 0, A = d; T + 2 < o; ++T) {
+			var re = b(T), j = T & 32767, M = _[re];
+			if (g[j] = M, _[re] = j, d <= T) {
+				var N = o - T;
+				if ((w > 7e3 || k > 24576) && (N > 423 || !l)) {
+					u = ge(e, c, 0, x, S, C, ee, k, A, T - A, u), k = w = ee = 0, A = T;
 					for (var P = 0; P < 286; ++P) S[P] = 0;
 					for (var P = 0; P < 30; ++P) C[P] = 0;
 				}
 				var F = 2, I = 0, oe = m, L = j - M & 32767;
-				if (N > 2 && A == b(D - L)) for (var le = Math.min(p, N) - 1, R = Math.min(32767, D), z = Math.min(258, N); L <= R && --oe && j != M;) {
-					if (e[D + F] == e[D + F - L]) {
-						for (var B = 0; B < z && e[D + B] == e[D + B - L]; ++B);
-						if (B > F) {
-							if (F = B, I = L, B > le) break;
-							for (var ue = Math.min(L, B - 2), V = 0, P = 0; P < ue; ++P) {
-								var de = D - L + P & 32767, fe = de - g[de] & 32767;
-								fe > V && (V = fe, M = de);
+				if (N > 2 && re == b(T - L)) for (var se = Math.min(p, N) - 1, ce = Math.min(32767, T), R = Math.min(258, N); L <= ce && --oe && j != M;) {
+					if (e[T + F] == e[T + F - L]) {
+						for (var z = 0; z < R && e[T + z] == e[T + z - L]; ++z);
+						if (z > F) {
+							if (F = z, I = L, z > se) break;
+							for (var B = Math.min(L, z - 2), de = 0, P = 0; P < B; ++P) {
+								var fe = T - L + P & 32767, V = fe - g[fe] & 32767;
+								V > de && (de = V, M = fe);
 							}
 						}
 					}
 					j = M, M = g[j], L += j - M & 32767;
 				}
 				if (I) {
-					x[O++] = 268435456 | ie[F] << 18 | ae[I];
-					var he = ie[F] & 31, ge = ae[I] & 31;
-					re += te[he] + ne[ge], ++S[257 + he], ++C[ge], d = D + F, ++w;
-				} else x[O++] = e[D], ++S[e[D]];
+					x[k++] = 268435456 | ie[F] << 18 | ae[I];
+					var pe = ie[F] & 31, me = ae[I] & 31;
+					ee += te[pe] + ne[me], ++S[257 + pe], ++C[me], d = T + F, ++w;
+				} else x[k++] = e[T], ++S[e[T]];
 			}
 		}
-		for (D = Math.max(D, d); D < o; ++D) x[O++] = e[D], ++S[e[D]];
-		u = H(e, c, l, x, S, C, re, O, k, D - k, u), l || (a.r = u & 7 | c[u / 8 | 0] << 3, u -= 7, a.h = _, a.p = g, a.i = D);
+		for (T = Math.max(T, d); T < o; ++T) x[k++] = e[T], ++S[e[T]];
+		u = ge(e, c, l, x, S, C, ee, k, A, T - A, u), l || (a.r = u & 7 | c[u / 8 | 0] << 3, u -= 7, a.h = _, a.p = g, a.i = T);
 	} else {
-		for (var _e = Math.max(o, d + l), D = d; D < _e; D += 65535) {
-			var ve = D + 65535;
-			ve >= o && (c[u / 8 | 0] = l, ve = o), u = pe(c, u + 1, e.subarray(D, ve));
+		for (var ve = Math.max(o, d + l), T = d; T < ve; T += 65535) {
+			var ye = T + 65535;
+			ye >= o && (c[u / 8 | 0] = l, ye = o), u = he(c, u + 1, e.subarray(T, ye));
 		}
 		a.i = o;
 	}
-	return ce(s, 0, r + se(u) + i);
-}, _e = /*#__PURE__*/ (function() {
+	return ue(s, 0, r + le(u) + i);
+}, be = /*#__PURE__*/ (function() {
 	for (var e = /* @__PURE__ */ new Int32Array(256), t = 0; t < 256; ++t) {
 		for (var n = t, r = 9; --r;) n = (n & 1 && -306674912) ^ n >>> 1;
 		e[t] = n;
 	}
 	return e;
-})(), ve = function() {
+})(), xe = function() {
 	var e = -1;
 	return {
 		p: function(t) {
-			for (var n = e, r = 0; r < t.length; ++r) n = _e[n & 255 ^ t[r]] ^ n >>> 8;
+			for (var n = e, r = 0; r < t.length; ++r) n = be[n & 255 ^ t[r]] ^ n >>> 8;
 			e = n;
 		},
 		d: function() {
 			return ~e;
 		}
 	};
-}, ye = function(e, t, n, r, i) {
+}, Se = function(e, t, n, r, i) {
 	if (!i && (i = { l: 1 }, t.dictionary)) {
-		var a = t.dictionary.subarray(-32768), o = new T(a.length + e.length);
+		var a = t.dictionary.subarray(-32768), o = new E(a.length + e.length);
 		o.set(a), o.set(e, a.length), e = o, i.w = a.length;
 	}
-	return ge(e, t.level == null ? 6 : t.level, t.mem == null ? i.l ? Math.ceil(Math.max(8, Math.min(13, Math.log(e.length))) * 1.5) : 20 : 12 + t.mem, n, r, i);
-}, be = function(e, t) {
+	return ye(e, t.level == null ? 6 : t.level, t.mem == null ? i.l ? Math.ceil(Math.max(8, Math.min(13, Math.log(e.length))) * 1.5) : 20 : 12 + t.mem, n, r, i);
+}, Ce = function(e, t) {
 	var n = {};
 	for (var r in e) n[r] = e[r];
 	for (var r in t) n[r] = t[r];
 	return n;
-}, U = function(e, t, n) {
+}, H = function(e, t, n) {
 	for (; n; ++t) e[t] = n, n >>>= 8;
-}, W = function(e, t, n) {
+}, we = function(e, t, n) {
 	for (; n; ++t) n -= e[t] = n % 256, n /= 256;
 };
-function xe(e, t) {
-	return ye(e, t || {}, 0, 0);
+function Te(e, t) {
+	return Se(e, t || {}, 0, 0);
 }
-var Se = function(e, t, n, r) {
+var Ee = function(e, t, n, r) {
 	for (var i in e) {
 		var a = e[i], o = t + i, s = r;
-		Array.isArray(a) && (s = be(r, a[1]), a = a[0]), ArrayBuffer.isView(a) ? n[o] = [a, s] : (n[o += "/"] = [new T(0), s], Se(a, o, n, r));
+		Array.isArray(a) && (s = Ce(r, a[1]), a = a[0]), ArrayBuffer.isView(a) ? n[o] = [a, s] : (n[o += "/"] = [new E(0), s], Ee(a, o, n, r));
 	}
-}, Ce = typeof TextEncoder < "u" && /*#__PURE__*/ new TextEncoder(), we = typeof TextDecoder < "u" && /*#__PURE__*/ new TextDecoder();
+}, De = typeof TextEncoder < "u" && /*#__PURE__*/ new TextEncoder(), Oe = typeof TextDecoder < "u" && /*#__PURE__*/ new TextDecoder();
 try {
-	we.decode(he, { stream: !0 });
+	Oe.decode(ve, { stream: !0 });
 } catch {}
-function Te(e, t) {
+function ke(e, t) {
 	if (t) {
-		for (var n = new T(e.length), r = 0; r < e.length; ++r) n[r] = e.charCodeAt(r);
+		for (var n = new E(e.length), r = 0; r < e.length; ++r) n[r] = e.charCodeAt(r);
 		return n;
 	}
-	if (Ce) return Ce.encode(e);
-	for (var i = e.length, a = new T(e.length + (e.length >> 1)), o = 0, s = function(e) {
+	if (De) return De.encode(e);
+	for (var i = e.length, a = new E(e.length + (e.length >> 1)), o = 0, s = function(e) {
 		a[o++] = e;
 	}, r = 0; r < i; ++r) {
 		if (o + 5 > a.length) {
-			var c = new T(o + 8 + (i - r << 1));
+			var c = new E(o + 8 + (i - r << 1));
 			c.set(a), a = c;
 		}
 		var l = e.charCodeAt(r);
 		l < 128 || t ? s(l) : l < 2048 ? (s(192 | l >> 6), s(128 | l & 63)) : l > 55295 && l < 57344 ? (l = 65536 + ((l & 1023) << 10) | e.charCodeAt(++r) & 1023, s(240 | l >> 18), s(128 | l >> 12 & 63), s(128 | l >> 6 & 63), s(128 | l & 63)) : (s(224 | l >> 12), s(128 | l >> 6 & 63), s(128 | l & 63));
 	}
-	return ce(a, 0, o);
+	return ue(a, 0, o);
 }
-var Ee = function(e) {
+var Ae = function(e) {
 	var t = 0;
 	if (e) for (var n in e) {
 		var r = e[n].length;
 		t += r + 4;
 	}
-	return t > 65535 && R(9), t;
-}, De = function(e, t, n) {
+	return t > 65535 && z(9), t;
+}, je = function(e, t, n) {
 	return Math.max(e, t, n) > 0xffffffff ? n < 0 ? 20 : 28 : 0;
-}, Oe = function(e, t, n, r, i, a, o, s) {
+}, Me = function(e, t, n, r, i, a, o, s) {
 	var c = r.length, l = s && s.length, u = n.extra, d = n.size;
-	u && u[1] && R(9), U(e, t, o >= 0 ? 33639248 : 67324752), t += 4, o >= 0 && (e[t++] = 20, e[t++] = n.os), e[t] = 20, t += 2, e[t++] = n.flag << 1 | (a < 0 && 8), e[t++] = i && 8, e[t++] = n.compression, e[t++] = n.compression >> 8;
+	u && u[1] && z(9), H(e, t, o >= 0 ? 33639248 : 67324752), t += 4, o >= 0 && (e[t++] = 20, e[t++] = n.os), e[t] = 20, t += 2, e[t++] = n.flag << 1 | (a < 0 && 8), e[t++] = i && 8, e[t++] = n.compression, e[t++] = n.compression >> 8;
 	var f = new Date(n.mtime == null ? Date.now() : n.mtime), p = f.getFullYear() - 1980;
-	if ((p < 0 || p > 119) && R(10), U(e, t, p << 25 | f.getMonth() + 1 << 21 | f.getDate() << 16 | f.getHours() << 11 | f.getMinutes() << 5 | f.getSeconds() >> 1), t += 4, a >= 0) {
-		var m = De(d, a, o);
+	if ((p < 0 || p > 119) && z(10), H(e, t, p << 25 | f.getMonth() + 1 << 21 | f.getDate() << 16 | f.getHours() << 11 | f.getMinutes() << 5 | f.getSeconds() >> 1), t += 4, a >= 0) {
+		var m = je(d, a, o);
 		if (m) {
-			var h = new T(m - 4);
-			u = be(u || {}, { 1: h }), W(h, 0, d), W(h, 8, a), o >= 0 && (W(h, 16, o), o = 0xffffffff), d = a = 0xffffffff;
+			var h = new E(m - 4);
+			u = Ce(u || {}, { 1: h }), we(h, 0, d), we(h, 8, a), o >= 0 && (we(h, 16, o), o = 0xffffffff), d = a = 0xffffffff;
 		}
-		U(e, t, n.crc), U(e, t + 4, a), U(e, t + 8, d);
+		H(e, t, n.crc), H(e, t + 4, a), H(e, t + 8, d);
 	}
-	for (var g in U(e, t + 12, c), U(e, t + 14, Ee(u)), t += 16, o >= 0 && (U(e, t, l), U(e, t + 6, n.attrs), U(e, t + 10, o), t += 14), e.set(r, t), t += c, u) {
+	for (var g in H(e, t + 12, c), H(e, t + 14, Ae(u)), t += 16, o >= 0 && (H(e, t, l), H(e, t + 6, n.attrs), H(e, t + 10, o), t += 14), e.set(r, t), t += c, u) {
 		var _ = u[g], v = _.length;
-		U(e, t, +g), U(e, t + 2, v), e.set(_, t + 4), t += 4 + v;
+		H(e, t, +g), H(e, t + 2, v), e.set(_, t + 4), t += 4 + v;
 	}
 	return l && (e.set(s, t), t += l), t;
-}, ke = function(e, t) {
+}, Ne = function(e, t) {
 	return e > 65535 || t > 0xffffffff ? 98 : 22;
-}, Ae = function(e, t, n, r, i, a) {
-	(r > 65535 || a > 0xffffffff) && (U(e, t, 0x6064b50), e[t + 4] = 44, e[t + 12] = e[t + 14] = 45, W(e, t + 24, r), W(e, t + 32, r), W(e, t + 40, i), W(e, t + 48, a), U(e, t + 56, 0x7064b50), W(e, t + 64, t + n), e[t + 72] = 1, r = 65535, i = a = 0xffffffff, t += 76), U(e, t, 0x6054b50), U(e, t + 8, r), U(e, t + 10, r), U(e, t + 12, i), U(e, t + 16, a);
+}, Pe = function(e, t, n, r, i, a) {
+	(r > 65535 || a > 0xffffffff) && (H(e, t, 0x6064b50), e[t + 4] = 44, e[t + 12] = e[t + 14] = 45, we(e, t + 24, r), we(e, t + 32, r), we(e, t + 40, i), we(e, t + 48, a), H(e, t + 56, 0x7064b50), we(e, t + 64, t + n), e[t + 72] = 1, r = 65535, i = a = 0xffffffff, t += 76), H(e, t, 0x6054b50), H(e, t + 8, r), H(e, t + 10, r), H(e, t + 12, i), H(e, t + 16, a);
 };
-function je(e, t) {
+function Fe(e, t) {
 	t ||= {};
 	var n = Object.create(null), r = [];
-	Se(e, "", n, t);
+	Ee(e, "", n, t);
 	var i = 0, a = 0;
 	for (var o in n) {
-		var s = n[o], c = s[0], l = s[1], u = l.level == 0 ? 0 : 8, d = Te(o), f = d.length, p = l.comment, m = p && Te(p), h = m ? m.length : 0, g = Ee(l.extra);
-		f > 65535 && R(11), h > 65535 && R(15);
-		var _ = u ? xe(c, l) : c, v = _.length, y = ve();
-		y.p(c), r.push(be(l, {
+		var s = n[o], c = s[0], l = s[1], u = l.level == 0 ? 0 : 8, d = ke(o), f = d.length, p = l.comment, m = p && ke(p), h = m ? m.length : 0, g = Ae(l.extra);
+		f > 65535 && z(11), h > 65535 && z(15);
+		var _ = u ? Te(c, l) : c, v = _.length, y = xe();
+		y.p(c), r.push(Ce(l, {
 			size: c.length,
 			crc: y.d(),
 			c: _,
@@ -660,21 +669,21 @@ function je(e, t) {
 			o: i,
 			compression: u
 		}));
-		var b = 30 + f + g + De(c.length, v, -1) + v;
-		a += b + 46 + f + g + De(c.length, v, i) + h, i += b;
+		var b = 30 + f + g + je(c.length, v, -1) + v;
+		a += b + 46 + f + g + je(c.length, v, i) + h, i += b;
 	}
-	for (var x = new T(a + ke(r.length, i)), S = i, C = a - i, w = 0; w < r.length; ++w) {
+	for (var x = new E(a + Ne(r.length, i)), S = i, C = a - i, w = 0; w < r.length; ++w) {
 		var d = r[w];
-		x.set(d.c, Oe(x, d.o, d, d.f, d.u, d.c.length, -1)), i = Oe(x, i, d, d.f, d.u, d.c.length, d.o, d.m);
+		x.set(d.c, Me(x, d.o, d, d.f, d.u, d.c.length, -1)), i = Me(x, i, d, d.f, d.u, d.c.length, d.o, d.m);
 	}
-	return Ae(x, i, 0, r.length, C, S), x;
+	return Pe(x, i, 0, r.length, C, S), x;
 }
 // src/lib/hash.ts
-async function Me(e) {
+async function Ie(e) {
 	let t = typeof e == "string" ? new TextEncoder().encode(e) : e, n = globalThis.crypto?.subtle;
-	return [...n ? new Uint8Array(await n.digest("SHA-256", t)) : Pe(t)].map((e) => e.toString(16).padStart(2, "0")).join("");
+	return [...n ? new Uint8Array(await n.digest("SHA-256", t)) : Re(t)].map((e) => e.toString(16).padStart(2, "0")).join("");
 }
-var Ne = new Uint32Array([
+var Le = new Uint32Array([
 	0x428a2f98,
 	0x71374491,
 	0xb5c0fbcf,
@@ -740,7 +749,7 @@ var Ne = new Uint32Array([
 	0xbef9a3f7,
 	0xc67178f2
 ]);
-function Pe(e) {
+function Re(e) {
 	let t = e.length, n = new Uint8Array(t + 9 + 63 >> 6 << 6);
 	n.set(e), n[t] = 128;
 	let r = new DataView(n.buffer);
@@ -763,7 +772,7 @@ function Pe(e) {
 		}
 		let [t, n, s, c, l, u, d, f] = i;
 		for (let e = 0; e < 64; e++) {
-			let r = f + (o(l, 6) ^ o(l, 11) ^ o(l, 25)) + (l & u ^ ~l & d) + Ne[e] + a[e] >>> 0, i = (o(t, 2) ^ o(t, 13) ^ o(t, 22)) + (t & n ^ t & s ^ n & s) >>> 0;
+			let r = f + (o(l, 6) ^ o(l, 11) ^ o(l, 25)) + (l & u ^ ~l & d) + Le[e] + a[e] >>> 0, i = (o(t, 2) ^ o(t, 13) ^ o(t, 22)) + (t & n ^ t & s ^ n & s) >>> 0;
 			f = d, d = u, u = l, l = c + r >>> 0, c = s, s = n, n = t, t = r + i >>> 0;
 		}
 		i[0] += t, i[1] += n, i[2] += s, i[3] += c, i[4] += l, i[5] += u, i[6] += d, i[7] += f;
@@ -772,26 +781,26 @@ function Pe(e) {
 	return i.forEach((e, t) => c.setUint32(t * 4, e)), s;
 }
 // src/lib/ihex.ts
-function Fe(e) {
+function ze(e) {
 	return e.toString(16).toUpperCase().padStart(2, "0");
 }
-function Ie(e, t, n) {
+function Be(e, t, n) {
 	let r = n.length + (t >> 8 & 255) + (t & 255) + e, i = "";
-	for (let e = 0; e < n.length; e++) r += n[e], i += Fe(n[e]);
+	for (let e = 0; e < n.length; e++) r += n[e], i += ze(n[e]);
 	let a = -r & 255;
-	return `:${Fe(n.length)}${Fe(t >> 8 & 255)}${Fe(t & 255)}${Fe(e)}${i}${Fe(a)}`;
+	return `:${ze(n.length)}${ze(t >> 8 & 255)}${ze(t & 255)}${ze(e)}${i}${ze(a)}`;
 }
-function Le(e, t = 0, n = 16) {
+function Ve(e, t = 0, n = 16) {
 	let r = [], i = 0, a = 0;
 	for (; a < e.length;) {
 		let o = t + a, s = o >>> 16;
-		s !== i && (r.push(Ie(4, 0, [s >> 8 & 255, s & 255])), i = s);
+		s !== i && (r.push(Be(4, 0, [s >> 8 & 255, s & 255])), i = s);
 		let c = 65536 - (o & 65535), l = Math.min(n, e.length - a, c);
-		r.push(Ie(0, o & 65535, e.subarray(a, a + l))), a += l;
+		r.push(Be(0, o & 65535, e.subarray(a, a + l))), a += l;
 	}
 	return r.push(":00000001FF"), r.join("\n") + "\n";
 }
-function Re(e) {
+function He(e) {
 	let t = /* @__PURE__ */ new Map(), n = 0, r = !1, i = e.split(/\r?\n/);
 	for (let e = 0; e < i.length; e++) {
 		let a = i[e].trim();
@@ -816,8 +825,8 @@ function Re(e) {
 	if (!r) throw Error("Intel HEX file has no end-of-file record");
 	return t;
 }
-function ze(e) {
-	let t = Re(e);
+function Ue(e) {
+	let t = He(e);
 	if (t.size === 0) return {
 		address: 0,
 		data: /* @__PURE__ */ new Uint8Array()
@@ -832,33 +841,33 @@ function ze(e) {
 	};
 }
 // src/lib/backup.ts
-var Be = [
+var We = [
 	"flash",
 	"eeprom",
 	"fuses",
 	"userrow",
 	"lock"
-], Ve = "anduril-webflasher";
-function He(e) {
-	return Be.filter((t) => e[t] !== void 0);
+], Ge = "anduril-webflasher";
+function Ke(e) {
+	return We.filter((t) => e[t] !== void 0);
 }
-var Ue = (e) => String(e).padStart(2, "0");
-function We(e) {
-	return `${e.getFullYear()}${Ue(e.getMonth() + 1)}${Ue(e.getDate())}-${Ue(e.getHours())}${Ue(e.getMinutes())}${Ue(e.getSeconds())}`;
+var qe = (e) => String(e).padStart(2, "0");
+function Je(e) {
+	return `${e.getFullYear()}${qe(e.getMonth() + 1)}${qe(e.getDate())}-${qe(e.getHours())}${qe(e.getMinutes())}${qe(e.getSeconds())}`;
 }
-var Ge = (e) => e.trim().replace(/[^0-9A-Za-z.-]+/g, "_");
-function Ke(e, t) {
-	return `${Ge(e.chipName?.trim() ? e.chipName : e.modelNumber ?? (e.flashEmpty ? "empty" : "unknown"))}_${Ge(e.mcu)}_${We(t)}`;
+var Ye = (e) => e.trim().replace(/[^0-9A-Za-z.-]+/g, "_");
+function Xe(e, t) {
+	return `${Ye(e.chipName?.trim() ? e.chipName : e.modelNumber ?? (e.flashEmpty ? "empty" : "unknown"))}_${Ye(e.mcu)}_${Je(t)}`;
 }
-function qe(e, t = {}) {
-	return `${Ke({
+function Ze(e, t = {}) {
+	return `${Xe({
 		...e,
 		chipName: t.chipName
 	}, t.lastSeen ?? e.createdAt)}.zip`;
 }
-function Je(e, t = {}) {
+function Qe(e, t = {}) {
 	return {
-		tool: Ve,
+		tool: Ge,
 		format: 2,
 		createdAt: e.createdAt.toISOString(),
 		firstSeen: (t.firstSeen ?? e.createdAt).toISOString(),
@@ -871,7 +880,7 @@ function Je(e, t = {}) {
 		versionString: e.versionString,
 		flashEmpty: e.flashEmpty,
 		...t.contentId ? { contentId: t.contentId } : {},
-		sections: Object.fromEntries(He(e.sections).map((t) => [t, {
+		sections: Object.fromEntries(Ke(e.sections).map((t) => [t, {
 			file: `${t}.hex`,
 			deviceAddress: `0x${e.sections[t].address.toString(16)}`,
 			size: e.sections[t].data.length,
@@ -879,77 +888,77 @@ function Je(e, t = {}) {
 		}]))
 	};
 }
-function Ye(e, t = {}, n = "") {
+function $e(e, t = {}, n = "") {
 	let r = {};
-	for (let t of He(e.sections)) r[`${n}${t}.hex`] = Te(Le(e.sections[t].data, 0));
-	return r[`${n}backup.json`] = Te(JSON.stringify(Je(e, t), null, 2) + "\n"), r;
+	for (let t of Ke(e.sections)) r[`${n}${t}.hex`] = ke(Ve(e.sections[t].data, 0));
+	return r[`${n}backup.json`] = ke(JSON.stringify(Qe(e, t), null, 2) + "\n"), r;
 }
-function Xe(e, t = {}) {
+function et(e, t = {}) {
 	let n = t.lastSeen ?? e.createdAt;
 	return {
-		name: qe(e, t),
-		bytes: je(Ye(e, t), { mtime: n })
+		name: Ze(e, t),
+		bytes: Fe($e(e, t), { mtime: n })
 	};
 }
 // src/lib/settings.ts
-var Ze = {
+var tt = {
 	u8: [0, 255],
 	i8: [-128, 127],
 	u16: [0, 65535]
-}, Qe = {
+}, nt = {
 	u8: 1,
 	i8: 1,
 	u16: 2
 };
-function $e(e) {
-	return Ze[e];
+function rt(e) {
+	return tt[e];
 }
-function et(e, t) {
+function it(e, t) {
 	return e.count === 1 ? e.name : `${e.name}[${t}]`;
 }
-function tt(e) {
+function at(e) {
 	let t = new Uint8Array(e.size);
 	for (let n = 0; n < e.size; n++) t[n] = parseInt(e.defaults.slice(n * 2, n * 2 + 2), 16);
 	return t;
 }
-function nt(e, t, n) {
+function ot(e, t, n) {
 	return n === "u16" ? e[t] | e[t + 1] << 8 : n === "i8" && e[t] >= 128 ? e[t] - 256 : e[t];
 }
-function rt(e, t, n, r) {
+function st(e, t, n, r) {
 	n === "u16" ? (e[t] = r & 255, e[t + 1] = r >> 8 & 255) : e[t] = r & 255;
 }
-function it(e, t) {
-	return e.fields.map((e) => Array.from({ length: e.count }, (n, r) => nt(t, e.offset + r * Qe[e.type], e.type)));
+function ct(e, t) {
+	return e.fields.map((e) => Array.from({ length: e.count }, (n, r) => ot(t, e.offset + r * nt[e.type], e.type)));
 }
-function at(e, t) {
+function lt(e, t) {
 	let n = new Uint8Array(e.size);
 	return e.fields.forEach((e, r) => {
-		for (let i = 0; i < e.count; i++) rt(n, e.offset + i * Qe[e.type], e.type, t[r][i]);
+		for (let i = 0; i < e.count; i++) st(n, e.offset + i * nt[e.type], e.type, t[r][i]);
 	}), n;
 }
-function ot(e, t) {
+function ut(e, t) {
 	return t[e.eepStart] === e.marker;
 }
-function st(e, t) {
-	let n = ot(e, t);
+function dt(e, t) {
+	let n = ut(e, t);
 	return {
 		saved: n,
-		values: it(e, n ? t.subarray(e.eepStart + 1, e.eepStart + 1 + e.size) : tt(e))
+		values: ct(e, n ? t.subarray(e.eepStart + 1, e.eepStart + 1 + e.size) : at(e))
 	};
 }
-function ct(e, t, n) {
+function ft(e, t, n) {
 	let r = [];
 	return e.fields.forEach((e, i) => {
 		for (let a = 0; a < e.count; a++) t[i][a] !== n[i][a] && r.push({
 			field: e,
 			index: a,
-			label: et(e, a),
+			label: it(e, a),
 			old: t[i][a],
 			new: n[i][a]
 		});
 	}), r;
 }
-function lt(e, t, n) {
+function pt(e, t, n) {
 	let r = [], i = 0;
 	for (; i < t.length;) {
 		let a = e + i, o = n - a % n, s = Math.min(o, t.length - i);
@@ -960,18 +969,18 @@ function lt(e, t, n) {
 	}
 	return r;
 }
-function ut(e, t, n, r) {
+function mt(e, t, n, r) {
 	if (e.combined) throw Error("the combined settings layout is never written to a light");
-	let i = at(e, n), a = new Uint8Array(e.size + 1);
+	let i = lt(e, n), a = new Uint8Array(e.size + 1);
 	a[0] = e.marker, a.set(i, 1);
-	let o = e.eepStart + 1, { saved: s, values: c } = st(e, t);
-	if (ct(e, c, n).length === 0) return {
+	let o = e.eepStart + 1, { saved: s, values: c } = dt(e, t);
+	if (ft(e, c, n).length === 0) return {
 		image: a,
 		steps: []
 	};
 	if (!s) return {
 		image: a,
-		steps: [...lt(o, i, r), {
+		steps: [...pt(o, i, r), {
 			offset: e.eepStart,
 			bytes: Uint8Array.of(e.marker)
 		}]
@@ -984,40 +993,40 @@ function ut(e, t, n, r) {
 		}
 		let n = u;
 		for (; n < e.size && i[n] !== t[o + n];) n++;
-		l.push(...lt(o + u, i.slice(u, n), r)), u = n;
+		l.push(...pt(o + u, i.slice(u, n), r)), u = n;
 	}
 	return {
 		image: a,
 		steps: l
 	};
 }
-function dt(e, t, n) {
+function ht(e, t, n) {
 	let r = n.subarray(e.eepStart, e.eepStart + t.length);
 	if (r[0] !== t[0]) return "marker";
 	for (let n = 1; n < t.length; n++) {
 		if (r[n] === t[n]) continue;
 		let i = n - 1;
 		for (let t of e.fields) {
-			let e = Qe[t.type];
-			if (i >= t.offset && i < t.offset + e * t.count) return et(t, Math.floor((i - t.offset) / e));
+			let e = nt[t.type];
+			if (i >= t.offset && i < t.offset + e * t.count) return it(t, Math.floor((i - t.offset) / e));
 		}
 		return `byte ${i}`;
 	}
 	return null;
 }
 // src/lib/semantics.ts
-var ft = (...e) => ({
+var gt = (...e) => ({
 	kind: "choice",
 	options: e.map(([e, t, n]) => ({
 		value: e,
 		key: t,
 		label: n
 	}))
-}), pt = [
+}), _t = [
 	"smooth ramp",
 	"stepped ramp",
 	"Simple UI ramp"
-], mt = ft([
+], vt = gt([
 	0,
 	"ceiling",
 	"ceiling only, no turbo"
@@ -1029,12 +1038,12 @@ var ft = (...e) => ({
 	2,
 	"ceiling_then_turbo",
 	"ceiling, turbo from ceiling (Anduril 2 style)"
-]), ht = " Only used when “Aux LEDs while on” turns them on; it also sets how bright the voltage shows after turning off. On the light you click N for “at N and above”.", gt = "Main LED level above which the aux LEDs light at low while on." + ht, _t = "Main LED level above which the aux LEDs light at high while on." + ht, vt = {
+]), yt = " Only used when “Aux LEDs while on” turns them on; it also sets how bright the voltage shows after turning off. On the light you click N for “at N and above”.", bt = "Main LED level above which the aux LEDs light at low while on." + yt, xt = "Main LED level above which the aux LEDs light at high while on." + yt, St = {
 	ramp_style: {
 		label: "Ramp style",
 		group: "ramp",
 		help: "Whether holding the button ramps smoothly or in steps.",
-		kind: ft([
+		kind: gt([
 			0,
 			"smooth",
 			"smooth"
@@ -1049,14 +1058,14 @@ var ft = (...e) => ({
 		group: "ramp",
 		help: "The lowest level of each ramp.",
 		kind: { kind: "level" },
-		elements: pt.map((e) => ({ label: e }))
+		elements: _t.map((e) => ({ label: e }))
 	},
 	ramp_ceils: {
 		label: "Ceiling",
 		group: "ramp",
 		help: "The highest level of each ramp.",
 		kind: { kind: "level" },
-		elements: pt.map((e) => ({ label: e }))
+		elements: _t.map((e) => ({ label: e }))
 	},
 	ramp_stepss: {
 		label: "Steps",
@@ -1088,13 +1097,13 @@ var ft = (...e) => ({
 		label: "Turbo style",
 		group: "ramp",
 		help: "Where 2C goes while on; momentary turbo (2H from off) uses it too.",
-		kind: mt
+		kind: vt
 	},
 	dont_ramp_after_moon: {
 		label: "Hold from off",
 		group: "ramp",
 		help: "Whether holding from off keeps ramping up after the floor.",
-		kind: ft([
+		kind: gt([
 			0,
 			"ramp_up",
 			"ramps up after floor"
@@ -1133,7 +1142,7 @@ var ft = (...e) => ({
 		label: "Smooth steps",
 		group: "ramp",
 		help: "Whether level changes fade instead of jumping.",
-		kind: ft([
+		kind: gt([
 			0,
 			"off",
 			"off"
@@ -1157,7 +1166,7 @@ var ft = (...e) => ({
 		label: "Interface",
 		group: "simple",
 		help: "Which interface is active. 10C from off switches to the Simple UI, 10H from off back to the full UI; a factory reset turns the Simple UI on.",
-		kind: ft([
+		kind: gt([
 			0,
 			"full",
 			"full UI"
@@ -1171,7 +1180,7 @@ var ft = (...e) => ({
 		label: "Turbo style in Simple UI",
 		group: "simple",
 		help: "Where 2C goes while on in the Simple UI; momentary turbo (2H from off) uses it too.",
-		kind: mt
+		kind: vt
 	},
 	therm_ceil: {
 		label: "Temperature limit",
@@ -1271,7 +1280,7 @@ var ft = (...e) => ({
 		label: "Aux LEDs while on",
 		group: "aux",
 		help: "Whether the aux LEDs stay on while the main LEDs are on.",
-		kind: ft([
+		kind: gt([
 			0,
 			"none",
 			"off"
@@ -1292,7 +1301,7 @@ var ft = (...e) => ({
 	aux_low_ramp_level: {
 		label: "Aux low while on",
 		group: "aux",
-		help: gt,
+		help: bt,
 		kind: {
 			kind: "level",
 			min: 0,
@@ -1307,7 +1316,7 @@ var ft = (...e) => ({
 	aux_high_ramp_level: {
 		label: "Aux high while on",
 		group: "aux",
-		help: _t,
+		help: xt,
 		kind: {
 			kind: "level",
 			min: 0,
@@ -1322,7 +1331,7 @@ var ft = (...e) => ({
 	button_led_low_ramp_level: {
 		label: "Aux low while on",
 		group: "aux",
-		help: gt,
+		help: bt,
 		kind: {
 			kind: "level",
 			min: 0,
@@ -1337,7 +1346,7 @@ var ft = (...e) => ({
 	button_led_high_ramp_level: {
 		label: "Aux high while on",
 		group: "aux",
-		help: _t,
+		help: xt,
 		kind: {
 			kind: "level",
 			min: 0,
@@ -1556,19 +1565,19 @@ var ft = (...e) => ({
 		]
 	}
 };
-function yt(e) {
-	return Object.prototype.hasOwnProperty.call(vt, e) ? vt[e] : void 0;
+function Ct(e) {
+	return Object.prototype.hasOwnProperty.call(St, e) ? St[e] : void 0;
 }
-function bt(e) {
+function wt(e) {
 	return e.replace(/_e$/, "").toLowerCase();
 }
-var xt = [
+var Tt = [
 	"cm_aux",
 	"cm_",
 	"aux_rgb_",
 	"aux_aw2016_",
 	"aux_"
-], St = {
+], Et = {
 	cm_ch1: "channel 1",
 	cm_ch2: "channel 2",
 	cm_ch3: "channel 3",
@@ -1589,25 +1598,25 @@ var xt = [
 	aux_aw2016_breathing_fast: "breathing fast",
 	aux_aw2016_breathing_heavy: "breathing heavy"
 };
-function Ct(e) {
-	if (St[e]) return St[e];
+function Dt(e) {
+	if (Et[e]) return Et[e];
 	let t = e;
-	for (let e of xt) if (t.startsWith(e) && t.length > e.length) {
+	for (let e of Tt) if (t.startsWith(e) && t.length > e.length) {
 		t = e === "cm_aux" ? `aux ${t.slice(e.length)}` : t.slice(e.length);
 		break;
 	}
 	return t.replace(/_/g, " ").trim();
 }
-function G(e, t) {
+function U(e, t) {
 	return (e?.[t])?.map((e) => ({
 		value: e.value,
-		key: bt(e.name),
-		label: Ct(bt(e.name))
+		key: wt(e.name),
+		label: Dt(wt(e.name))
 	}));
 }
 // src/lib/settings-model.ts
-var wt = "not named by this build";
-function Tt(e) {
+var Ot = "not named by this build";
+function kt(e) {
 	switch (e.kind) {
 		case "buildChoice": return [e.fact];
 		case "auxPacked": return [e.hi.fact, e.lo.fact];
@@ -1616,15 +1625,15 @@ function Tt(e) {
 		default: return [];
 	}
 }
-function Et(e) {
+function At(e) {
 	return Object.entries(e ?? {}).map(([e, t]) => ({
 		value: Number(e),
 		key: t,
 		label: t
 	}));
 }
-function Dt(e, t, n) {
-	let r = et(t, n), i = yt(t.name), a = {
+function jt(e, t, n) {
+	let r = it(t, n), i = Ct(t.name), a = {
 		name: r,
 		label: r,
 		group: "other",
@@ -1633,9 +1642,9 @@ function Dt(e, t, n) {
 	};
 	if (!i || !e.facts) return a;
 	let o = i.elements?.[n], s = o?.kind ?? i.kind;
-	if (Tt(s).some((t) => !e.facts[t]?.length)) return a;
+	if (kt(s).some((t) => !e.facts[t]?.length)) return a;
 	let c = o?.label;
-	return !c && i.elementsFrom && (c = G(e.facts, i.elementsFrom)?.find((e) => e.value === n)?.label ?? `#${n}`), {
+	return !c && i.elementsFrom && (c = U(e.facts, i.elementsFrom)?.find((e) => e.value === n)?.label ?? `#${n}`), {
 		name: r,
 		label: t.count > 1 && c ? `${i.label}, ${c}` : i.label,
 		group: i.group,
@@ -1644,28 +1653,28 @@ function Dt(e, t, n) {
 		known: !0
 	};
 }
-function Ot(e, t) {
-	return t.kind === "choice" ? t.options : t.kind === "buildChoice" ? G(e.facts, t.fact) ?? [] : [];
+function Mt(e, t) {
+	return t.kind === "choice" ? t.options : t.kind === "buildChoice" ? U(e.facts, t.fact) ?? [] : [];
 }
-function kt(e, t) {
+function Nt(e, t) {
 	let n = e.find((e) => e.value === t);
 	return n ? {
 		key: n.key,
 		label: n.label
 	} : { unnamed: t };
 }
-function At(e, t) {
+function Pt(e, t) {
 	if (e.display) {
 		let n = (t - e.display.offset) * e.display.step, r = n.toFixed(e.display.digits);
 		return `${e.display.signed && n >= 0 ? "+" : ""}${r}${e.unit ? ` ${e.unit}` : ""}`;
 	}
 	return e.unit ? `${t} ${e.unit}` : String(t);
 }
-function jt(e) {
+function Ft(e) {
 	return e.facts?.rampSize ?? 0;
 }
-function Mt(e, t, n) {
-	let r = t.kind, i = jt(e);
+function It(e, t, n) {
+	let r = t.kind, i = Ft(e);
 	switch (r.kind) {
 		case "level": {
 			let e = r.specials?.[n];
@@ -1692,7 +1701,7 @@ function Mt(e, t, n) {
 				level: n,
 				of: i
 			};
-			let t = G(e.facts, "strobeModes") ?? [], r = n > i && n - i - 1 < t.length ? t.find((e) => e.value === n - i - 1) : void 0;
+			let t = U(e.facts, "strobeModes") ?? [], r = n > i && n - i - 1 < t.length ? t.find((e) => e.value === n - i - 1) : void 0;
 			return r ? {
 				kind: "strobe",
 				key: r.key,
@@ -1704,7 +1713,7 @@ function Mt(e, t, n) {
 		}
 		case "choice":
 		case "buildChoice": {
-			let t = Ot(e, r).find((e) => e.value === n);
+			let t = Mt(e, r).find((e) => e.value === n);
 			return t ? {
 				kind: "choice",
 				key: t.key,
@@ -1715,11 +1724,11 @@ function Mt(e, t, n) {
 			};
 		}
 		case "auxPacked": {
-			let t = G(e.facts, r.hi.fact) ?? [], i = G(e.facts, r.lo.fact) ?? [];
+			let t = U(e.facts, r.hi.fact) ?? [], i = U(e.facts, r.lo.fact) ?? [];
 			return {
 				kind: "packed",
-				hi: kt(t, n >> 4),
-				lo: kt(i, n & 15),
+				hi: Nt(t, n >> 4),
+				lo: Nt(i, n & 15),
 				format: r.format,
 				hiLabel: r.hi.label,
 				loLabel: r.lo.label,
@@ -1727,7 +1736,7 @@ function Mt(e, t, n) {
 			};
 		}
 		case "channelMask": {
-			let t = G(e.facts, "channelModes") ?? [];
+			let t = U(e.facts, "channelModes") ?? [];
 			return {
 				kind: "modes",
 				on: t.filter((e) => n >> e.value & 1).map((e) => ({
@@ -1742,7 +1751,7 @@ function Mt(e, t, n) {
 			return e === void 0 ? {
 				kind: "number",
 				n,
-				text: At(r, n)
+				text: Pt(r, n)
 			} : {
 				kind: "special",
 				n,
@@ -1755,63 +1764,63 @@ function Mt(e, t, n) {
 		};
 	}
 }
-function Nt(e) {
-	return "key" in e ? e.label : `${e.unnamed} (${wt})`;
+function Lt(e) {
+	return "key" in e ? e.label : `${e.unnamed} (${Ot})`;
 }
-function Pt(e, t = !0) {
+function Rt(e, t = !0) {
 	switch (e.kind) {
 		case "level": return `${e.above ? "above " : ""}level ${e.level}${t ? ` of ${e.of}` : ""}`;
 		case "special":
 		case "choice":
 		case "strobe": return e.label;
 		case "lastStrobe": return "last used strobe";
-		case "packed": return e.format === "aux1" ? `off: ${Nt(e.lo)}, lockout: ${Nt(e.hi)}` : "key" in e.hi && e.hi.key === e.offKey ? Nt(e.hi) : `${Nt(e.hi)}, ${Nt(e.lo)}`;
+		case "packed": return e.format === "aux1" ? `off: ${Lt(e.lo)}, lockout: ${Lt(e.hi)}` : "key" in e.hi && e.hi.key === e.offKey ? Lt(e.hi) : `${Lt(e.hi)}, ${Lt(e.lo)}`;
 		case "modes": {
 			let t = e.on.map((e) => e.label);
 			return e.otherBits && t.push(`other bits 0x${e.otherBits.toString(16)}`), t.length ? t.join(", ") : "none";
 		}
 		case "number": return e.text;
-		case "unnamed": return `${e.n} (${wt})`;
+		case "unnamed": return `${e.n} (${Ot})`;
 		case "raw": return String(e.n);
 	}
 }
-function Ft(e, t, n) {
-	let r = Dt(e, t, n).kind, i = jt(e);
+function zt(e, t, n) {
+	let r = jt(e, t, n).kind, i = Ft(e);
 	switch (r.kind) {
 		case "level": return {
 			kind: "numeric",
 			lo: r.min ?? 1,
 			hi: r.max ?? i,
-			specials: Et(r.specials)
+			specials: At(r.specials)
 		};
 		case "number": return {
 			kind: "numeric",
 			lo: r.min,
 			hi: r.max === "ramp" ? i : r.max,
-			specials: Et(r.specials)
+			specials: At(r.specials)
 		};
 		case "choice":
 		case "buildChoice": return {
 			kind: "choices",
-			options: Ot(e, r)
+			options: Mt(e, r)
 		};
 		case "auxPacked": return {
 			kind: "packed",
-			hi: G(e.facts, r.hi.fact) ?? [],
-			lo: G(e.facts, r.lo.fact) ?? []
+			hi: U(e.facts, r.hi.fact) ?? [],
+			lo: U(e.facts, r.lo.fact) ?? []
 		};
 		case "channelMask": return {
 			kind: "mask",
-			options: G(e.facts, "channelModes") ?? [],
+			options: U(e.facts, "channelModes") ?? [],
 			width: t.type === "u16" ? 16 : 8
 		};
 		case "tacticalSlot": return {
 			kind: "tactical",
 			rampSize: i,
-			strobes: G(e.facts, "strobeModes") ?? []
+			strobes: U(e.facts, "strobeModes") ?? []
 		};
 		case "raw": {
-			let [e, n] = $e(t.type);
+			let [e, n] = rt(t.type);
 			return {
 				kind: "numeric",
 				lo: e,
@@ -1821,7 +1830,7 @@ function Ft(e, t, n) {
 		}
 	}
 }
-function It(e) {
+function Bt(e) {
 	switch (e.kind) {
 		case "numeric": {
 			let t = e.specials.filter((t) => t.value < e.lo || t.value > e.hi).map((e) => `${e.value} = ${e.label}`);
@@ -1833,7 +1842,7 @@ function It(e) {
 		case "tactical": return `0 to ${e.rampSize + e.strobes.length}`;
 	}
 }
-function Lt(e, t, n) {
+function Vt(e, t, n) {
 	switch (e.kind) {
 		case "numeric": return t >= e.lo && t <= e.hi || e.specials.some((e) => e.value === t);
 		case "choices": return e.options.some((e) => e.value === t);
@@ -1849,23 +1858,23 @@ function Lt(e, t, n) {
 		case "tactical": return t >= 0 && t <= e.rampSize + e.strobes.length;
 	}
 }
-function Rt(e, t, n, r, i) {
-	let a = r.trim(), o = Ft(e, t, n);
-	if (!/^-?\d+$/.test(a)) return { error: It(o) };
-	let s = Number(a), [c, l] = $e(t.type);
-	return s === i && s >= c && s <= l ? { value: s } : s < c || s > l || !Lt(o, s, i) ? { error: It(o) } : { value: s };
+function Ht(e, t, n, r, i) {
+	let a = r.trim(), o = zt(e, t, n);
+	if (!/^-?\d+$/.test(a)) return { error: Bt(o) };
+	let s = Number(a), [c, l] = rt(t.type);
+	return s === i && s >= c && s <= l ? { value: s } : s < c || s > l || !Vt(o, s, i) ? { error: Bt(o) } : { value: s };
 }
-function zt(e, t) {
-	let n = Dt(e, t.field, t.index);
+function Ut(e, t) {
+	let n = jt(e, t.field, t.index);
 	return {
 		label: n.label,
 		name: n.name,
-		from: Pt(Mt(e, n, t.old), !1),
-		to: Pt(Mt(e, n, t.new), !1)
+		from: Rt(It(e, n, t.old), !1),
+		to: Rt(It(e, n, t.new), !1)
 	};
 }
 // src/lib/layout-agree.ts
-var Bt = [
+var Wt = [
 	{
 		key: "channelModes",
 		label: "channel modes"
@@ -1882,8 +1891,8 @@ var Bt = [
 		key: "auxColours",
 		label: "aux colours"
 	}
-], Vt = (e) => e ? e.map((e) => `${e.name}=${e.value}`).join(", ") || "(none)" : "(not listed)";
-function Ht(e, t) {
+], Gt = (e) => e ? e.map((e) => `${e.name}=${e.value}`).join(", ") || "(none)" : "(not listed)";
+function Kt(e, t) {
 	let n = (e, t, n) => t === n ? null : {
 		what: e,
 		image: String(t),
@@ -1907,8 +1916,8 @@ function Ht(e, t) {
 	};
 	let s = n("ramp size", a.rampSize, o.rampSize);
 	if (s) return s;
-	for (let { key: e, label: t } of Bt) {
-		let n = Vt(a[e]), r = Vt(o[e]);
+	for (let { key: e, label: t } of Wt) {
+		let n = Gt(a[e]), r = Gt(o[e]);
 		if (n !== r) return {
 			what: t,
 			image: n,
@@ -1918,17 +1927,17 @@ function Ht(e, t) {
 	return null;
 }
 // src/lib/image-check.ts
-var Ut = (e) => `0x${e.toString(16).toUpperCase().padStart(2, "0")}`;
-function Wt(e) {
+var qt = (e) => `0x${e.toString(16).toUpperCase().padStart(2, "0")}`;
+function Jt(e) {
 	if (e instanceof Uint8Array) return e;
-	let t = ze(e);
+	let t = Ue(e);
 	if (t.address !== 0 && t.data.length > 0) throw Error(`the Intel HEX starts at address ${t.address}, not 0`);
 	return t.data;
 }
-function Gt(e, t, n) {
+function Yt(e, t, n) {
 	let r;
 	try {
-		r = Wt(t);
+		r = Jt(t);
 	} catch (e) {
 		return {
 			ok: !1,
@@ -1941,12 +1950,12 @@ function Gt(e, t, n) {
 		problems: [`the image has ${r.length} bytes; the settings block of this build needs ${i}`]
 	};
 	let a = [], o = r[e.eepStart];
-	o !== e.marker && a.push(`no settings marker: EEPROM address ${e.eepStart} holds ${Ut(o)}, not ${Ut(e.marker)}`);
-	let s = it(e, r.subarray(e.eepStart + 1, i));
+	o !== e.marker && a.push(`no settings marker: EEPROM address ${e.eepStart} holds ${qt(o)}, not ${qt(e.marker)}`);
+	let s = ct(e, r.subarray(e.eepStart + 1, i));
 	return e.fields.forEach((t, r) => {
 		for (let i = 0; i < t.count; i++) {
-			let o = Rt(e, t, i, String(s[r][i]), n?.[r]?.[i]);
-			"error" in o && a.push(`${Dt(e, t, i).label} = ${s[r][i]} is out of range (${o.error})`);
+			let o = Ht(e, t, i, String(s[r][i]), n?.[r]?.[i]);
+			"error" in o && a.push(`${jt(e, t, i).label} = ${s[r][i]} is out of range (${o.error})`);
 		}
 	}), a.length ? {
 		ok: !1,
@@ -1956,11 +1965,11 @@ function Gt(e, t, n) {
 		values: s
 	};
 }
-function Kt(e, t) {
+function Xt(e, t) {
 	let n;
 	if (e instanceof Uint8Array) n = new Map([...e].map((e, t) => [t, e]));
 	else if (typeof e == "string") try {
-		n = Re(e);
+		n = He(e);
 	} catch (e) {
 		return {
 			ok: !1,
@@ -1982,26 +1991,26 @@ function Kt(e, t) {
 	};
 }
 // src/lib/write-check.ts
-function qt(t, n, r = e(t)) {
+function Zt(t, n, r = e(t)) {
 	if (r === "identical") return { writable: !0 };
 	if (n[t.eepStart] !== t.marker) return n.every((e) => e === 255) ? { writable: !0 } : {
 		writable: !1,
 		reason: "marker"
 	};
-	let { values: i } = st(t, n), a = [];
+	let { values: i } = dt(t, n), a = [];
 	return t.fields.forEach((e, n) => {
-		i[n].some((n, r) => "error" in Rt(t, e, r, String(n))) && a.push(e.name);
+		i[n].some((n, r) => "error" in Ht(t, e, r, String(n))) && a.push(e.name);
 	}), a.length ? {
 		writable: !1,
 		reason: "range",
 		fields: a
 	} : { writable: !0 };
 }
-function Jt(e) {
+function Qt(e) {
 	return e.reason === "marker" ? "The settings are not where this layout puts them: the EEPROM holds data, but not the Anduril marker at the layout's start." : `Saved values are outside the range this build allows: ${e.fields.join(", ")}.`;
 }
 // vendor/webupdi/devices.ts
-var Yt = {
+var $t = {
 	atmega1608: {
 		device_id: 2004007,
 		eeprom_address: 5120,
@@ -3694,7 +3703,7 @@ var Yt = {
 		user_row_read_size: 1,
 		user_row_write_size: 64
 	}
-}, Xt = 4352, Zt = {
+}, en = 4352, tn = {
 	attiny1616: {
 		address: 4736,
 		size: 10
@@ -3703,7 +3712,7 @@ var Yt = {
 		address: 4176,
 		size: 16
 	}
-}, Qt = {
+}, nn = {
 	attiny1616: {
 		address: 4355,
 		size: 10
@@ -3713,8 +3722,8 @@ var Yt = {
 		size: 16
 	}
 };
-function $t(e) {
-	let t = Yt[e];
+function rn(e) {
+	let t = $t[e];
 	if (!t?.device_id || t.flash_address === void 0 || !t.flash_size || !t.flash_page_size || t.eeprom_address === void 0 || !t.eeprom_size || !t.eeprom_page_size || t.user_row_address === void 0 || !t.user_row_size) throw Error(`Incomplete device data for ${e}`);
 	return {
 		mcu: e,
@@ -3737,16 +3746,16 @@ function $t(e) {
 				address: t.eeprom_address,
 				size: t.eeprom_size
 			},
-			fuses: Zt[e],
+			fuses: tn[e],
 			userrow: {
 				address: t.user_row_address,
 				size: t.user_row_size
 			}
 		},
-		serial: Qt[e]
+		serial: nn[e]
 	};
 }
-function en(e, t, n, r, i) {
+function an(e, t, n, r, i) {
 	return {
 		mcu: e,
 		protocol: "isp",
@@ -3779,32 +3788,32 @@ function en(e, t, n, r, i) {
 		}
 	};
 }
-var K = {
-	attiny1616: $t("attiny1616"),
-	avr32dd20: $t("avr32dd20"),
-	attiny85: en("attiny85", 2003723, 8192, 64, 512),
-	attiny1634: en("attiny1634", 2003986, 16384, 32, 256)
+var W = {
+	attiny1616: rn("attiny1616"),
+	avr32dd20: rn("avr32dd20"),
+	attiny85: an("attiny85", 2003723, 8192, 64, 512),
+	attiny1634: an("attiny1634", 2003986, 16384, 32, 256)
 };
-function tn(e, t) {
+function on(e, t) {
 	let n = e.regions[t];
 	if (!n) throw Error(`${e.mcu} has no ${t} section`);
 	return n;
 }
-function nn(e) {
+function sn(e) {
 	return e[0] << 16 | e[1] << 8 | e[2];
 }
-function rn(e) {
+function cn(e) {
 	return [...e.subarray(0, 3)].map((e) => e.toString(16).toUpperCase().padStart(2, "0")).join(" ");
 }
-function an(e) {
+function ln(e) {
 	return e.length === 0 || e.every((e) => e === 255) || e.every((e) => e === 0) ? null : [...e].map((e) => e.toString(16).toUpperCase().padStart(2, "0")).join("");
 }
-function on(e) {
-	let t = nn(e);
-	for (let e of Object.values(K)) if (e.deviceId === t) return e.mcu;
+function un(e) {
+	let t = sn(e);
+	for (let e of Object.values(W)) if (e.deviceId === t) return e.mcu;
 	return null;
 }
-function sn(e, t, n) {
+function dn(e, t, n) {
 	let r = [], i = 0;
 	for (; i < t.length;) {
 		let a = e + i, o = Math.min(n - a % n, t.length - i);
@@ -3816,24 +3825,24 @@ function sn(e, t, n) {
 	return r;
 }
 // src/workflow/programmer.ts
-var cn = class extends Error {
+var fn = class extends Error {
 	constructor(e = "No UPDI device answered") {
 		super(e), this.name = "NoDeviceError";
 	}
-}, q = class extends Error {
+}, G = class extends Error {
 	level;
 	constructor(e, t = "fault") {
 		super(e), this.level = t, this.name = "AdapterError";
 	}
 };
 // src/core/settings-write.ts
-async function ln(e, t, n, r, i, a) {
-	let o = K[t], s = ut(n, r, i, o.eepromPageSize), c = s.steps.reduce((e, t) => e + t.bytes.length, 0), l = 0;
+async function pn(e, t, n, r, i, a) {
+	let o = W[t], s = mt(n, r, i, o.eepromPageSize), c = s.steps.reduce((e, t) => e + t.bytes.length, 0), l = 0;
 	for (let n of s.steps) a?.("write", l, c), await e.writeEeprom(t, n.offset, n.bytes), l += n.bytes.length;
 	a?.("verify", 0, o.regions.eeprom.size);
 	let u = await e.readSection("eeprom", t, 0, o.regions.eeprom.size);
 	a?.("verify", u.length, u.length);
-	let d = dt(n, s.image, u);
+	let d = ht(n, s.image, u);
 	return d ? {
 		ok: !1,
 		plan: s,
@@ -3845,15 +3854,15 @@ async function ln(e, t, n, r, i, a) {
 		readBack: u
 	};
 }
-function un(e, t) {
+function mn(e, t) {
 	return [...t].filter(([t, n]) => e[t] !== n).sort(([e], [t]) => e - t).map(([t, n]) => ({
 		offset: t,
 		old: e[t],
 		new: n
 	}));
 }
-var dn = (e) => `0x${e.toString(16).toUpperCase().padStart(2, "0")}`;
-function fn(e, t) {
+var hn = (e) => `0x${e.toString(16).toUpperCase().padStart(2, "0")}`;
+function gn(e, t) {
 	let n = [], r = [], i = () => {
 		r.length && n.push({
 			offset: r[0].offset,
@@ -3865,8 +3874,8 @@ function fn(e, t) {
 		a && (e.offset !== a.offset + 1 || Math.floor(e.offset / t) !== Math.floor(a.offset / t)) && i(), r.push(e), n === 0 && i();
 	}), i(), n.reverse();
 }
-async function pn(e, t, n, r, i) {
-	let a = K[t], o = un(n, r), s = fn(o, a.eepromPageSize), c = 0;
+async function _n(e, t, n, r, i) {
+	let a = W[t], o = mn(n, r), s = gn(o, a.eepromPageSize), c = 0;
 	for (let n of s) i?.("write", c, o.length), await e.writeEeprom(t, n.offset, n.bytes), c += n.bytes.length;
 	i?.("verify", 0, a.regions.eeprom.size);
 	let l = await e.readSection("eeprom", t, 0, a.regions.eeprom.size);
@@ -3885,8 +3894,114 @@ async function pn(e, t, n, r, i) {
 		offset: Math.max(d, 0)
 	};
 }
+// src/core/flash-write.ts
+var vn = 256;
+function yn(e, t) {
+	let n = W[e].regions.flash.size;
+	return t > n ? `Refused: image is ${t} bytes, flash is ${n} bytes.` : null;
+}
+function bn(e, t) {
+	let n = W[e].flashPageSize, r = new Uint8Array(Math.ceil(t.length / n) * n).fill(255);
+	return r.set(t), r;
+}
+function xn(e, t) {
+	let n = W[e].flashPageSize, r = [];
+	for (let e = 0; e < t.length; e += n) t.subarray(e, e + n).some((e) => e !== 255) && r.push(e);
+	return r;
+}
+async function Sn(e, t, n, r) {
+	let i = yn(t, n.length);
+	if (i) throw Error(i);
+	let a = W[t], o = a.regions.flash, s = a.flashPageSize, c = bn(t, n), l = xn(t, c);
+	r?.("erase", 0, 1), await e.chipErase();
+	for (let t = 0; t < l.length; t++) r?.("write", t, l.length), await e.writeFlashPage(o.address + l[t], c.subarray(l[t], l[t] + s));
+	let u = new Uint8Array(c.length);
+	for (let n = 0; n < c.length; n += vn) {
+		r?.("verify", n, c.length);
+		let i = Math.min(vn, c.length - n);
+		u.set(await e.readSection("flash", t, n, i), n);
+	}
+	let d = c.findIndex((e, t) => u[t] !== e);
+	return d < 0 ? {
+		ok: !0,
+		padded: c
+	} : {
+		ok: !1,
+		padded: c,
+		offset: d,
+		wrote: c[d],
+		read: u[d]
+	};
+}
+// src/lib/firmware-hex.ts
+function Cn(e, t) {
+	let n;
+	if (typeof e == "string") n = e;
+	else if (e instanceof Uint8Array) n = new TextDecoder("latin1").decode(e);
+	else return {
+		ok: !1,
+		problem: "the firmware is neither Intel HEX text nor the bytes of a file"
+	};
+	let r;
+	try {
+		r = He(n);
+	} catch (e) {
+		return {
+			ok: !1,
+			problem: `the firmware is not Intel HEX (${e.message})`
+		};
+	}
+	if (r.size === 0) return {
+		ok: !1,
+		problem: "the firmware holds no data"
+	};
+	let i = 0;
+	for (let e of r.keys()) e > i && (i = e);
+	if (i >= t) return {
+		ok: !1,
+		problem: `the firmware has data at 0x${i.toString(16)}, beyond the flash of every light the flasher knows (${t} bytes)`
+	};
+	let a = new Uint8Array(i + 1).fill(255);
+	for (let [e, t] of r) a[e] = t;
+	return {
+		ok: !0,
+		image: a
+	};
+}
+function wn(e, t, n, r, i) {
+	let a = y(e, r), o = {
+		lightModel: t,
+		mcu: null,
+		hexVersion: null,
+		hexModel: null,
+		hexBuild: null
+	};
+	if (a.status !== "found") return {
+		...o,
+		outcome: "missing"
+	};
+	let { raw: s, modelNumber: c, buildDate: l } = a.version, u = {
+		...o,
+		hexVersion: s,
+		hexModel: c,
+		hexBuild: l
+	};
+	if (!r(c)) return {
+		...u,
+		outcome: "unknown-model"
+	};
+	let d = i(c), f = d && d !== n ? {
+		catalog: d,
+		detected: n
+	} : null;
+	return {
+		...u,
+		mcu: f,
+		outcome: t !== null && c === t ? "ok" : "other-model"
+	};
+}
 // src/core/session.ts
-var mn = [
+var Tn = [
 	"cancelled",
 	"busy",
 	"unsupported-browser",
@@ -3901,18 +4016,18 @@ var mn = [
 	"light-changed",
 	"catalog",
 	"invalid-options"
-], J = class extends Error {
+], K = class extends Error {
 	code;
 	detail;
 	constructor(e, t, n) {
 		super(t), this.code = e, this.detail = n, this.name = "AndurilLightError";
 	}
-}, hn = 500, gn = 256, _n = () => new J("cancelled", "The write was cancelled. Nothing was written."), vn = () => new J("light-changed", "Refused: the light's settings changed since it was read, so another light may be on the adapter. Nothing was written; the next read or write reads a new backup."), yn = class extends J {
+}, En = 500, Dn = 256, On = () => new K("cancelled", "The write was cancelled. Nothing was written."), kn = () => new K("light-changed", "Refused: the light's settings changed since it was read, so another light may be on the adapter. Nothing was written; the next read or write reads a new backup."), An = class extends K {
 	why;
 	constructor(e) {
 		super("catalog", `Refused: the flasher's firmware list could not be loaded (${e}), so the light's firmware and the settings cannot be checked. Check the connection and try again. Nothing was written.`), this.why = e;
 	}
-}, bn = (e) => new yn(e), xn = (e) => `the flasher's firmware list could not be loaded (${e})`, Sn = "the flasher has no settings layout for this firmware", Cn = () => new J("busy", "The light is busy with another operation. Wait until it has finished."), wn = () => ({
+}, q = (e) => new An(e), jn = (e) => `the flasher's firmware list could not be loaded (${e})`, Mn = "the flasher has no settings layout for this firmware", Nn = () => new K("busy", "The light is busy with another operation. Wait until it has finished."), Pn = () => ({
 	phase: { name: "idle" },
 	adapter: null,
 	device: null,
@@ -3924,12 +4039,15 @@ var mn = [
 	notice: null,
 	written: null,
 	writtenBytes: !1,
-	catalogError: null
+	catalogError: null,
+	retry: null,
+	restoreHint: !1,
+	flashed: null
 });
-function Tn(e) {
-	return e.entry.embeddedVersion && u(e.entry.embeddedVersion) || e.manifest.tag;
+function Fn(e) {
+	return e.entry.embeddedVersion && f(e.entry.embeddedVersion) || e.manifest.tag;
 }
-function En(e) {
+function In(e) {
 	return e.status === "found" ? {
 		model: e.version.modelNumber,
 		build: e.version.buildDate,
@@ -3940,9 +4058,9 @@ function En(e) {
 		raw: null
 	};
 }
-var Dn = class {
+var Ln = class {
 	deps;
-	s = wn();
+	s = Pn();
 	prog = null;
 	listeners = /* @__PURE__ */ new Set();
 	backupListeners = /* @__PURE__ */ new Set();
@@ -3950,6 +4068,8 @@ var Dn = class {
 	closing = !1;
 	current = null;
 	decision = null;
+	dirty = null;
+	backupStale = !1;
 	keepBackup = null;
 	constructor(e) {
 		this.deps = e;
@@ -3978,7 +4098,7 @@ var Dn = class {
 	read(e = {}) {
 		return this.run(async () => {
 			await this.ensureBackup(e.require);
-			let t = this.s, n = t.match, r = En(_(t.backup.sections.flash.data));
+			let t = this.s, n = t.match, r = In(y(t.backup.sections.flash.data));
 			return this.set({ phase: { name: "ready" } }), {
 				model: n.kind === "matched" ? n.entry.modelNumber : r.model,
 				build: r.build,
@@ -3996,26 +4116,26 @@ var Dn = class {
 	write(e) {
 		return this.run(async () => {
 			let { made: n, target: r } = await this.writeFront(e, "enforce"), i = this.s.match;
-			if (i.kind !== "matched") throw new J("unknown-build", `Refused: the build on this light is not in the catalog with a settings layout${i.entry ? ` (${i.entry.modelNumber} ${i.entry.name})` : ""}, so its settings cannot be written.`);
-			let a = qt(i.layout, this.s.eeprom, i.evidence);
-			if (!a.writable) throw new J("unknown-build", `Refused: this light's build was matched by its default values (${i.entry.modelNumber} ${i.entry.name}, ${t(i.manifest)}), and its settings cannot be written safely. ${Jt(a)} Nothing was written.`);
+			if (i.kind !== "matched") throw new K("unknown-build", `Refused: the build on this light is not in the catalog with a settings layout${i.entry ? ` (${i.entry.modelNumber} ${i.entry.name})` : ""}, so its settings cannot be written.`);
+			let a = Zt(i.layout, this.s.eeprom, i.evidence);
+			if (!a.writable) throw new K("unknown-build", `Refused: this light's build was matched by its default values (${i.entry.modelNumber} ${i.entry.name}, ${t(i.manifest)}), and its settings cannot be written safely. ${Qt(a)} Nothing was written.`);
 			let o;
 			try {
 				o = await r;
 			} catch (e) {
-				let t = this.s.backup.versionString ? v(this.s.backup.versionString) : null, r = i.evidence === "defaults" && t?.modelNumber === n.model.trim() && t.buildDate === n.build.trim();
-				if (!(e instanceof J && e.code === "unknown-build" && r)) throw e;
+				let t = this.s.backup.versionString ? b(this.s.backup.versionString) : null, r = i.evidence === "defaults" && t?.modelNumber === n.model.trim() && t.buildDate === n.build.trim();
+				if (!(e instanceof K && e.code === "unknown-build" && r)) throw e;
 				o = { layout: i.layout };
 			}
-			let s = Ht(o.layout, i.layout);
-			if (s) throw new J("mismatch", `Refused: the image was made for ${n.model} ${n.build}, whose settings differ from this light's build (${i.entry.modelNumber} ${Tn(i)}) in ${s.what}: ${s.image} against ${s.light}.`, {
+			let s = Kt(o.layout, i.layout);
+			if (s) throw new K("mismatch", `Refused: the image was made for ${n.model} ${n.build}, whose settings differ from this light's build (${i.entry.modelNumber} ${Fn(i)}) in ${s.what}: ${s.image} against ${s.light}.`, {
 				field: s.what,
 				expected: s.image,
 				found: s.light
 			});
-			let c = st(i.layout, this.s.eeprom), l = Gt(i.layout, e.eeprom, c.values);
-			if (!l.ok) throw new J("invalid-image", `Refused: the image cannot be written: ${l.problems.join("; ")}.`, { problems: l.problems });
-			let u = ct(i.layout, c.values, l.values);
+			let c = dt(i.layout, this.s.eeprom), l = Yt(i.layout, e.eeprom, c.values);
+			if (!l.ok) throw new K("invalid-image", `Refused: the image cannot be written: ${l.problems.join("; ")}.`, { problems: l.problems });
+			let u = ft(i.layout, c.values, l.values);
 			if (u.length === 0) return this.set({
 				phase: { name: "ready" },
 				notice: {
@@ -4028,7 +4148,7 @@ var Dn = class {
 			};
 			let d = u.map((e) => ({
 				...e,
-				text: zt(i.layout, e)
+				text: Ut(i.layout, e)
 			}));
 			await this.confirmation({
 				name: "confirming",
@@ -4040,18 +4160,99 @@ var Dn = class {
 	}
 	writeEeprom(e) {
 		return this.run(async () => {
-			let t = Fn(e), { made: n, target: r } = await this.writeFront(t, t.layoutMode), i = this.versionCheck(n);
-			t.version === "strict" && In(i);
-			let a = Kt(t.eeprom, this.s.eeprom.length);
-			if (!a.ok) throw Mn(a.problems);
+			let t = Gn(e), { made: n, target: r } = await this.writeFront(t, t.layoutMode), i = this.versionCheck(n);
+			t.version === "strict" && Kn(i);
+			let a = Xt(t.eeprom, this.s.eeprom.length);
+			if (!a.ok) throw Hn(a.problems);
 			let o = (e) => this.writeBytes(a.bytes, i, t.note, t.layoutMode, e);
 			if (t.layoutMode === "skip") return o([]);
 			if (this.s.match.kind !== "matched") {
-				if (t.layoutMode === "enforce") throw new J("unknown-build", `Refused: the flasher does not know where the firmware on this light (${jn(this.identified())}) keeps its settings, and this page writes only settings the flasher can check (layout mode enforce). Nothing was written.`);
-				return o([this.s.catalogError ? xn(this.s.catalogError) : Sn]);
+				if (t.layoutMode === "enforce") throw new K("unknown-build", `Refused: the flasher does not know where the firmware on this light (${Vn(this.identified())}) keeps its settings, and this page writes only settings the flasher can check (layout mode enforce). Nothing was written.`);
+				return o([this.s.catalogError ? jn(this.s.catalogError) : Mn]);
 			}
 			let s = t.layoutMode === "advise" ? [] : null, c = await this.knownChecks(a.bytes, n, r, s);
 			return c ? this.writeKnown(c, i, t.note) : o(s);
+		});
+	}
+	flash(n) {
+		return this.run(async () => {
+			let r = Zn(n), i = this.catalogModels();
+			i.catch(() => void 0), await this.ensureBackup(r.require);
+			let a = this.s.device, o = this.s.backup.modelNumber, s = await this.firmwareOf(r.source, o), c = yn(a.mcu, s.image.length);
+			if (c) throw new K("invalid-image", `${c.replace(/\.$/, "")} on this light (${a.mcu}). Nothing was erased.`, { problems: [c] });
+			let l = await this.hexCheck(r.hexMode, s, o, i), u = await this.flashedBuild(s, l.comparison), d = r.eeprom ? this.flashSettings(r.eeprom, u) : null, f = this.s.match, p = this.s.backup.versionString ? b(this.s.backup.versionString) : null;
+			await this.confirmation({
+				name: "confirming",
+				changes: [],
+				flash: {
+					light: {
+						model: o,
+						name: f.kind === "matched" ? f.entry.name : null,
+						build: p?.buildDate ?? null,
+						mcu: a.mcu
+					},
+					firmware: r.hexMode === "skip" ? null : s.source === "catalog" ? {
+						source: "catalog",
+						model: s.entry.modelNumber,
+						name: s.entry.name,
+						build: u.build ?? s.manifest.tag,
+						release: t(s.manifest)
+					} : {
+						source: "host",
+						versionString: l.comparison?.hexVersion ?? null,
+						model: l.comparison?.hexModel ?? null,
+						build: l.comparison?.hexBuild ?? null
+					},
+					hexMode: r.hexMode,
+					hexWarnings: l.warnings,
+					settings: d && {
+						bytes: d.bytes,
+						checkedAgainst: d.layoutChecked ? u.label : null,
+						layoutMode: d.layoutMode,
+						warnings: d.warnings
+					}
+				}
+			}), await this.recheck(this.s.eeprom);
+			let m = this.s.device;
+			return this.runStages({
+				mcu: m.mcu,
+				signature: m.signature,
+				serial: m.serial,
+				padded: bn(m.mcu, s.image),
+				backupFlash: this.s.backup.sections.flash.data,
+				settings: d,
+				flashVerified: !1,
+				match: u.match,
+				result: {
+					source: s.source,
+					model: u.model,
+					build: u.build,
+					name: u.name,
+					layout: u.layout,
+					evidence: u.layout ? e(u.layout) : null,
+					hexWarnings: l.warnings,
+					flashVerified: !0
+				}
+			}, "flash");
+		});
+	}
+	retry() {
+		return this.run(async () => {
+			let e = this.dirty;
+			if (!e) throw new K("invalid-options", "Refused: there is no failed flash to retry. Nothing was written.");
+			this.prog && this.s.device && await this.sameLight() || (await this.drop(), this.set({ device: null }), await this.connect());
+			let t = this.s.device, n = t.mcu === e.mcu && t.signature === e.signature && t.serial === e.serial, r = n ? await this.readFlashForRetry() : null, i = r ? qn(r, e, W[e.mcu].flashPageSize) : "other";
+			if (i === "other") throw this.dirty = null, await this.drop(), this.set({
+				...Pn(),
+				adapter: this.s.adapter,
+				restoreHint: !0
+			}), new K("light-changed", `Refused: the light on the adapter is not the one whose flash failed${n ? ", or its flash was changed since" : ""}. The firmware and the backup of the failed flash were dropped; nothing was written. ${this.restoreText()}`);
+			let a = e.flashVerified && i === "new" ? "settings" : "flash";
+			return this.set({ retry: { stage: a } }), await this.confirmation({
+				name: "confirming",
+				changes: [],
+				retry: { stage: a }
+			}), this.runStages(e, a);
 		});
 	}
 	confirm() {
@@ -4060,13 +4261,18 @@ var Dn = class {
 	}
 	cancel() {
 		let e = this.decision;
-		this.s.phase.name === "confirming" && e && (this.decision = null, e.reject(_n()));
+		this.s.phase.name === "confirming" && e && (this.decision = null, e.reject(On()));
 	}
 	async startOver() {
 		if (!this.closing) {
 			this.closing = !0;
 			try {
-				this.cancel(), await this.current?.catch(() => void 0), await this.drop(), this.set({ ...wn() });
+				this.cancel(), await this.current?.catch(() => void 0), await this.drop();
+				let e = !!this.dirty;
+				this.dirty = null, this.backupStale = !1, this.set({
+					...Pn(),
+					restoreHint: e
+				});
 			} finally {
 				this.closing = !1, this.set({});
 			}
@@ -4079,14 +4285,14 @@ var Dn = class {
 		let e = this.s.backup;
 		return e ? {
 			backup: e,
-			zipName: Xe(e).name,
-			zip: () => Xe(e).bytes
+			zipName: et(e).name,
+			zip: () => et(e).bytes
 		} : null;
 	}
 	async writeFront(e, t) {
 		let n = e?.madeFor;
-		if (typeof n?.model != "string" || typeof n?.build != "string" || !n.model.trim() || !n.build.trim()) throw new J("invalid-image", "Refused: the image does not name the model and build it was made for.");
-		if (!(typeof e.eeprom == "string" || e.eeprom instanceof Uint8Array)) throw new J("invalid-image", "Refused: no EEPROM image was given (Intel HEX text or bytes).");
+		if (typeof n?.model != "string" || typeof n?.build != "string" || !n.model.trim() || !n.build.trim()) throw new K("invalid-image", "Refused: the image does not name the model and build it was made for.");
+		if (!(typeof e.eeprom == "string" || e.eeprom instanceof Uint8Array)) throw new K("invalid-image", "Refused: no EEPROM image was given (Intel HEX text or bytes).");
 		let r = t === "skip" ? null : this.resolveBuild(n.model.trim(), n.build.trim());
 		if (r?.catch(() => void 0), await this.ensureBackup(e.require), this.s.catalogError && t !== "skip" && (this.set({ phase: {
 			name: "reading",
@@ -4095,7 +4301,7 @@ var Dn = class {
 				done: 1,
 				total: 1
 			}
-		} }), this.set(await this.matchLight(this.s.backup)), this.s.catalogError && t === "enforce")) throw bn(this.s.catalogError);
+		} }), this.set(await this.matchLight(this.s.backup)), this.s.catalogError && t === "enforce")) throw q(this.s.catalogError);
 		return {
 			made: n,
 			target: r
@@ -4105,7 +4311,7 @@ var Dn = class {
 		let t = {
 			model: e.model.trim(),
 			build: e.build.trim()
-		}, n = this.s.backup.versionString, r = n ? v(n) : null;
+		}, n = this.s.backup.versionString, r = n ? b(n) : null;
 		if (!r) return {
 			outcome: "missing",
 			madeFor: t,
@@ -4125,38 +4331,38 @@ var Dn = class {
 		let a = (e, t) => {
 			if (!i) throw e;
 			i.push(t);
-		}, o = this.s.match, s = `${o.entry.modelNumber} ${o.entry.name}, ${t(o.manifest)}`, c = qt(o.layout, this.s.eeprom, o.evidence);
-		c.writable || a(new J("unknown-build", `Refused: this light's build was matched by its default values (${s}), and its settings cannot be written safely. ${Jt(c)} Nothing was written.`), `this light was recognised only by its default values (${s}), and its saved settings do not fit that firmware: ${Jt(c)}`);
+		}, o = this.s.match, s = `${o.entry.modelNumber} ${o.entry.name}, ${t(o.manifest)}`, c = Zt(o.layout, this.s.eeprom, o.evidence);
+		c.writable || a(new K("unknown-build", `Refused: this light's build was matched by its default values (${s}), and its settings cannot be written safely. ${Qt(c)} Nothing was written.`), `this light was recognised only by its default values (${s}), and its saved settings do not fit that firmware: ${Qt(c)}`);
 		let l = null;
 		try {
 			l = await r;
 		} catch (e) {
-			if (e instanceof J && e.code === "unknown-build") l = { layout: o.layout };
-			else if (e instanceof yn) a(e, `${xn(e.why)}, so the layout of ${n.model} ${n.build} was not compared with the light's`);
+			if (e instanceof K && e.code === "unknown-build") l = { layout: o.layout };
+			else if (e instanceof An) a(e, `${jn(e.why)}, so the layout of ${n.model} ${n.build} was not compared with the light's`);
 			else throw e;
 		}
-		let u = l && Ht(l.layout, o.layout);
-		u && a(new J("mismatch", `Refused: the image was made for ${n.model} ${n.build}, whose settings differ from this light's build (${o.entry.modelNumber} ${Tn(o)}) in ${u.what}: ${u.image} against ${u.light}. Nothing was written.`, {
+		let u = l && Kt(l.layout, o.layout);
+		u && a(new K("mismatch", `Refused: the image was made for ${n.model} ${n.build}, whose settings differ from this light's build (${o.entry.modelNumber} ${Fn(o)}) in ${u.what}: ${u.image} against ${u.light}. Nothing was written.`, {
 			field: u.what,
 			expected: u.image,
 			found: u.light
 		}), `these settings were made for firmware ${n.model} ${n.build}, which stores ${u.what} differently from this light's firmware, so they may come out wrong`);
 		let d = this.s.eeprom, f = d.slice();
 		for (let [t, n] of e) f[t] = n;
-		let p = o.layout.eepStart + 1 + o.layout.size, m = un(d, e).filter((e) => e.offset < o.layout.eepStart || e.offset >= p);
+		let p = o.layout.eepStart + 1 + o.layout.size, m = mn(d, e).filter((e) => e.offset < o.layout.eepStart || e.offset >= p);
 		if (m.length) {
-			let e = m.map((e) => dn(e.offset)).join(", "), t = `${m.length} ${m.length === 1 ? "byte" : "bytes"}`;
-			a(new J("invalid-image", `Refused: the image also changes ${t} outside the firmware's settings (at ${e}), which the flasher cannot check. Nothing was written.`, { problems: [`changes outside the settings at ${e}`] }), `the image also changes ${t} outside the firmware's settings (at ${e}), which the flasher cannot check`);
+			let e = m.map((e) => hn(e.offset)).join(", "), t = `${m.length} ${m.length === 1 ? "byte" : "bytes"}`;
+			a(new K("invalid-image", `Refused: the image also changes ${t} outside the firmware's settings (at ${e}), which the flasher cannot check. Nothing was written.`, { problems: [`changes outside the settings at ${e}`] }), `the image also changes ${t} outside the firmware's settings (at ${e}), which the flasher cannot check`);
 		}
-		let h = st(o.layout, d), g = Gt(o.layout, f, h.values);
+		let h = dt(o.layout, d), g = Yt(o.layout, f, h.values);
 		if (!g.ok) {
-			if (!i) throw Mn(g.problems);
+			if (!i) throw Hn(g.problems);
 			for (let e of g.problems) i.push(e);
 		}
 		return i?.length || !g.ok ? null : {
 			layout: o.layout,
 			values: g.values,
-			changes: ct(o.layout, h.values, g.values)
+			changes: ft(o.layout, h.values, g.values)
 		};
 	}
 	async writeKnown(e, t, n) {
@@ -4177,7 +4383,7 @@ var Dn = class {
 		};
 		let o = a.map((e) => ({
 			...e,
-			text: zt(r, e)
+			text: Ut(r, e)
 		})), s = this.s.eeprom.slice();
 		await this.confirmation({
 			name: "confirming",
@@ -4203,7 +4409,7 @@ var Dn = class {
 		};
 	}
 	async writeBytes(e, t, n, r, i) {
-		let a = this.s.eeprom.slice(), o = un(a, e);
+		let a = this.s.eeprom.slice(), o = mn(a, e);
 		if (o.length === 0) return this.set({
 			phase: { name: "ready" },
 			notice: {
@@ -4233,7 +4439,7 @@ var Dn = class {
 		});
 		let s = this.prog, c = this.s.device.mcu, l;
 		try {
-			await this.recheck(a), l = await pn(s, c, a, e, (e, t, n) => this.set({ phase: e === "write" ? {
+			await this.recheck(a), l = await _n(s, c, a, e, (e, t, n) => this.set({ phase: e === "write" ? {
 				name: "writing",
 				progress: {
 					done: t,
@@ -4247,11 +4453,11 @@ var Dn = class {
 				}
 			} }));
 		} catch (e) {
-			throw e instanceof J ? e : (await this.lose(), new J("connection", `The connection was lost while writing the EEPROM (${e.message}). Reconnect the light; the EEPROM from before the write is in the backup taken before it.`));
+			throw e instanceof K ? e : (await this.lose(), new K("connection", `The connection was lost while writing the EEPROM (${e.message}). Reconnect the light; the EEPROM from before the write is in the backup taken before it.`));
 		}
 		if (this.set({ eeprom: l.readBack.slice() }), !l.ok) {
-			let e = dn(l.offset);
-			throw new J("verify", `The EEPROM read back differs from what was written, first at ${e}. The EEPROM from before the write is in the backup taken before it.`, { field: e });
+			let e = hn(l.offset);
+			throw new K("verify", `The EEPROM read back differs from what was written, first at ${e}. The EEPROM from before the write is in the backup taken before it.`, { field: e });
 		}
 		let u = l.changes.length;
 		return this.set({
@@ -4307,11 +4513,11 @@ var Dn = class {
 			keep: null,
 			zipSaved: !1,
 			catalogError: null
-		}), vn();
+		}), kn();
 	}
 	async run(e) {
 		if (this.running || this.closing) {
-			let e = Cn();
+			let e = Nn();
 			throw this.set({ notice: {
 				level: "fault",
 				text: e.message,
@@ -4328,7 +4534,7 @@ var Dn = class {
 				let t = await e();
 				return this.s.notice?.code === "busy" && this.set({ notice: null }), t;
 			} catch (e) {
-				let t = e instanceof J ? e : new J("connection", `The connection to the light was lost (${e.message}).`), n = t.code === "verify" || t.code === "connection" ? {
+				let t = e instanceof K ? e : new K("connection", `The connection to the light was lost (${e.message}).`), n = t.code === "verify" || t.code === "connection" ? {
 					name: "failed",
 					code: t.code,
 					message: t.message
@@ -4355,10 +4561,13 @@ var Dn = class {
 		await this.drop();
 	}
 	async ensureBackup(e) {
-		if (this.prog && this.s.device && await this.sameLight()) {
-			if (!this.s.backup) return this.readBackup(e);
-			let t = En(_(this.s.backup.sections.flash.data));
-			An(e, {
+		if (this.dirty && (this.dirty = null, this.set({
+			retry: null,
+			restoreHint: !0
+		})), this.prog && this.s.device && await this.sameLight()) {
+			if (!this.s.backup || this.backupStale) return this.readBackup(e);
+			let t = In(y(this.s.backup.sections.flash.data));
+			Bn(e, {
 				model: t.model,
 				mcu: this.s.device.mcu,
 				build: t.build,
@@ -4377,7 +4586,7 @@ var Dn = class {
 	async sameLight() {
 		let e = this.prog, t = this.s.device;
 		try {
-			return rn(await e.readSignature()) === t.signature && await On(e, t.mcu) === t.serial;
+			return cn(await e.readSignature()) === t.signature && await Rn(e, t.mcu) === t.serial;
 		} catch {
 			return !1;
 		}
@@ -4388,16 +4597,16 @@ var Dn = class {
 		try {
 			t = await this.deps.open();
 		} catch (e) {
-			throw e instanceof J ? e : e.name === "NotFoundError" ? new J("no-adapter", "No adapter was chosen.") : e instanceof q ? new J("no-adapter", e.message) : new J("no-adapter", `The adapter could not be opened (${e.message}).`);
+			throw e instanceof K ? e : e.name === "NotFoundError" ? new K("no-adapter", "No adapter was chosen.") : e instanceof G ? new K("no-adapter", e.message) : new K("no-adapter", `The adapter could not be opened (${e.message}).`);
 		}
 		this.set({ adapter: t.protocol });
 		try {
 			let n = await t.connect();
-			if (n.locked || !n.signature) throw await t.disconnect().catch(() => void 0), new J("locked", "The light is locked: its lock bits prevent reading memory, so no backup can be made. Nothing was erased or written; unlocking needs the full page.");
-			let r = on(n.signature), i = rn(n.signature);
-			if (!r) throw await t.disconnect().catch(() => void 0), new J("no-light", `The chip on the adapter (signature ${i}) is not an MCU of any light in the catalog. Nothing will be written.`);
-			let a = await On(t, r);
-			An(e, {
+			if (n.locked || !n.signature) throw await t.disconnect().catch(() => void 0), new K("locked", "The light is locked: its lock bits prevent reading memory, so no backup can be made. Nothing was erased or written; unlocking needs the full page.");
+			let r = un(n.signature), i = cn(n.signature);
+			if (!r) throw await t.disconnect().catch(() => void 0), new K("no-light", `The chip on the adapter (signature ${i}) is not an MCU of any light in the catalog. Nothing will be written.`);
+			let a = await Rn(t, r);
+			Bn(e, {
 				model: null,
 				mcu: r,
 				build: null,
@@ -4407,18 +4616,18 @@ var Dn = class {
 				protocol: n.protocol,
 				signature: i,
 				serial: a,
-				flashBytes: K[r].regions.flash.size
+				flashBytes: W[r].regions.flash.size
 			} });
 		} catch (e) {
-			throw e instanceof J ? (this.prog !== t && await t.disconnect().catch(() => void 0), e) : (await t.disconnect().catch(() => void 0), new J("no-light", e instanceof cn || e instanceof q ? e.message : `No light answered (${e.message}).`));
+			throw e instanceof K ? (this.prog !== t && await t.disconnect().catch(() => void 0), e) : (await t.disconnect().catch(() => void 0), new K("no-light", e instanceof fn || e instanceof G ? e.message : `No light answered (${e.message}).`));
 		}
 	}
 	async readBackup(e) {
-		let t = this.prog, n = this.s.device, r = K[n.mcu], i = (this.deps.now ?? (() => /* @__PURE__ */ new Date()))(), a = {}, o = r.sections.reduce((e, t) => e + tn(r, t).size, 0), s = 0, c = null;
+		let t = this.prog, n = this.s.device, r = W[n.mcu], i = (this.deps.now ?? (() => /* @__PURE__ */ new Date()))(), a = {}, o = r.sections.reduce((e, t) => e + on(r, t).size, 0), s = 0, c = null;
 		try {
 			for (let i of r.sections) {
-				let l = tn(r, i), u = new Uint8Array(l.size);
-				for (let e = 0; e < l.size; e += gn) {
+				let l = on(r, i), u = new Uint8Array(l.size);
+				for (let e = 0; e < l.size; e += Dn) {
 					this.set({ phase: {
 						name: "reading",
 						section: i,
@@ -4427,18 +4636,18 @@ var Dn = class {
 							total: o
 						}
 					} });
-					let r = Math.min(gn, l.size - e), a = await t.readSection(i, n.mcu, e, r);
+					let r = Math.min(Dn, l.size - e), a = await t.readSection(i, n.mcu, e, r);
 					if (a.length !== r) throw Error(`short read in ${i} at offset 0x${e.toString(16)}`);
 					u.set(a, e), s += r;
 				}
 				if (a[i] = {
 					address: l.address,
 					data: u,
-					sha256: await Me(u)
+					sha256: await Ie(u)
 				}, i === "flash") {
-					c = _(u);
-					let t = En(c);
-					An(e, {
+					c = y(u);
+					let t = In(c);
+					Bn(e, {
 						model: t.model,
 						mcu: n.mcu,
 						build: t.build,
@@ -4447,7 +4656,7 @@ var Dn = class {
 				}
 			}
 		} catch (e) {
-			throw e instanceof J ? e : (await this.lose(), new J("connection", `The connection was lost while reading the light (${e.message}). No backup was made; reconnect the light and try again.`));
+			throw e instanceof K ? e : (await this.lose(), new K("connection", `The connection was lost while reading the light (${e.message}). No backup was made; reconnect the light and try again.`));
 		}
 		this.set({ phase: {
 			name: "reading",
@@ -4457,7 +4666,7 @@ var Dn = class {
 				total: o
 			}
 		} });
-		let l = En(c), u = {
+		let l = In(c), u = {
 			mcu: n.mcu,
 			signature: n.signature,
 			serial: n.serial,
@@ -4467,13 +4676,15 @@ var Dn = class {
 			flashEmpty: c.status === "empty",
 			sections: a
 		}, { match: d, catalogError: f } = await this.matchLight(u);
-		this.set({
+		this.backupStale = !1, this.set({
 			backup: u,
 			match: d,
 			eeprom: a.eeprom.data.slice(),
 			zipSaved: !1,
 			keep: null,
-			catalogError: f
+			catalogError: f,
+			flashed: null,
+			restoreHint: !1
 		}), await this.handOver();
 	}
 	async matchLight(e) {
@@ -4486,7 +4697,7 @@ var Dn = class {
 		};
 		try {
 			return {
-				match: await C({
+				match: await ee({
 					flash: e.sections.flash.data,
 					versionString: e.versionString,
 					mcu: e.mcu
@@ -4523,11 +4734,11 @@ var Dn = class {
 		}
 	}
 	async resolveBuild(e, t) {
-		let n = () => new J("unknown-build", `Refused: the catalog has no build ${e} ${t} with a settings layout, so the image cannot be read.`), r = (e) => e?.message || String(e), i;
+		let n = () => new K("unknown-build", `Refused: the catalog has no build ${e} ${t} with a settings layout, so the image cannot be read.`), r = (e) => e?.message || String(e), i;
 		try {
 			i = await this.deps.catalog.index();
 		} catch (e) {
-			throw bn(r(e));
+			throw q(r(e));
 		}
 		let a = null;
 		for (let n of i.releases) {
@@ -4554,7 +4765,7 @@ var Dn = class {
 				};
 			}
 		}
-		throw a ? bn(a) : n();
+		throw a ? q(a) : n();
 	}
 	confirmation(e) {
 		return new Promise((t, n) => {
@@ -4564,10 +4775,346 @@ var Dn = class {
 			}, this.set({ phase: e });
 		});
 	}
+	async catalogModels() {
+		let e = await this.deps.catalog.index(), t = /* @__PURE__ */ new Map();
+		for (let n of e.releases) {
+			let e = await this.deps.catalog.manifest(n.manifest);
+			for (let n of e.entries) t.has(n.modelNumber) || t.set(n.modelNumber, n.mcu);
+		}
+		return t;
+	}
+	async firmwareOf(e, t) {
+		if (e.kind === "hex") return {
+			source: "host",
+			image: e.image
+		};
+		let i = (e) => e?.message || String(e), a = e.kind === "latest" ? t : e.model ?? t;
+		if (!a) throw new K("unknown-build", e.kind === "latest" ? "Refused: the light does not report its model (its flash holds no version string), so the flasher cannot tell which release is the latest for it. Nothing was written; the page can name the model." : `Refused: the light does not report its model (its flash holds no version string), so the page has to name the model of build ${e.build}. Nothing was written.`);
+		let o;
+		try {
+			o = await this.deps.catalog.index();
+		} catch (e) {
+			throw q(i(e));
+		}
+		let s = null, c = null;
+		for (let t of r(o.releases)) {
+			let r;
+			try {
+				r = await this.deps.catalog.manifest(t.manifest);
+			} catch (t) {
+				if (e.kind === "latest") throw q(i(t));
+				s ??= i(t);
+				continue;
+			}
+			let o = r.entries.find((t) => t.modelNumber === a && n(t) && (e.kind === "latest" || t.embeddedVersion === `${a}.${e.build}`));
+			if (o) {
+				c = {
+					entry: o,
+					manifest: r
+				};
+				break;
+			}
+		}
+		if (!c) throw s ? q(s) : new K("unknown-build", e.kind === "latest" ? `Refused: the catalog has no firmware for model ${a} that the flasher can write. Nothing was written.` : `Refused: the catalog has no build ${a} ${e.build}. Nothing was written.`);
+		let l;
+		try {
+			l = await this.deps.catalog.hexImage(c.entry, c.manifest);
+		} catch (e) {
+			throw q(i(e));
+		}
+		return {
+			source: "catalog",
+			image: l,
+			...c
+		};
+	}
+	async hexCheck(e, t, n, r) {
+		let i = [];
+		if (e === "skip" || t.source === "catalog" && t.entry.modelNumber === n && t.entry.mcu === this.s.device.mcu) return {
+			comparison: e === "skip" ? null : this.compare(t.image, n, null),
+			warnings: i
+		};
+		let a = null;
+		try {
+			a = await r;
+		} catch (t) {
+			let n = t?.message || String(t);
+			if (e === "enforce") throw q(n);
+			i.push(`${jn(n)}, so the flasher cannot tell whether it knows this firmware's model`);
+		}
+		let o = this.compare(t.image, n, a), s = n ?? "none";
+		if (e === "enforce") {
+			if (o.outcome === "missing") throw new K("unknown-build", "Refused: the firmware has no version string, so the flasher cannot tell which light it is for (hex mode enforce). Nothing was written.");
+			if (o.outcome === "unknown-model") throw new K("unknown-build", `Refused: the firmware is for model ${o.hexModel}, which the flasher does not know (hex mode enforce). Nothing was written.`);
+			if (o.outcome === "other-model") throw new K("mismatch", n ? `Refused: the firmware is for model ${o.hexModel}, but this light is a ${n}. Nothing was written.` : `Refused: the firmware is for model ${o.hexModel}, but this light does not report its model, so the flasher cannot tell whether it fits (hex mode enforce). Nothing was written.`, {
+				field: "model",
+				expected: s,
+				found: o.hexModel
+			});
+			if (o.mcu) throw new K("mismatch", `Refused: the firmware's model ${o.hexModel} has an ${o.mcu.catalog}, but this light has an ${o.mcu.detected}. Nothing was written.`, {
+				field: "mcu",
+				expected: o.mcu.detected,
+				found: o.mcu.catalog
+			});
+			return {
+				comparison: o,
+				warnings: i
+			};
+		}
+		return o.outcome === "missing" && i.push("the firmware has no version string, so the flasher cannot tell which light it is for"), o.outcome === "unknown-model" && i.push(`the firmware is for model ${o.hexModel}, which the flasher does not know`), o.outcome === "other-model" && i.push(n ? `the firmware is for model ${o.hexModel}, but this light is a ${n}` : `the firmware is for model ${o.hexModel}, but this light does not report its model`), o.mcu && i.push(`the firmware's model ${o.hexModel} has an ${o.mcu.catalog}, but this light has an ${o.mcu.detected}`), {
+			comparison: o,
+			warnings: i
+		};
+	}
+	compare(e, t, n) {
+		return wn(e, t, this.s.device.mcu, (e) => !n || n.has(e), (e) => n?.get(e) ?? null);
+	}
+	async flashedBuild(n, r) {
+		let i = (e) => e?.message || String(e);
+		if (n.source === "catalog") {
+			let { entry: r, manifest: a } = n, o = r.embeddedVersion && f(r.embeddedVersion) || null, s = {
+				model: r.modelNumber,
+				name: r.name,
+				source: t(a)
+			}, c = {
+				model: r.modelNumber,
+				build: o,
+				name: r.name,
+				label: s
+			};
+			if (!r.layout) return {
+				...c,
+				layout: null,
+				match: {
+					kind: "unknown",
+					reason: "no-layout",
+					entry: r,
+					manifest: a
+				},
+				catalogError: null
+			};
+			try {
+				let t = await this.deps.catalog.layout(a, r.layout);
+				return t.combined ? {
+					...c,
+					layout: null,
+					match: {
+						kind: "unknown",
+						reason: "no-layout",
+						entry: r,
+						manifest: a
+					},
+					catalogError: null
+				} : {
+					...c,
+					layout: t,
+					match: {
+						kind: "matched",
+						evidence: e(t),
+						entry: r,
+						manifest: a,
+						layout: t
+					},
+					catalogError: null
+				};
+			} catch (e) {
+				return {
+					...c,
+					layout: null,
+					match: {
+						kind: "unknown",
+						reason: "no-match"
+					},
+					catalogError: i(e)
+				};
+			}
+		}
+		let a = r ?? this.compare(n.image, null, null), o = {
+			model: a.hexModel,
+			build: a.hexBuild,
+			name: null,
+			label: null,
+			layout: null
+		};
+		if (!a.hexVersion) return {
+			...o,
+			match: {
+				kind: "unknown",
+				reason: "no-version"
+			},
+			catalogError: null
+		};
+		try {
+			let e = await ee({
+				flash: bn(this.s.device.mcu, n.image),
+				versionString: a.hexVersion,
+				mcu: this.s.device.mcu
+			}, this.deps.catalog);
+			return e.kind === "matched" ? {
+				model: e.entry.modelNumber,
+				build: a.hexBuild,
+				name: e.entry.name,
+				layout: e.layout,
+				match: e,
+				label: {
+					model: e.entry.modelNumber,
+					name: e.entry.name,
+					source: t(e.manifest)
+				},
+				catalogError: null
+			} : {
+				...o,
+				match: e,
+				catalogError: null
+			};
+		} catch (e) {
+			return {
+				...o,
+				match: {
+					kind: "unknown",
+					reason: "no-match"
+				},
+				catalogError: i(e)
+			};
+		}
+	}
+	flashSettings(e, t) {
+		let n = W[this.s.device.mcu].regions.eeprom.size, r = Xt(e.bytes, n);
+		if (!r.ok) throw Hn(r.problems);
+		let i = new Uint8Array(n).fill(255), a = mn(i, r.bytes).length, o = (t, n) => ({
+			image: r.bytes,
+			bytes: a,
+			layoutChecked: t,
+			layoutMode: e.layoutMode,
+			warnings: n
+		});
+		if (e.layoutMode === "skip") return o(!1, []);
+		let s = t.layout;
+		if (!s) {
+			if (e.layoutMode === "enforce") throw t.catalogError ? q(t.catalogError) : new K("unknown-build", "Refused: the flasher does not know where the firmware being flashed keeps its settings, and this page writes only settings the flasher can check (layout mode enforce). Nothing was written.");
+			return o(!1, [t.catalogError ? jn(t.catalogError) : Mn]);
+		}
+		let c = [], l = i.slice();
+		for (let [e, t] of r.bytes) l[e] = t;
+		let u = s.eepStart + 1 + s.size, d = mn(i, r.bytes).filter((e) => e.offset < s.eepStart || e.offset >= u);
+		if (d.length) {
+			let e = d.map((e) => hn(e.offset)).join(", ");
+			c.push(`the image also sets ${d.length} ${d.length === 1 ? "byte" : "bytes"} outside the firmware's settings (at ${e}), which the flasher cannot check`);
+		}
+		let f = Yt(s, l);
+		if (f.ok || c.push(...f.problems), c.length && e.layoutMode === "enforce") throw Hn(c);
+		return o(c.length === 0, c);
+	}
+	restoreText() {
+		let e = this.deps.flasherUrl;
+		return `If the light stays dark, restore the backup ZIP on the flasher page${e ? ` (${e})` : ""}.`;
+	}
+	async readFlashForRetry() {
+		let e = this.prog, t = this.s.device.mcu, n = W[t].regions.flash.size, r = new Uint8Array(n);
+		try {
+			for (let i = 0; i < n; i += Dn) {
+				this.set({ phase: {
+					name: "reading",
+					section: "flash",
+					progress: {
+						done: i,
+						total: n
+					}
+				} });
+				let a = Math.min(Dn, n - i);
+				r.set(await e.readSection("flash", t, i, a), i);
+			}
+		} catch (e) {
+			throw await this.lose(), new K("connection", `The connection was lost while checking the light for the retry (${e.message}). Reconnect it and retry again.`, {
+				stage: "flash",
+				retry: !0
+			});
+		}
+		return r;
+	}
+	async runStages(e, t) {
+		let n = this.prog, r = e.mcu;
+		this.dirty = e, this.backupStale = !0, this.set({
+			retry: null,
+			restoreHint: !1,
+			flashed: null
+		});
+		let i = (t, n, r) => (this.set({ retry: { stage: e.flashVerified ? "settings" : "flash" } }), new K(n, r, {
+			stage: t,
+			retry: !0
+		}));
+		if (t === "flash") {
+			e.flashVerified = !1;
+			let t;
+			try {
+				t = await Sn(n, r, e.padded, (e, t, n) => this.set({ phase: {
+					name: "flashing",
+					stage: e,
+					progress: {
+						done: t,
+						total: n
+					}
+				} }));
+			} catch (e) {
+				throw await this.lose(), i("flash", "connection", `The connection was lost while flashing (${e.message}). Reconnect the same light and retry the flash. ${this.restoreText()}`);
+			}
+			if (!t.ok) throw i("flash", "verify", `The flash read back differs from the firmware, first at 0x${t.offset.toString(16)} (wrote 0x${t.wrote.toString(16).padStart(2, "0")}, read 0x${t.read.toString(16).padStart(2, "0")}). Retry the flash. ${this.restoreText()}`);
+			e.flashVerified = !0;
+		}
+		let a = W[r].regions.eeprom.size, o, s = null;
+		if (e.settings) {
+			let t = (e) => i("settings", "connection", `The firmware is flashed and verified, but the connection was lost while writing the settings (${e}): the light runs on the firmware's defaults. Reconnect the same light and retry to write the settings.`), c;
+			try {
+				c = await _n(n, r, await n.readSection("eeprom", r, 0, a), e.settings.image, (e, t, n) => this.set({ phase: e === "write" ? {
+					name: "writing",
+					progress: {
+						done: t,
+						total: n
+					}
+				} : {
+					name: "verifying",
+					progress: {
+						done: t,
+						total: n
+					}
+				} }));
+			} catch (e) {
+				throw await this.lose(), t(e.message);
+			}
+			if (!c.ok) throw i("settings", "verify", `The firmware is flashed and verified, but the settings read back differ from what was written, first at ${hn(c.offset)}: the light may start with wrong settings. Retry to write the settings again.`);
+			s = c.readBack.slice(), o = {
+				bytes: mn(new Uint8Array(a).fill(255), e.settings.image),
+				layoutChecked: e.settings.layoutChecked,
+				layoutWarnings: e.settings.warnings,
+				eeprom: s.slice()
+			};
+		}
+		this.dirty = null;
+		let c = e.result, l = [c.model, c.name ?? c.build].filter(Boolean).join(" ") || "the firmware";
+		return this.set({
+			phase: { name: "ready" },
+			retry: null,
+			match: e.match,
+			eeprom: s ?? new Uint8Array(a).fill(255),
+			flashed: {
+				model: c.model,
+				build: c.build,
+				name: c.name,
+				settings: !!o
+			},
+			notice: {
+				level: "info",
+				text: `Firmware ${l} written and verified${o ? ", then the settings" : ""}. ${o ? "The light starts with them" : "The light starts with the firmware's default settings"} after it is disconnected.`
+			}
+		}), {
+			...c,
+			...o ? { settings: o } : {}
+		};
+	}
 	async writeConfirmed(e, t, n) {
 		let r = this.prog, i = this.s.device.mcu, a = this.s.eeprom, o;
 		try {
-			await this.recheck(a), o = await ln(r, i, e, a, t, (e, t, n) => this.set({ phase: e === "write" ? {
+			await this.recheck(a), o = await pn(r, i, e, a, t, (e, t, n) => this.set({ phase: e === "write" ? {
 				name: "writing",
 				progress: {
 					done: t,
@@ -4581,9 +5128,9 @@ var Dn = class {
 				}
 			} }));
 		} catch (e) {
-			throw e instanceof J ? e : (await this.lose(), new J("connection", `The connection was lost while writing settings (${e.message}). Reconnect the light; the settings from before the write are in the backup taken before it.`));
+			throw e instanceof K ? e : (await this.lose(), new K("connection", `The connection was lost while writing settings (${e.message}). Reconnect the light; the settings from before the write are in the backup taken before it.`));
 		}
-		if (this.set({ eeprom: o.readBack.slice() }), !o.ok) throw new J("verify", `The settings read back differ from what was written, first at ${o.field}. The settings from before the write are in the backup taken before it.`, { field: o.field });
+		if (this.set({ eeprom: o.readBack.slice() }), !o.ok) throw new K("verify", `The settings read back differ from what was written, first at ${o.field}. The settings from before the write are in the backup taken before it.`, { field: o.field });
 		let s = n.length;
 		return this.set({
 			phase: { name: "ready" },
@@ -4607,21 +5154,21 @@ var Dn = class {
 		};
 	}
 };
-async function On(e, t) {
+async function Rn(e, t) {
 	try {
 		let n = await e.readSerial(t);
-		return n ? an(n) : null;
+		return n ? ln(n) : null;
 	} catch {
 		return null;
 	}
 }
-var kn = {
+var zn = {
 	model: "model",
 	mcu: "MCU",
 	build: "build",
 	serial: "serial number"
 };
-function An(e, t, n) {
+function Bn(e, t, n) {
 	if (e) for (let r of n ?? [
 		"model",
 		"mcu",
@@ -4631,14 +5178,14 @@ function An(e, t, n) {
 		let n = e[r];
 		if (n == null || n === "") continue;
 		let i = t[r];
-		if (!(r === "serial" ? i?.toUpperCase() === String(n).replace(/\s+/g, "").toUpperCase() : i === String(n))) throw new J("mismatch", `Refused: the page requires ${kn[r]} ${n}, but the light has ${i ?? "none"}.`, {
+		if (!(r === "serial" ? i?.toUpperCase() === String(n).replace(/\s+/g, "").toUpperCase() : i === String(n))) throw new K("mismatch", `Refused: the page requires ${zn[r]} ${n}, but the light has ${i ?? "none"}.`, {
 			field: r,
 			expected: String(n),
 			found: i ?? "none"
 		});
 	}
 }
-function jn(e) {
+function Vn(e) {
 	switch (e.kind) {
 		case "known":
 		case "no-layout": return `${e.model} ${e.name}${e.source ? `, ${e.source}` : ""}`;
@@ -4646,30 +5193,30 @@ function jn(e) {
 		case "no-version": return "no version string";
 	}
 }
-function Mn(e) {
-	return new J("invalid-image", `Refused: the settings from this page cannot be written: ${e.join("; ")}. Nothing was written.`, { problems: e });
+function Hn(e) {
+	return new K("invalid-image", `Refused: the settings from this page cannot be written: ${e.join("; ")}. Nothing was written.`, { problems: e });
 }
-function Y(e) {
-	return new J("invalid-options", `Refused: this page called the flasher with options it does not support (${e}). Nothing was written; tell the page's owner.`);
+function J(e) {
+	return new K("invalid-options", `Refused: this page called the flasher with options it does not support (${e}). Nothing was written; tell the page's owner.`);
 }
-var Nn = /^[0-9A-Za-z][0-9A-Za-z=._-]{0,15}$/, Pn = /^(\d{4}-\d{2}-\d{2}|0\.[0-9a-f]{7,40})$/;
-function Fn(e) {
-	if (!e || typeof e != "object") throw Y("no options object");
+var Un = /^[0-9A-Za-z][0-9A-Za-z=._-]{0,15}$/, Wn = /^(\d{4}-\d{2}-\d{2}|0\.[0-9a-f]{7,40})$/;
+function Gn(e) {
+	if (!e || typeof e != "object") throw J("no options object");
 	let t = e;
-	if (t.layout !== void 0) throw Y("\"layout\" is not an option; the layout mode is \"layoutMode\"");
+	if (t.layout !== void 0) throw J("\"layout\" is not an option; the layout mode is \"layoutMode\"");
 	let n = t.madeFor, r = n?.model, i = n?.build;
-	if (typeof r != "string" || typeof i != "string") throw Y("madeFor needs a model and a build");
-	if (!Nn.test(r.trim())) throw Y("madeFor.model must be a model number such as 0631");
-	if (/^[0-9a-f]{7,40}$/.test(i.trim())) throw Y(`madeFor.build "${i.trim()}" is a bare commit; a build without a date is written "0.${i.trim()}"`);
-	if (!Pn.test(i.trim())) throw Y("madeFor.build must be a build date YYYY-MM-DD or 0.<commit> for a build without release tags");
+	if (typeof r != "string" || typeof i != "string") throw J("madeFor needs a model and a build");
+	if (!Un.test(r.trim())) throw J("madeFor.model must be a model number such as 0631");
+	if (/^[0-9a-f]{7,40}$/.test(i.trim())) throw J(`madeFor.build "${i.trim()}" is a bare commit; a build without a date is written "0.${i.trim()}"`);
+	if (!Wn.test(i.trim())) throw J("madeFor.build must be a build date YYYY-MM-DD or 0.<commit> for a build without release tags");
 	let a = t.eeprom;
-	if (!(typeof a == "string" || a instanceof Uint8Array)) throw new J("invalid-image", "Refused: no EEPROM image was given (Intel HEX text or bytes). Nothing was written.");
+	if (!(typeof a == "string" || a instanceof Uint8Array)) throw new K("invalid-image", "Refused: no EEPROM image was given (Intel HEX text or bytes). Nothing was written.");
 	let o = t.version ?? "strict";
-	if (o !== "strict" && o !== "warn") throw Y(`the version mode ${JSON.stringify(String(o))} is not strict or warn`);
+	if (o !== "strict" && o !== "warn") throw J(`the version mode ${JSON.stringify(String(o))} is not strict or warn`);
 	let s = t.layoutMode ?? "advise";
-	if (s !== "enforce" && s !== "advise" && s !== "skip") throw Y(`the layout mode ${JSON.stringify(String(s))} is not enforce, advise or skip`);
+	if (s !== "enforce" && s !== "advise" && s !== "skip") throw J(`the layout mode ${JSON.stringify(String(s))} is not enforce, advise or skip`);
 	let c = t.note ?? null;
-	if (c !== null && (typeof c != "string" || c.length > hn)) throw Y(`the note must be text of at most ${hn} characters`);
+	if (c !== null && (typeof c != "string" || c.length > En)) throw J(`the note must be text of at most ${En} characters`);
 	let l = t.require ? { ...t.require } : void 0;
 	return {
 		eeprom: typeof a == "string" ? a : a.slice(),
@@ -4684,31 +5231,102 @@ function Fn(e) {
 		adapter: t.adapter
 	};
 }
-function In(e) {
+function Kn(e) {
 	let t = `${e.madeFor.model} ${e.madeFor.build}`;
-	if (!e.light) throw new J("mismatch", `Refused: these settings are for firmware ${t}, but the light does not report its firmware version, so the flasher cannot tell whether they fit. Nothing was written.`, {
+	if (!e.light) throw new K("mismatch", `Refused: these settings are for firmware ${t}, but the light does not report its firmware version, so the flasher cannot tell whether they fit. Nothing was written.`, {
 		field: "version",
 		expected: `${e.madeFor.model}.${e.madeFor.build}`,
 		found: "none"
 	});
 	let n = e.light.model === e.madeFor.model ? e.light.build === e.madeFor.build ? null : "build" : "model";
-	if (n) throw new J("mismatch", `Refused: these settings are for firmware ${t}, but the light runs ${e.light.model} ${e.light.build} (the ${kn[n]} differs). Nothing was written. Settings made for ${e.light.model} ${e.light.build} are needed.`, {
+	if (n) throw new K("mismatch", `Refused: these settings are for firmware ${t}, but the light runs ${e.light.model} ${e.light.build} (the ${zn[n]} differs). Nothing was written. Settings made for ${e.light.model} ${e.light.build} are needed.`, {
 		field: n,
 		expected: e.madeFor[n],
 		found: e.light[n]
 	});
 }
-function Ln(e, t) {
+function qn(e, t, n) {
+	let { padded: r, backupFlash: i } = t, a = !0, o = 0, s = e.length === i.length;
+	for (let t = 0; t < e.length; t += n) {
+		let c = e.subarray(t, t + n), l = c.every((e) => e === 255), u = t < r.length ? r.subarray(t, t + n) : null, d = u ? c.every((e, t) => e === u[t]) : l;
+		s && c.every((e, n) => e === i[t + n]) || (s = !1), d || (a = !1), !d && !l && o++;
+	}
+	return a ? "new" : s || o <= 2 ? "partial" : "other";
+}
+var Jn = [
+	"enforce",
+	"advise",
+	"skip"
+], Yn = /* @__PURE__ */ new Set([
+	"source",
+	"hexMode",
+	"eeprom",
+	"require",
+	"adapter"
+]), Xn = Math.max(...Object.values(W).map((e) => e.regions.flash.size));
+function Zn(e) {
+	let t = (e) => new K("invalid-options", `Refused: this page called the flasher with options it does not support (${e}). Nothing was written; tell the page's owner.`);
+	if (!e || typeof e != "object") throw t("no options object");
+	for (let n of Object.keys(e)) if (!Yn.has(n)) throw t(`${JSON.stringify(n)} is not an option of flash()`);
+	let n = e, r = n.hexMode ?? "advise";
+	if (!Jn.includes(r)) throw t(`the hex mode ${JSON.stringify(String(r))} is not enforce, advise or skip`);
+	let i = n.source, a;
+	if (i === "latest") a = { kind: "latest" };
+	else if (i && typeof i == "object" && "hex" in i) {
+		if (Object.keys(i).length !== 1) throw t("a hex source takes only \"hex\"");
+		let e = i.hex;
+		if (!(typeof e == "string" || e instanceof Uint8Array)) throw new K("invalid-image", "Refused: the firmware from this page is neither Intel HEX text nor the bytes of a file. Nothing was written.");
+		let n = Cn(typeof e == "string" ? e : e.slice(), Xn);
+		if (!n.ok) throw new K("invalid-image", `Refused: ${n.problem}. Nothing was written.`, { problems: [n.problem] });
+		a = {
+			kind: "hex",
+			image: n.image
+		};
+	} else if (i && typeof i == "object" && "build" in i) {
+		let { build: e, model: n, ...r } = i;
+		if (Object.keys(r).length) throw t("a catalog source takes only \"build\" and \"model\"");
+		if (typeof e != "string" || !Wn.test(e.trim())) throw t("source.build must be a build date YYYY-MM-DD or 0.<commit>");
+		if (n !== void 0 && (typeof n != "string" || !Un.test(n.trim()))) throw t("source.model must be a model number such as 0631");
+		a = {
+			kind: "build",
+			build: e.trim(),
+			model: typeof n == "string" ? n.trim() : null
+		};
+	} else throw t("source must be \"latest\", { build, model? } or { hex }");
+	let o = null;
+	if (n.eeprom !== void 0) {
+		let e = n.eeprom;
+		if (!e || typeof e != "object") throw t("eeprom must be { bytes, layoutMode? }");
+		for (let n of Object.keys(e)) if (n !== "bytes" && n !== "layoutMode") throw t(`${JSON.stringify(n)} is not an option of eeprom`);
+		let r = e.bytes;
+		if (!(typeof r == "string" || r instanceof Uint8Array)) throw new K("invalid-image", "Refused: no settings image was given (Intel HEX text or bytes). Nothing was written.");
+		let i = e.layoutMode ?? "advise";
+		if (i !== "enforce" && i !== "advise" && i !== "skip") throw t(`the layout mode ${JSON.stringify(String(i))} is not enforce, advise or skip`);
+		o = {
+			bytes: typeof r == "string" ? r : r.slice(),
+			layoutMode: i
+		};
+	}
+	let s = n.require ? { ...n.require } : void 0;
+	return {
+		source: a,
+		hexMode: r,
+		eeprom: o,
+		require: s,
+		adapter: n.adapter
+	};
+}
+function Qn(e, t) {
 	return e.endsWith("/") ? `${e}${t}` : `${e}/${t}`;
 }
-async function Rn(e) {
+async function $n(e) {
 	let t = await fetch(e, { cache: "no-cache" });
 	if (!t.ok) throw Error(`${e}: HTTP ${t.status}`);
 	return await t.json();
 }
-var zn = (e) => e.split("/").map(encodeURIComponent).join("/"), Bn = (e) => `releases/${encodeURIComponent(e.tag)}`, Vn = (e, t, n = "./") => Ln(n, `${Bn(e)}/hex/${encodeURIComponent(t)}`), Hn = (e = "./") => Rn(Ln(e, "releases.json"));
-async function Un(e = "./") {
-	let t = Ln(e, "layout-releases.json"), n = await fetch(t, { cache: "no-cache" });
+var er = (e) => e.split("/").map(encodeURIComponent).join("/"), tr = (e) => `releases/${encodeURIComponent(e.tag)}`, nr = (e, t, n = "./") => Qn(n, `${tr(e)}/hex/${encodeURIComponent(t)}`), rr = (e = "./") => $n(Qn(e, "releases.json"));
+async function ir(e = "./") {
+	let t = Qn(e, "layout-releases.json"), n = await fetch(t, { cache: "no-cache" });
 	if (n.status === 404) return {
 		schema: 1,
 		releases: []
@@ -4716,38 +5334,38 @@ async function Un(e = "./") {
 	if (!n.ok) throw Error(`${t}: HTTP ${n.status}`);
 	return await n.json();
 }
-async function Wn(e = "./") {
-	let t = Ln(e, "fingerprints.json"), n = await fetch(t, { cache: "no-cache" });
+async function ar(e = "./") {
+	let t = Qn(e, "fingerprints.json"), n = await fetch(t, { cache: "no-cache" });
 	if (n.status === 404) return null;
 	if (!n.ok) throw Error(`${t}: HTTP ${n.status}`);
 	return await n.json();
 }
-var Gn = (e, t = "./") => Rn(Ln(t, e));
-async function Kn(e, t, n = "./") {
-	let r = await fetch(Vn(t, e.file, n));
+var or = (e, t = "./") => $n(Qn(t, e));
+async function sr(e, t, n = "./") {
+	let r = await fetch(nr(t, e.file, n));
 	if (!r.ok) throw Error(`${e.file}: HTTP ${r.status}`);
 	let i = new Uint8Array(await r.arrayBuffer());
-	if (await Me(i) !== e.sha256) throw Error(`${e.file} does not match the catalog checksum; not flashing.`);
-	let a = ze(new TextDecoder().decode(i));
+	if (await Ie(i) !== e.sha256) throw Error(`${e.file} does not match the catalog checksum; not flashing.`);
+	let a = Ue(new TextDecoder().decode(i));
 	if (a.address !== 0) throw Error(`${e.file} does not start at address 0.`);
 	return a.data;
 }
-var qn = (e, t, n = "./") => Rn(Ln(n, `${Bn(e)}/${zn(t)}`));
-function Jn(e) {
+var cr = (e, t, n = "./") => $n(Qn(n, `${tr(e)}/${er(t)}`));
+function lr(e) {
 	let t = /* @__PURE__ */ new Map();
 	return {
-		index: () => Hn(e),
-		layoutIndex: () => Un(e),
+		index: () => rr(e),
+		layoutIndex: () => ir(e),
 		manifest: (n) => {
 			let r = t.get(n);
-			return r || t.set(n, r = Gn(n, e)), r;
+			return r || t.set(n, r = or(n, e)), r;
 		},
-		hexImage: (t, n) => Kn(t, n, e),
-		layout: (t, n) => qn(t, n, e),
-		fingerprints: () => Wn(e)
+		hexImage: (t, n) => sr(t, n, e),
+		layout: (t, n) => cr(t, n, e),
+		fingerprints: () => ar(e)
 	};
 }
-var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
+var ur = "NVMProg ", dr = "NVMErase", fr = "NVMUs&te", pr = class {
 	LDCS_RESPONSE_BYTES = 1;
 	updiPhy = null;
 	setPhysical(e) {
@@ -4869,7 +5487,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 		let n = await this.updiPhy.receive(1);
 		if (n.length !== 1 || n[0] !== 64) throw Error("Error with st");
 	}
-}, $n = class extends Qn {
+}, mr = class extends pr {
 	async ld(e) {
 		if (!this.updiPhy) throw Error("Physical layer not initialized");
 		return await this.updiPhy.send(new Uint8Array([
@@ -4917,7 +5535,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 		let t = await this.updiPhy.receive(1);
 		if (t.length !== 1 || t[0] !== 64) throw Error("Error with st_ptr");
 	}
-}, er = class extends Qn {
+}, hr = class extends pr {
 	async ld(e) {
 		if (!this.updiPhy) throw Error("Physical layer not initialized");
 		return await this.updiPhy.send(new Uint8Array([
@@ -4970,7 +5588,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 		let t = await this.updiPhy.receive(1);
 		if (t.length !== 1 || t[0] !== 64) throw Error("Error with st_ptr");
 	}
-}, tr = 115200, nr = class {
+}, gr = 115200, _r = class {
 	ibdly = 1e-4;
 	port;
 	baud;
@@ -4978,7 +5596,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 	ser = null;
 	initPromise;
 	constructor(e, t, n) {
-		this.port = e, this.baud = t ?? tr, this.timeout = n ?? 1e3, this.initPromise = this.initializePort();
+		this.port = e, this.baud = t ?? gr, this.timeout = n ?? 1e3, this.initPromise = this.initializePort();
 	}
 	async waitForInit() {
 		await this.initPromise;
@@ -5058,7 +5676,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 	sleep(e) {
 		return new Promise((t) => setTimeout(t, e));
 	}
-}, rr = class {
+}, vr = class {
 	datalink;
 	constructor(e) {
 		this.datalink = e;
@@ -5115,7 +5733,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 			i = n > 256 ? 256 : n, await this.datalink.stPtr(e), await this.datalink.repeat(i), await this.datalink.stPtrInc(t.slice(r, r + i)), r += i, e += i, n -= i;
 		}
 	}
-}, ir = class {
+}, yr = class {
 	readwrite;
 	device;
 	constructor(e, t) {
@@ -5145,7 +5763,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 	async writeFuse(e, t) {
 		throw Error("Not implemented");
 	}
-}, ar = class {
+}, br = class {
 	timeoutMs;
 	startTime;
 	constructor(e) {
@@ -5154,7 +5772,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 	expired() {
 		return Date.now() - this.startTime > this.timeoutMs;
 	}
-}, or = class e extends ir {
+}, xr = class e extends yr {
 	static NVMCTRL_CTRLA = 0;
 	static NVMCTRL_CTRLB = 1;
 	static NVMCTRL_STATUS = 2;
@@ -5212,7 +5830,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 		if (r ? await this.readwrite.writeDataWords(t, n) : await this.readwrite.writeData(t, n), await this.executeNvmCommand(i), !await this.waitNvmReady()) throw Error("Timeout waiting for NVM controller to be ready after page write");
 	}
 	async waitNvmReady(t = 100) {
-		let n = new ar(t);
+		let n = new br(t);
 		for (; !n.expired();) {
 			let t = await this.readwrite.readByte(this.device.nvmctrlAddress + e.NVMCTRL_STATUS);
 			if (t & 1 << e.STATUS_WRITE_ERROR_bp) throw Error("NVM error");
@@ -5223,7 +5841,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 	async executeNvmCommand(t) {
 		await this.readwrite.writeByte(this.device.nvmctrlAddress + e.NVMCTRL_CTRLA, t);
 	}
-}, sr = class e extends ir {
+}, Sr = class e extends yr {
 	static NVMCTRL_CTRLA = 0;
 	static NVMCTRL_CTRLB = 1;
 	static NVMCTRL_STATUS = 2;
@@ -5292,7 +5910,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 		if (await this.executeNvmCommand(e.NVMCMD_NOCMD), !a) throw Error("Timeout waiting for NVM controller to be ready after data write");
 	}
 	async waitNvmReady(t = 100) {
-		let n = new ar(t);
+		let n = new br(t);
 		for (; !n.expired();) {
 			let t = await this.readwrite.readByte(this.device.nvmctrlAddress + e.NVMCTRL_STATUS);
 			if (t & e.STATUS_WRITE_ERROR_bm) throw Error(`NVM error (${t >> e.STATUS_WRITE_ERROR_bp})`);
@@ -5303,7 +5921,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 	async executeNvmCommand(t) {
 		await this.readwrite.writeByte(this.device.nvmctrlAddress + e.NVMCTRL_CTRLA, t);
 	}
-}, cr = class e extends ir {
+}, Cr = class e extends yr {
 	static NVMCTRL_CTRLA = 0;
 	static NVMCTRL_CTRLB = 1;
 	static NVMCTRL_INTCTRL = 4;
@@ -5370,7 +5988,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 		await this.executeNvmCommand(e.NVMCMD_NOCMD);
 	}
 	async waitNvmReady(t = 100) {
-		let n = new ar(t);
+		let n = new br(t);
 		for (; !n.expired();) {
 			let t = await this.readwrite.readByte(this.device.nvmctrlAddress + e.NVMCTRL_STATUS);
 			if (t & e.STATUS_WRITE_ERROR_bm) throw Error(`NVM error (${t >> e.STATUS_WRITE_ERROR_bp})`);
@@ -5381,7 +5999,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 	async executeNvmCommand(t) {
 		await this.readwrite.writeByte(this.device.nvmctrlAddress + e.NVMCTRL_CTRLA, t);
 	}
-}, lr = class e extends ir {
+}, wr = class e extends yr {
 	static NVMCTRL_CTRLA = 0;
 	static NVMCTRL_CTRLB = 1;
 	static NVMCTRL_CTRLC = 2;
@@ -5451,7 +6069,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 		if (await this.executeNvmCommand(e.NVMCMD_NOCMD), !a) throw Error("Timeout waiting for NVM controller to be ready after data write");
 	}
 	async waitNvmReady(t = 100) {
-		let n = new ar(t);
+		let n = new br(t);
 		for (; !n.expired();) {
 			let t = await this.readwrite.readByte(this.device.nvmctrlAddress + e.NVMCTRL_STATUS);
 			if (t & e.STATUS_WRITE_ERROR_bm) throw Error(`NVM error (${t >> e.STATUS_WRITE_ERROR_bp})`);
@@ -5462,7 +6080,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 	async executeNvmCommand(t) {
 		await this.readwrite.writeByte(this.device.nvmctrlAddress + e.NVMCTRL_CTRLA, t);
 	}
-}, ur = class e extends ir {
+}, Tr = class e extends yr {
 	static NVMCTRL_CTRLA = 0;
 	static NVMCTRL_CTRLB = 1;
 	static NVMCTRL_CTRLC = 2;
@@ -5530,7 +6148,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 		await this.executeNvmCommand(e.NVMCMD_NOCMD);
 	}
 	async waitNvmReady(t = 100) {
-		let n = new ar(t);
+		let n = new br(t);
 		for (; !n.expired();) {
 			let t = await this.readwrite.readByte(this.device.nvmctrlAddress + e.NVMCTRL_STATUS);
 			if (t & e.STATUS_WRITE_ERROR_bm) throw Error(`NVM error (${t >> e.STATUS_WRITE_ERROR_bp})`);
@@ -5543,7 +6161,7 @@ var Yn = "NVMProg ", Xn = "NVMErase", Zn = "NVMUs&te", Qn = class {
 	}
 };
 // vendor/webupdi/serialupdi/application.ts
-function dr(e) {
+function Er(e) {
 	return e.length < 19 ? null : {
 		family: e.substring(0, 7).trim(),
 		NVM: e.substring(8, 11).trim().split(":")[1],
@@ -5552,29 +6170,29 @@ function dr(e) {
 		extra: e.substring(19).trim()
 	};
 }
-var fr = class {
+var Dr = class {
 	phy;
 	readwrite = null;
 	nvm = null;
 	device;
 	constructor(e, t, n, r) {
-		this.device = n, this.phy = new nr(e, t, r);
+		this.device = n, this.phy = new _r(e, t, r);
 	}
 	async init() {
 		await this.phy.waitForInit();
-		let e = new er();
-		e.setPhysical(this.phy), await e.initDatalink(), this.readwrite = new rr(e), this.nvm = new ir(this.readwrite, this.device);
+		let e = new hr();
+		e.setPhysical(this.phy), await e.initDatalink(), this.readwrite = new vr(e), this.nvm = new yr(this.readwrite, this.device);
 	}
 	async readDeviceInfo() {
-		let e = dr(await this.readwrite.readSib());
-		if (e === null && (await this.phy.sendDoubleBreak(), e = dr(await this.readwrite.readSib()), e === null)) throw Error("Failed to read device info.");
+		let e = Er(await this.readwrite.readSib());
+		if (e === null && (await this.phy.sendDoubleBreak(), e = Er(await this.readwrite.readSib()), e === null)) throw Error("Failed to read device info.");
 		if (e.NVM === "0") {
-			let e = new $n();
-			e.setPhysical(this.phy), await e.initDatalink(), this.readwrite = new rr(e), this.nvm = new or(this.readwrite, this.device);
-		} else if (e.NVM === "2") this.nvm = new sr(this.readwrite, this.device);
-		else if (e.NVM === "3") this.nvm = new cr(this.readwrite, this.device);
-		else if (e.NVM === "4") this.nvm = new lr(this.readwrite, this.device);
-		else if (e.NVM === "5") this.nvm = new ur(this.readwrite, this.device);
+			let e = new mr();
+			e.setPhysical(this.phy), await e.initDatalink(), this.readwrite = new vr(e), this.nvm = new xr(this.readwrite, this.device);
+		} else if (e.NVM === "2") this.nvm = new Sr(this.readwrite, this.device);
+		else if (e.NVM === "3") this.nvm = new Cr(this.readwrite, this.device);
+		else if (e.NVM === "4") this.nvm = new wr(this.readwrite, this.device);
+		else if (e.NVM === "5") this.nvm = new Tr(this.readwrite, this.device);
 		else throw Error("Unsupported NVM revision");
 		return await this.inProgMode() && this.device !== null && (await this.readData(this.device.sigrowAddress, 3), await this.readData(this.device.syscfgAddress + 1, 1)), e;
 	}
@@ -5594,12 +6212,12 @@ var fr = class {
 		return !!(await this.readwrite.readCs(11) & 8);
 	}
 	async waitUnlocked(e) {
-		let t = new ar(e);
+		let t = new br(e);
 		for (; !t.expired();) if (!(await this.readwrite.readCs(11) & 1)) return !0;
 		return !1;
 	}
 	async waitUrowProg(e, t) {
-		let n = new ar(e);
+		let n = new br(e);
 		for (; !n.expired();) {
 			let e = await this.readwrite.readCs(11);
 			if (t) {
@@ -5609,24 +6227,24 @@ var fr = class {
 		return !1;
 	}
 	async unlock() {
-		if (await this.readwrite.writeKey(0, Xn), !(await this.readwrite.readCs(7) & 8)) throw Error("Key not accepted");
+		if (await this.readwrite.writeKey(0, dr), !(await this.readwrite.readCs(7) & 8)) throw Error("Key not accepted");
 		if (await this.reset(!0), await this.reset(!1), !await this.waitUnlocked(500)) throw Error("Failed to chip erase using key");
 		if (!await this.waitChipEraseDone(1e3)) throw Error("Chip erase did not complete");
 	}
 	async waitChipEraseDone(e) {
-		let t = new ar(e);
+		let t = new br(e);
 		for (; !t.expired();) if (!(await this.readwrite.readCs(7) & 8)) return !0;
 		return !1;
 	}
 	async writeUserRowLockedDevice(e, t) {
-		if (await this.readwrite.writeKey(0, Zn), !(await this.readwrite.readCs(7) & 32)) throw Error("Key not accepted");
+		if (await this.readwrite.writeKey(0, fr), !(await this.readwrite.readCs(7) & 32)) throw Error("Key not accepted");
 		if (await this.reset(!0), await this.reset(!1), !await this.waitUrowProg(500, !0)) throw Error("Failed to enter UROW write mode using key");
 		if (await this.readwrite.writeData(e, t), await this.readwrite.writeCs(10, 10), !await this.waitUrowProg(500, !1)) throw await this.reset(!0), await this.reset(!1), Error("Failed to exit UROW write mode");
 		await this.readwrite.writeCs(7, 40), await this.reset(!0), await this.reset(!1);
 	}
 	async enterProgmode() {
 		if (await this.inProgMode()) return !0;
-		if (await this.reset(!0), await this.readwrite.writeKey(0, Yn), !(await this.readwrite.readCs(7) & 16)) throw Error("Key not accepted");
+		if (await this.reset(!0), await this.readwrite.writeKey(0, ur), !(await this.readwrite.readCs(7) & 16)) throw Error("Key not accepted");
 		if (await this.reset(!0), await this.reset(!1), !await this.waitUnlocked(100)) throw Error("Failed to enter NVM programming mode: device is locked");
 		if (!await this.inProgMode()) throw Error("Failed to enter NVM programming mode");
 		return !0;
@@ -5653,7 +6271,7 @@ var fr = class {
 		if (!this.nvm) throw Error("NVM driver not initialized");
 		await this.nvm.eraseFlashPage(e);
 	}
-}, pr = 4096, mr = 3840, hr = 256, gr = class {
+}, Or = 4096, kr = 3840, Ar = 256, jr = class {
 	port;
 	opts;
 	protocol = "updi";
@@ -5666,24 +6284,24 @@ var fr = class {
 		return this.app;
 	}
 	async connect() {
-		let e = new fr(this.port, this.opts.baud ?? 115200, {
-			nvmctrlAddress: pr,
-			sigrowAddress: Xt,
-			syscfgAddress: mr
+		let e = new Dr(this.port, this.opts.baud ?? 115200, {
+			nvmctrlAddress: Or,
+			sigrowAddress: en,
+			syscfgAddress: kr
 		}, this.opts.timeoutMs ?? 1e3);
 		try {
 			await e.init();
 		} catch (e) {
-			throw await this.closePort(), e instanceof q ? e : Error(`Could not open the serial port: ${e.message}`);
+			throw await this.closePort(), e instanceof G ? e : Error(`Could not open the serial port: ${e.message}`);
 		}
 		this.app = e;
 		let t;
 		try {
 			t = await e.readDeviceInfo();
 		} catch (e) {
-			throw new cn(`No UPDI device answered (${e.message})`);
+			throw new fn(`No UPDI device answered (${e.message})`);
 		}
-		if (!t) throw new cn();
+		if (!t) throw new fn();
 		try {
 			await e.enterProgmode();
 		} catch (n) {
@@ -5696,7 +6314,7 @@ var fr = class {
 			};
 			throw n;
 		}
-		let n = await e.readData(Xt, 3);
+		let n = await e.readData(en, 3);
 		return {
 			protocol: "updi",
 			family: t.family,
@@ -5706,16 +6324,16 @@ var fr = class {
 		};
 	}
 	async readSection(e, t, n, r) {
-		return this.read(tn(K[t], e).address + n, r);
+		return this.read(on(W[t], e).address + n, r);
 	}
 	async readSerial(e) {
-		let t = K[e].serial;
+		let t = W[e].serial;
 		return t ? this.read(t.address, t.size) : null;
 	}
 	async read(e, t) {
 		let n = new Uint8Array(t);
-		for (let r = 0; r < t; r += hr) {
-			let i = Math.min(hr, t - r), a = await this.a.readData(e + r, i);
+		for (let r = 0; r < t; r += Ar) {
+			let i = Math.min(Ar, t - r), a = await this.a.readData(e + r, i);
 			if (a.length !== i) throw Error(`Short read at 0x${(e + r).toString(16)} (${a.length}/${i} bytes)`);
 			n.set(a, r);
 		}
@@ -5725,14 +6343,14 @@ var fr = class {
 		await this.a.unlock(), await this.a.enterProgmode();
 	}
 	async readSignature() {
-		return this.a.readData(Xt, 3);
+		return this.a.readData(en, 3);
 	}
 	async writeFlashPage(e, t) {
 		await this.a.writeFlash(e, t);
 	}
 	async writeEeprom(e, t, n) {
-		let r = K[e], i = tn(r, "eeprom").address;
-		for (let e of sn(t, n, r.eepromPageSize)) await this.a.writeEeprom(i + e.offset, e.bytes);
+		let r = W[e], i = on(r, "eeprom").address;
+		for (let e of dn(t, n, r.eepromPageSize)) await this.a.writeEeprom(i + e.offset, e.bytes);
 	}
 	async disconnect() {
 		if (this.app) try {
@@ -5751,10 +6369,10 @@ var fr = class {
 			await this.port.close();
 		} catch {}
 	}
-}, _r = {
+}, Mr = {
 	vendorId: 5824,
 	productId: 1500
-}, X = {
+}, Y = {
 	CONNECT: 1,
 	DISCONNECT: 2,
 	TRANSMIT: 3,
@@ -5765,20 +6383,20 @@ var fr = class {
 	WRITEEEPROM: 8,
 	SETISPSCK: 10,
 	GETCAPABILITIES: 127
-}, vr = [
+}, Nr = [
 	50,
 	100,
 	300
-], yr = {
+], Pr = {
 	FIRST: 1,
 	LAST: 2
-}, br = {
+}, Fr = {
 	attiny85: 10,
 	attiny1634: 20
-}, xr = 20, Sr = (e) => new Promise((t) => setTimeout(t, e)), Cr = class {
+}, Ir = 20, Lr = (e) => new Promise((t) => setTimeout(t, e)), Rr = class {
 	device;
 	sleep;
-	constructor(e, t = Sr) {
+	constructor(e, t = Lr) {
 		this.device = e, this.sleep = t;
 	}
 	async open() {
@@ -5805,16 +6423,16 @@ var fr = class {
 		return a ? new Uint8Array(a.buffer, a.byteOffset, a.byteLength) : /* @__PURE__ */ new Uint8Array();
 	}
 	async connect() {
-		await this.request(X.CONNECT);
+		await this.request(Y.CONNECT);
 	}
 	async disconnect() {
-		await this.request(X.DISCONNECT);
+		await this.request(Y.DISCONNECT);
 	}
 	async enableProg() {
-		let e = await this.request(X.ENABLEPROG, 0, 0, 1);
+		let e = await this.request(Y.ENABLEPROG, 0, 0, 1);
 		return e.length >= 1 && e[0] === 0;
 	}
-	async enterProgmode(e = vr) {
+	async enterProgmode(e = Nr) {
 		for (let t of e) {
 			if (await this.connect(), await this.sleep(t), await this.enableProg()) return !0;
 			await this.disconnect();
@@ -5822,12 +6440,12 @@ var fr = class {
 		return !1;
 	}
 	async transmit(e, t, n, r) {
-		let i = await this.request(X.TRANSMIT, e | t << 8, n | r << 8, 4);
+		let i = await this.request(Y.TRANSMIT, e | t << 8, n | r << 8, 4);
 		if (i.length < 4) throw Error(`USBasp ISP transmit returned ${i.length} of 4 bytes`);
 		return i[3];
 	}
 	async readMemory(e, t, n) {
-		let r = e === "flash" ? X.READFLASH : X.READEEPROM, i = new Uint8Array(n);
+		let r = e === "flash" ? Y.READFLASH : Y.READEEPROM, i = new Uint8Array(n);
 		for (let a = 0; a < n; a += 200) {
 			let o = Math.min(200, n - a), s = t + a;
 			if (s + o > 65536) throw Error("Addresses above 64 KiB need SETLONGADDRESS (not needed for attiny85/1634)");
@@ -5839,10 +6457,10 @@ var fr = class {
 	}
 	async writeFlashPage(e, t) {
 		if (e < 0 || e + t.length > 65536) throw Error("Addresses above 64 KiB need SETLONGADDRESS (not needed for attiny85/1634)");
-		let n = t.length, r = n & 255 | (yr.FIRST | yr.LAST) + ((n & 3840) >> 4) << 8, i = await this.device.controlTransferOut({
+		let n = t.length, r = n & 255 | (Pr.FIRST | Pr.LAST) + ((n & 3840) >> 4) << 8, i = await this.device.controlTransferOut({
 			requestType: "vendor",
 			recipient: "device",
-			request: X.WRITEFLASH,
+			request: Y.WRITEFLASH,
 			value: e,
 			index: r
 		}, t);
@@ -5854,7 +6472,7 @@ var fr = class {
 		let n = await this.device.controlTransferOut({
 			requestType: "vendor",
 			recipient: "device",
-			request: X.WRITEEEPROM,
+			request: Y.WRITEEEPROM,
 			value: e,
 			index: 0
 		}, t);
@@ -5863,7 +6481,7 @@ var fr = class {
 	}
 	async capabilities() {
 		try {
-			let e = await this.request(X.GETCAPABILITIES, 0, 0, 4);
+			let e = await this.request(Y.GETCAPABILITIES, 0, 0, 4);
 			return e.length >= 4 ? (e[0] | e[1] << 8 | e[2] << 16 | e[3] << 24) >>> 0 : null;
 		} catch {
 			return null;
@@ -5871,13 +6489,13 @@ var fr = class {
 	}
 	async setSck(e) {
 		try {
-			let t = await this.request(X.SETISPSCK, e, 0, 4);
+			let t = await this.request(Y.SETISPSCK, e, 0, 4);
 			return t.length >= 1 && t[0] === 0;
 		} catch {
 			return !1;
 		}
 	}
-}, wr = {
+}, zr = {
 	signature: (e) => [
 		48,
 		0,
@@ -5915,49 +6533,49 @@ var fr = class {
 		0
 	]
 };
-function Tr(e) {
+function Br(e) {
 	return !(e & 3);
 }
-var Er = "The light does not answer the USBasp. Check that the pogo adapter touches the pads, the battery is out and the cable sits in the USBasp, then press the adapter on and try again.", Dr = class {
+var Vr = "The light does not answer the USBasp. Check that the pogo adapter touches the pads, the battery is out and the cable sits in the USBasp, then press the adapter on and try again.", Hr = class {
 	protocol = "isp";
 	usb;
 	platform;
 	sleep;
 	mcu = null;
 	constructor(e, t = {}) {
-		this.sleep = t.sleep ?? Sr, this.usb = new Cr(e, this.sleep), this.platform = t.platform;
+		this.sleep = t.sleep ?? Lr, this.usb = new Rr(e, this.sleep), this.platform = t.platform;
 	}
 	async connect() {
 		try {
 			await this.usb.open();
 		} catch (e) {
-			throw await this.usb.close(), Or(e, this.platform);
+			throw await this.usb.close(), Ur(e, this.platform);
 		}
-		if (await this.usb.capabilities(), await this.usb.setSck(0), !await this.usb.enterProgmode()) throw new cn(Er);
+		if (await this.usb.capabilities(), await this.usb.setSck(0), !await this.usb.enterProgmode()) throw new fn(Vr);
 		let e = await this.readSignature();
 		return {
 			protocol: "isp",
-			locked: Tr(await this.usb.transmit(...wr.lock)),
+			locked: Br(await this.usb.transmit(...zr.lock)),
 			signature: e
 		};
 	}
 	async readSignature() {
 		let e = /* @__PURE__ */ new Uint8Array(3);
-		for (let t = 0; t < 3; t++) e[t] = await this.usb.transmit(...wr.signature(t));
-		return this.mcu = on(e), e;
+		for (let t = 0; t < 3; t++) e[t] = await this.usb.transmit(...zr.signature(t));
+		return this.mcu = un(e), e;
 	}
 	async readSection(e, t, n, r) {
-		let i = tn(K[t], e);
+		let i = on(W[t], e);
 		if (n < 0 || n + r > i.size) throw Error(`${e} read outside ${t} ${e} (0x${n.toString(16)}+${r})`);
 		switch (e) {
 			case "flash":
 			case "eeprom": return this.usb.readMemory(e, n, r);
 			case "fuses": return new Uint8Array([
-				await this.usb.transmit(...wr.lfuse),
-				await this.usb.transmit(...wr.hfuse),
-				await this.usb.transmit(...wr.efuse)
+				await this.usb.transmit(...zr.lfuse),
+				await this.usb.transmit(...zr.hfuse),
+				await this.usb.transmit(...zr.efuse)
 			]).slice(n, n + r);
-			case "lock": return new Uint8Array([await this.usb.transmit(...wr.lock)]).slice(n, n + r);
+			case "lock": return new Uint8Array([await this.usb.transmit(...zr.lock)]).slice(n, n + r);
 			default: throw Error(`${t} has no ${e} section`);
 		}
 	}
@@ -5965,19 +6583,19 @@ var Er = "The light does not answer the USBasp. Check that the pogo adapter touc
 		return null;
 	}
 	async chipErase() {
-		if (await this.usb.transmit(...wr.chipErase), await this.sleep((this.mcu && br[this.mcu]) ?? xr), !await this.usb.enterProgmode()) throw new cn(Er);
+		if (await this.usb.transmit(...zr.chipErase), await this.sleep((this.mcu && Fr[this.mcu]) ?? Ir), !await this.usb.enterProgmode()) throw new fn(Vr);
 	}
 	async writeFlashPage(e, t) {
 		if (!this.mcu) throw Error("No supported ISP part connected");
-		let n = K[this.mcu].flashPageSize;
+		let n = W[this.mcu].flashPageSize;
 		if (t.length !== n || e % n !== 0) throw Error(`${this.mcu} flash pages are ${n} bytes at page-aligned addresses (got ${t.length} bytes at 0x${e.toString(16)})`);
-		if (e + n > K[this.mcu].regions.flash.size) throw Error(`Page at 0x${e.toString(16)} is outside the ${this.mcu} flash`);
+		if (e + n > W[this.mcu].regions.flash.size) throw Error(`Page at 0x${e.toString(16)} is outside the ${this.mcu} flash`);
 		await this.usb.writeFlashPage(e, t);
 	}
 	async writeEeprom(e, t, n) {
-		let r = K[e];
-		if (t < 0 || t + n.length > tn(r, "eeprom").size) throw Error(`EEPROM write outside the ${e} EEPROM (0x${t.toString(16)}+${n.length})`);
-		for (let e of sn(t, n, r.eepromPageSize)) await this.usb.writeEeprom(e.offset, e.bytes);
+		let r = W[e];
+		if (t < 0 || t + n.length > on(r, "eeprom").size) throw Error(`EEPROM write outside the ${e} EEPROM (0x${t.toString(16)}+${n.length})`);
+		for (let e of dn(t, n, r.eepromPageSize)) await this.usb.writeEeprom(e.offset, e.bytes);
 	}
 	async disconnect() {
 		try {
@@ -5986,44 +6604,44 @@ var Er = "The light does not answer the USBasp. Check that the pogo adapter touc
 		await this.usb.close();
 	}
 };
-function Or(e, t) {
-	let n = e, r = jr(t);
-	return n?.name === "SecurityError" || n?.name === "NetworkError" && /access denied/i.test(n.message) ? new q(Mr(r)) : n?.name === "NetworkError" || n?.name === "InvalidStateError" ? new q(kr) : new q(`The USBasp could not be opened: ${n?.message ?? String(e)}`);
+function Ur(e, t) {
+	let n = e, r = Kr(t);
+	return n?.name === "SecurityError" || n?.name === "NetworkError" && /access denied/i.test(n.message) ? new G(qr(r)) : n?.name === "NetworkError" || n?.name === "InvalidStateError" ? new G(Wr) : new G(`The USBasp could not be opened: ${n?.message ?? String(e)}`);
 }
-var kr = "The USBasp is in use by another program or browser tab. Close avrdude or other programs using the USBasp, and other tabs of this page, then try again.", Ar = "SUBSYSTEM==\"usb\", ATTR{idVendor}==\"16c0\", ATTR{idProduct}==\"05dc\", MODE=\"0660\", TAG+=\"uaccess\"";
-function jr(e) {
+var Wr = "The USBasp is in use by another program or browser tab. Close avrdude or other programs using the USBasp, and other tabs of this page, then try again.", Gr = "SUBSYSTEM==\"usb\", ATTR{idVendor}==\"16c0\", ATTR{idProduct}==\"05dc\", MODE=\"0660\", TAG+=\"uaccess\"";
+function Kr(e) {
 	let t = (e ?? "").toLowerCase();
 	return t.includes("win") ? "windows" : t.includes("mac") ? "mac" : t.includes("linux") || t.includes("android") || t.includes("chrome os") || t.includes("cros") ? "linux" : "other";
 }
-function Mr(e) {
-	return e === "linux" ? `The browser may not access the USBasp. Add the udev rule ${Ar} (for example in /etc/udev/rules.d/50-usbasp.rules), replug the USBasp and try again.` : e === "windows" ? "The browser may not access the USBasp. It needs the WinUSB driver: install it with Zadig (choose USBasp, then WinUSB), replug the USBasp and try again." : "The browser may not access the USBasp. Replug it and try again; if it still fails, check that no other program uses it.";
+function qr(e) {
+	return e === "linux" ? `The browser may not access the USBasp. Add the udev rule ${Gr} (for example in /etc/udev/rules.d/50-usbasp.rules), replug the USBasp and try again.` : e === "windows" ? "The browser may not access the USBasp. It needs the WinUSB driver: install it with Zadig (choose USBasp, then WinUSB), replug the USBasp and try again." : "The browser may not access the USBasp. Replug it and try again; if it still fails, check that no other program uses it.";
 }
-function Nr(e) {
-	switch (jr(e)) {
+function Jr(e) {
+	switch (Kr(e)) {
 		case "windows": return "On Windows the USBasp needs the WinUSB driver, or the browser does not list it. Install it once with Zadig: Options → List All Devices, choose USBasp, choose WinUSB, Install. avrdude 7 or newer keeps working with WinUSB; avrdude 6 does not.";
-		case "linux": return `On Linux the browser needs access to the USBasp: add the udev rule ${Ar}, then replug the USBasp.`;
+		case "linux": return `On Linux the browser needs access to the USBasp: add the udev rule ${Gr}, then replug the USBasp.`;
 		case "mac": return "On macOS the USBasp needs no driver.";
-		default: return `The USBasp needs the WinUSB driver on Windows (install with Zadig) and the udev rule ${Ar} on Linux; macOS needs nothing.`;
+		default: return `The USBasp needs the WinUSB driver on Windows (install with Zadig) and the udev rule ${Gr} on Linux; macOS needs nothing.`;
 	}
 }
-function Pr() {
+function Yr() {
 	return typeof navigator < "u" && "usb" in navigator ? navigator.usb : null;
 }
-async function Fr(e = Pr()) {
+async function Xr(e = Yr()) {
 	return e ? (await e.getDevices()).filter((e) => {
 		let t = e;
 		return t.vendorId === 5824 && t.productId === 1500;
 	}) : [];
 }
 // src/workflow/adapter.ts
-async function Ir(e) {
-	let [t, n] = await Promise.all([e.serial ? e.serial.getPorts().catch(() => []) : Promise.resolve([]), Fr(e.usb).catch(() => [])]);
+async function Zr(e) {
+	let [t, n] = await Promise.all([e.serial ? e.serial.getPorts().catch(() => []) : Promise.resolve([]), Xr(e.usb).catch(() => [])]);
 	return {
 		ports: t,
 		usbasps: n
 	};
 }
-function Lr(e) {
+function Qr(e) {
 	return e.ports.length + e.usbasps.length === 1 ? e.ports.length ? {
 		kind: "updi",
 		port: e.ports[0]
@@ -6032,7 +6650,7 @@ function Lr(e) {
 		device: e.usbasps[0]
 	} : null;
 }
-function Rr(e) {
+function $r(e) {
 	if (e.kind === "updi") {
 		let t = e.port.getInfo?.() ?? {};
 		return {
@@ -6047,7 +6665,7 @@ function Rr(e) {
 		serialNumber: t.serialNumber || void 0
 	};
 }
-function zr(e, t) {
+function ei(e, t) {
 	if (!e) return null;
 	let n = e.kind === "updi" ? t.ports.map((e) => ({
 		kind: "updi",
@@ -6059,139 +6677,139 @@ function zr(e, t) {
 	if (r) return r;
 	if (e.vendorId === void 0 || e.productId === void 0) return null;
 	let i = n.filter((t) => {
-		let n = Rr(t);
+		let n = $r(t);
 		return n.vendorId === e.vendorId && n.productId === e.productId && (e.serialNumber === void 0 || n.serialNumber === e.serialNumber);
 	});
 	return i.length === 1 ? i[0] : null;
 }
-var Br = "Choose the adapter: \"UPDI adapter (serial)\" or \"USBasp (ISP)\".", Vr = "ISP lights need a browser with WebUSB (for example Chrome or Edge) to use a USBasp.", Hr = "UPDI lights need a browser with Web Serial (for example Chrome, Edge or a recent Firefox).";
-async function Ur(e, t) {
-	let n = t.makeUpdi ?? ((e) => new gr(e)), r = t.makeUsbasp ?? ((e) => new Dr(e, { platform: t.platform })), i = (e) => (t.last = e.kind === "updi" ? {
+var ti = "Choose the adapter: \"UPDI adapter (serial)\" or \"USBasp (ISP)\".", ni = "ISP lights need a browser with WebUSB (for example Chrome or Edge) to use a USBasp.", ri = "UPDI lights need a browser with Web Serial (for example Chrome, Edge or a recent Firefox).";
+async function ii(e, t) {
+	let n = t.makeUpdi ?? ((e) => new jr(e)), r = t.makeUsbasp ?? ((e) => new Hr(e, { platform: t.platform })), i = (e) => (t.last = e.kind === "updi" ? {
 		kind: "updi",
 		port: e.port,
-		...Rr(e)
+		...$r(e)
 	} : {
 		kind: "usbasp",
 		device: e.device,
-		...Rr(e)
+		...$r(e)
 	}, e.kind === "updi" ? n(e.port) : r(e.device));
 	if (e === "auto" || e === "last") {
-		let n = await Ir(t), r = (e === "last" ? zr(t.last, n) : null) ?? Lr(n);
-		if (!r) throw new q(Br, "info");
+		let n = await Zr(t), r = (e === "last" ? ei(t.last, n) : null) ?? Qr(n);
+		if (!r) throw new G(ti, "info");
 		return i(r);
 	}
 	if (e === "updi") {
-		if (!t.serial) throw new q(Hr);
+		if (!t.serial) throw new G(ri);
 		return i({
 			kind: "updi",
 			port: await t.serial.requestPort()
 		});
 	}
-	if (!t.usb) throw new q(Vr);
+	if (!t.usb) throw new G(ni);
 	try {
 		return i({
 			kind: "usbasp",
-			device: await t.usb.requestDevice({ filters: [_r] })
+			device: await t.usb.requestDevice({ filters: [Mr] })
 		});
 	} catch (e) {
-		throw e.name === "NotFoundError" ? new q(`No USBasp was chosen. ${Nr(t.platform)}`, "info") : e;
+		throw e.name === "NotFoundError" ? new G(`No USBasp was chosen. ${Jr(t.platform)}`, "info") : e;
 	}
 }
 // src/ui/dom.ts
-var Wr = {
+var ai = {
 	"&": "&amp;",
 	"<": "&lt;",
 	">": "&gt;",
 	"\"": "&quot;",
 	"'": "&#39;"
 };
-function Gr(e) {
-	return String(e ?? "").replace(/[&<>"']/g, (e) => Wr[e]);
+function oi(e) {
+	return String(e ?? "").replace(/[&<>"']/g, (e) => ai[e]);
 }
-var Kr = class {
+var si = class {
 	html;
 	constructor(e) {
 		this.html = e;
 	}
 };
-function Z(e, ...t) {
+function X(e, ...t) {
 	let n = e[0];
 	return t.forEach((t, r) => {
-		t instanceof Kr ? n += t.html : n += Array.isArray(t) ? t.map((e) => e instanceof Kr ? e.html : Gr(e)).join("") : t === !1 || t == null ? "" : Gr(t), n += e[r + 1];
-	}), new Kr(n);
+		t instanceof si ? n += t.html : n += Array.isArray(t) ? t.map((e) => e instanceof si ? e.html : oi(e)).join("") : t === !1 || t == null ? "" : oi(t), n += e[r + 1];
+	}), new si(n);
 }
-function qr(e, t, n = "application/octet-stream") {
+function ci(e, t, n = "application/octet-stream") {
 	let r = new Blob([t], { type: n }), i = URL.createObjectURL(r), a = document.createElement("a");
 	a.href = i, a.download = e, document.body.append(a), a.click(), a.remove(), setTimeout(() => URL.revokeObjectURL(i), 1e4);
 }
 // src/ui/blink.ts
-function Jr(e) {
+function li(e) {
 	return [...e.toLowerCase()].map((e) => {
 		if (e >= "0" && e <= "9") return Number(e);
 		let t = "abcdef".indexOf(e);
 		return t >= 0 ? 10 + t : 0;
 	});
 }
-function Yr(e, t) {
-	return Z`<span class="blink-digit"><span class="blink-char">${e}</span><span class="blink-dots" aria-hidden="true">${t === 0 ? Z`<i class="dot zero"></i>` : Array.from({ length: t }, () => Z`<i class="dot"></i>`)}</span></span>`;
+function ui(e, t) {
+	return X`<span class="blink-digit"><span class="blink-char">${e}</span><span class="blink-dots" aria-hidden="true">${t === 0 ? X`<i class="dot zero"></i>` : Array.from({ length: t }, () => X`<i class="dot"></i>`)}</span></span>`;
 }
-function Xr(e) {
-	let t = Jr(e);
-	return Z`${[...e].map((e, n) => Yr(e, t[n]))}`;
+function di(e) {
+	let t = li(e);
+	return X`${[...e].map((e, n) => ui(e, t[n]))}`;
 }
-function Zr(e) {
-	return Z`<span class="blink" role="img" aria-label="Version Check blinks for ${e}">${Xr(e)}</span>`;
+function fi(e) {
+	return X`<span class="blink" role="img" aria-label="Version Check blinks for ${e}">${di(e)}</span>`;
 }
-function Qr(e) {
-	if (d(e)) return Z`<span class="blink small" role="img" aria-label="build date ${e}">${e.split("-").map((e, t) => Z`<span class="blink-group">${t ? $r : ""}${Xr(e)}</span>`)}</span>`;
+function pi(e) {
+	if (p(e)) return X`<span class="blink small" role="img" aria-label="build date ${e}">${e.split("-").map((e, t) => X`<span class="blink-group">${t ? mi : ""}${di(e)}</span>`)}</span>`;
 	let t = /^0\.([0-9a-f]+)$/.exec(e)?.[1];
-	return t ? Z`<span class="blink small" role="img" aria-label="build commit ${t}"><span class="blink-group">${Xr("0")}</span><span class="blink-group hash">${$r}${[...t].map((e) => e >= "0" && e <= "9" ? Yr(e, Number(e)) : ei(e))}</span></span>` : Z`<span class="small">${e}</span>`;
+	return t ? X`<span class="blink small" role="img" aria-label="build commit ${t}"><span class="blink-group">${di("0")}</span><span class="blink-group hash">${mi}${[...t].map((e) => e >= "0" && e <= "9" ? ui(e, Number(e)) : hi(e))}</span></span>` : X`<span class="small">${e}</span>`;
 }
-var $r = Z`<span class="blink-sep" aria-hidden="true">-</span>`;
-function ei(e) {
-	return Z`<span class="blink-digit"><span class="blink-char">${e}</span><span class="blink-dots" aria-hidden="true"><svg class="buzz" viewBox="0 0 20 6" preserveAspectRatio="none"><polyline points="0,5 2.5,1 5,5 7.5,1 10,5 12.5,1 15,5 17.5,1 20,5"/></svg></span></span>`;
+var mi = X`<span class="blink-sep" aria-hidden="true">-</span>`;
+function hi(e) {
+	return X`<span class="blink-digit"><span class="blink-char">${e}</span><span class="blink-dots" aria-hidden="true"><svg class="buzz" viewBox="0 0 20 6" preserveAspectRatio="none"><polyline points="0,5 2.5,1 5,5 7.5,1 10,5 12.5,1 15,5 17.5,1 20,5"/></svg></span></span>`;
 }
 // src/ui/panel.ts
-function ti(e, t, n = "plain", r = !1) {
-	return Z`<button type="button" class="${n === "plain" ? "" : n}" data-action="${t}" ${r ? "disabled" : ""}>${e}</button>`;
+function Z(e, t, n = "plain", r = !1) {
+	return X`<button type="button" class="${n === "plain" ? "" : n}" data-action="${t}" ${r ? "disabled" : ""}>${e}</button>`;
 }
-function ni(e) {
+function gi(e) {
 	return e.match(/.{1,4}/g).join(" ");
 }
-var ri = " ";
-function ii(e) {
-	return e >= 1024 && e % 1024 == 0 ? `${e / 1024}${ri}KiB` : `${e}${ri}B`;
+var _i = " ";
+function vi(e) {
+	return e >= 1024 && e % 1024 == 0 ? `${e / 1024}${_i}KiB` : `${e}${_i}B`;
 }
-function ai(e, t) {
+function yi(e, t) {
 	let n = t && e.startsWith(`${t}-`) ? e.slice(t.length + 1) : null;
-	return n ? Z`<span class="display-vendor">${t}</span> ${n}` : Z`${e}`;
+	return n ? X`<span class="display-vendor">${t}</span> ${n}` : X`${e}`;
 }
-function oi(e, t = "no device") {
-	return e ? Z`<div class="display" role="group" aria-label="device readout">
+function bi(e, t = "no device") {
+	return e ? X`<div class="display" role="group" aria-label="device readout">
     <div class="display-blinks">
       <p class="display-caption">model</p>
-      ${e.modelNumber ? Zr(e.modelNumber) : Z`<span class="display-model-none" aria-hidden="true">----</span><span class="visually-hidden">model not read yet</span>`}
-      ${e.buildDate ? Z`<p class="display-caption">build</p>${Qr(e.buildDate)}` : ""}
+      ${e.modelNumber ? fi(e.modelNumber) : X`<span class="display-model-none" aria-hidden="true">----</span><span class="visually-hidden">model not read yet</span>`}
+      ${e.buildDate ? X`<p class="display-caption">build</p>${pi(e.buildDate)}` : ""}
     </div>
     <dl class="readout">
-      ${e.chipName ? Z`<dt>name</dt><dd>${e.chipName}</dd>` : ""}
-      ${e.modelNumber ? Z`<dt>model</dt><dd>${e.modelName ? ai(e.modelName, e.vendor) : "not in catalog"}</dd>` : ""}
-      <dt>mcu</dt><dd>${e.mcu}${e.experimental ? Z` <span class="tag">experimental</span>` : ""}</dd>
+      ${e.chipName ? X`<dt>name</dt><dd>${e.chipName}</dd>` : ""}
+      ${e.modelNumber ? X`<dt>model</dt><dd>${e.modelName ? yi(e.modelName, e.vendor) : "not in catalog"}</dd>` : ""}
+      <dt>mcu</dt><dd>${e.mcu}${e.experimental ? X` <span class="tag">experimental</span>` : ""}</dd>
       <dt>signature</dt><dd>${e.signature}</dd>
-      ${e.serial === void 0 ? "" : Z`<dt>serial</dt><dd class="serial">${e.serial ? ni(e.serial) : "not identified"}</dd>`}
-      ${e.flashBytes ? Z`<dt>flash</dt><dd>${ii(e.flashBytes)}</dd>` : ""}
-      ${e.buildDate ? Z`<dt>build</dt><dd class="build">${e.buildStatus ? si(e.buildStatus.lamp, e.buildStatus.word) : e.buildDate}${e.devSuffix ? Z` <span class="tag">development build ${e.devSuffix}</span>` : ""}</dd>` : ""}
-    </dl></div>` : Z`<div class="display" role="group" aria-label="device readout">
+      ${e.serial === void 0 ? "" : X`<dt>serial</dt><dd class="serial">${e.serial ? gi(e.serial) : "not identified"}</dd>`}
+      ${e.flashBytes ? X`<dt>flash</dt><dd>${vi(e.flashBytes)}</dd>` : ""}
+      ${e.buildDate ? X`<dt>build</dt><dd class="build">${e.buildStatus ? xi(e.buildStatus.lamp, e.buildStatus.word) : e.buildDate}${e.devSuffix ? X` <span class="tag">development build ${e.devSuffix}</span>` : ""}</dd>` : ""}
+    </dl></div>` : X`<div class="display" role="group" aria-label="device readout">
       <span class="display-model-none" aria-hidden="true">----</span>
       <span class="display-empty">${t}</span></div>`;
 }
 function Q(e, t) {
-	return Z`<span class="lamp-word"><span class="lamp ${e === "off" ? "" : e}" aria-hidden="true"></span><span>${t}</span></span>`;
+	return X`<span class="lamp-word"><span class="lamp ${e === "off" ? "" : e}" aria-hidden="true"></span><span>${t}</span></span>`;
 }
-function si(e, t) {
-	return e === "up" ? Z`<span class="lamp-word"><span class="up-arrow" aria-hidden="true"></span><span>${t}</span></span>` : Q(e, t);
+function xi(e, t) {
+	return e === "up" ? X`<span class="lamp-word"><span class="up-arrow" aria-hidden="true"></span><span>${t}</span></span>` : Q(e, t);
 }
-var ci = {
+var Si = {
 	connecting: ["active", "connecting"],
 	connected: ["ok", "UPDI connected"],
 	lost: ["off", "connection lost"],
@@ -6199,37 +6817,37 @@ var ci = {
 	unsupported: ["off", "chip not supported"],
 	locked: ["off", "light locked"]
 };
-function li(e) {
-	let [t, n] = ci[e.link], r = e.link === "connected" && e.protocol === "isp" ? "USBasp connected" : n, i = e.backup;
-	return Z`<div class="status-line" role="group" aria-label="status of this session">
+function Ci(e) {
+	let [t, n] = Si[e.link], r = e.link === "connected" && e.protocol === "isp" ? "USBasp connected" : n, i = e.backup;
+	return X`<div class="status-line" role="group" aria-label="status of this session">
     <p class="status-lamps">${Q(t, r)}
-      ${i ? i.kept ? Q("ok", Z`kept in this browser${i.byModel ? " by model" : ""}${i.unchanged ? " (unchanged)" : ""} <a href="#backups" class="status-link">${i.byModel ? "backups of this model" : "backups of this light"}</a>`) : Q("off", i.word) : ""}
+      ${i ? i.kept ? Q("ok", X`kept in this browser${i.byModel ? " by model" : ""}${i.unchanged ? " (unchanged)" : ""} <a href="#backups" class="status-link">${i.byModel ? "backups of this model" : "backups of this light"}</a>`) : Q("off", i.word) : ""}
       ${e.keep ? Q(e.keep.lamp, e.keep.word) : ""}
       ${e.zipSaved === void 0 ? "" : Q(e.zipSaved ? "ok" : "off", e.zipSaved ? "ZIP saved" : "ZIP not saved")}</p>
-    <p class="status-keys">${e.zipSaved === void 0 ? "" : ti("save ZIP", "download-backup")}
-      ${ti("start over", "start-over", "plain", e.busy)}</p>
+    <p class="status-keys">${e.zipSaved === void 0 ? "" : Z("save ZIP", "download-backup")}
+      ${Z("start over", "start-over", "plain", e.busy)}</p>
   </div>`;
 }
-function ui(e) {
-	if (e.level === "info") return Z`<p class="notice info" role="status">${e.text}</p>`;
+function wi(e) {
+	if (e.level === "info") return X`<p class="notice info" role="status">${e.text}</p>`;
 	let t = /^Refused:\s*/.exec(e.text);
-	return Z`<div class="notice fault" role="alert"><span class="lamp fault" aria-hidden="true"></span>
+	return X`<div class="notice fault" role="alert"><span class="lamp fault" aria-hidden="true"></span>
     <p><strong class="notice-word">${t ? "refused" : "error"}</strong> ${t ? e.text.slice(t[0].length) : e.text}</p></div>`;
 }
 // src/ui/advice.ts
-var di = [
+var Ti = [
 	"The adapter is not a serial UPDI adapter. A USBasp is for ISP lights (attiny85, attiny1634): use \"USBasp (ISP)\".",
 	"UPDI, GND or the series resistor is not connected; check the wiring.",
 	"The driver has no power: with the battery out, the adapter supplies it through the VCC pin. Check that VCC touches its pad.",
 	"The pogo pins do not touch the pads. Hold the adapter flat and steady.",
 	"Another program (Arduino IDE, avrdude, a serial monitor) still has the port open."
-], fi = [
+], Ei = [
 	"The pogo pins do not touch the pads. Press the adapter on flat and steady, then try again.",
 	"The battery is still in, or the light is switched on. Remove the battery: the USBasp powers the driver.",
 	"The cable does not sit firmly in the USBasp or in the pogo adapter.",
 	"The light is a UPDI light (attiny1616, avr32dd20): use a serial UPDI adapter instead."
-], pi = "This browser cannot reach a light: it has neither Web Serial nor WebUSB. Use Chrome or Edge (UPDI and ISP lights) or a recent Firefox (UPDI lights only).", mi = "This browser cannot reach a light: on Android, flashing needs a browser with WebUSB. Use Chrome.";
-function hi(e) {
+], Di = "This browser cannot reach a light: it has neither Web Serial nor WebUSB. Use Chrome or Edge (UPDI and ISP lights) or a recent Firefox (UPDI lights only).", Oi = "This browser cannot reach a light: on Android, flashing needs a browser with WebUSB. Use Chrome.";
+function ki(e) {
 	let t = e.device;
 	if (!t) return null;
 	let n = {
@@ -6239,22 +6857,22 @@ function hi(e) {
 		serial: t.protocol === "isp" ? void 0 : t.serial
 	};
 	if (e.backup) {
-		let t = _(e.backup.sections.flash.data);
+		let t = y(e.backup.sections.flash.data);
 		t.status === "found" && (n.modelNumber = t.version.modelNumber, n.buildDate = t.version.buildDate, n.devSuffix = t.version.devSuffix), e.match?.kind === "matched" && (n.modelNumber = e.match.entry.modelNumber, n.modelName = e.match.entry.name, n.vendor = e.match.entry.vendor);
 	}
-	return n;
+	return e.flashed && (n.modelNumber = e.flashed.model ?? void 0, n.buildDate = e.flashed.build ?? void 0, n.devSuffix = void 0, n.modelName = e.flashed.name ?? void 0, e.flashed.name || (n.vendor = void 0)), n;
 }
-function gi(e) {
+function Ai(e) {
 	return e.phase.name === "connecting" ? "connecting" : e.notice?.code === "locked" ? "locked" : "no device";
 }
-function _i(e, t, n) {
+function ji(e, t, n) {
 	let r = n > 0 ? Math.round(t / n * 100) : 0;
-	return Z`<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${r}" aria-label="${e}">
+	return X`<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${r}" aria-label="${e}">
     <div class="progress-fill" data-width="${r}"></div></div><p class="progress-text">${e}: ${r} %</p>`;
 }
-function vi(e) {
+function Mi(e) {
 	let t = e.state;
-	if (!t.device && !t.backup && t.phase.name === "idle" && !t.adapter) return Z``;
+	if (!t.device && !t.backup && t.phase.name === "idle" && !t.adapter) return X``;
 	let n = t.phase, r = {
 		link: n.name === "connecting" ? "connecting" : t.notice?.code === "no-light" ? "no-light" : t.notice?.code === "locked" ? "locked" : n.name === "failed" && n.code === "connection" ? "lost" : t.device ? "connected" : "lost",
 		busy: e.busy && n.name !== "confirming",
@@ -6266,40 +6884,46 @@ function vi(e) {
 	} : {
 		lamp: "fault",
 		word: `not kept by the page: ${t.keep.message}`
-	})), li(r);
+	})), Ci(r);
 }
-function yi(e, t) {
-	return Z`<p class="actions">${[e.apis.serial ? ti("UPDI adapter (serial)", "connect-updi", t ? "primary" : "plain") : "", e.apis.usb ? ti("USBasp (ISP)", "connect-usbasp") : ""]}${t ? ti("cancel", "connect-cancel") : ""}</p>`;
+function Ni(e, t) {
+	return X`<p class="actions">${[e.apis.serial ? Z("UPDI adapter (serial)", "connect-updi", t ? "primary" : "plain") : "", e.apis.usb ? Z("USBasp (ISP)", "connect-usbasp") : ""]}${t ? Z("cancel", "connect-cancel") : ""}</p>`;
 }
-function bi(e) {
+function Pi(e) {
 	let t = e.state, n = t.phase;
-	if (!e.apis.serial && !e.apis.usb) return Z`<p>${e.apis.android ? mi : pi}</p>`;
-	if (e.waitingForConnect) return Z`<h3>Connect the light</h3><p>Choose the adapter the light is connected to. The browser then asks which device to use.</p>${yi(e, !0)}`;
+	if (!e.apis.serial && !e.apis.usb) return X`<p>${e.apis.android ? Oi : Di}</p>`;
+	if (e.waitingForConnect) return X`<h3>Connect the light</h3><p>Choose the adapter the light is connected to. The browser then asks which device to use.</p>${Ni(e, !0)}`;
+	if (t.retry && (n.name === "idle" || n.name === "ready" || n.name === "failed")) return Vi(t.retry, n.name === "failed" ? n.code : null, n.name === "ready", e.busy, e.flasherUrl);
 	switch (n.name) {
-		case "connecting": return Z`<h3>Connecting…</h3><p>Choose the adapter in the browser dialog.</p>`;
-		case "reading": return n.section === "catalog" ? Z`<h3>Identifying the build…</h3><p class="progress-text">Comparing the flash with the firmware catalog.</p>` : Z`<h3>Reading the light…</h3>${_i(`reading ${n.section}`, n.progress.done, n.progress.total)}`;
+		case "connecting": return X`<h3>Connecting…</h3><p>Choose the adapter in the browser dialog.</p>`;
+		case "reading": return n.section === "catalog" ? X`<h3>Identifying the build…</h3><p class="progress-text">Comparing the flash with the firmware catalog.</p>` : X`<h3>Reading the light…</h3>${ji(`reading ${n.section}`, n.progress.done, n.progress.total)}`;
 		case "confirming": {
-			let r = Si(e.host), i = Ci(e.armed !== !1);
-			if (n.bytes) return Ai(n.bytes, n.version, r, wi(t, r), i);
+			let r = Ii(e.host);
+			if (n.retry) return Hi(n.retry, e.armed !== !1);
+			if (n.flash) return Ki(n.flash, r, qi(t, r), Li(e.armed !== !1, "flash"));
+			let i = Li(e.armed !== !1);
+			if (n.bytes) return $i(n.bytes, n.version, r, qi(t, r), i);
 			let a = `${n.changes.length} ${n.changes.length === 1 ? "setting" : "settings"}`;
-			return Z`<div class="confirm" role="group" aria-label="confirm the settings write">
+			return X`<div class="confirm" role="group" aria-label="confirm the settings write">
         <h3>${n.version ? `Write ${a} from ${r} to the light?` : `Write ${a} to the light?`}</h3>
-        ${n.version ? Ei(n.version, n.note ?? null, r) : ""}
-        <ul class="changes">${n.changes.map((e) => Z`<li><strong>${e.text.label}</strong> ${e.text.from} → ${e.text.to}</li>`)}</ul>
-        ${wi(t, r)}
+        ${n.version ? Yi(n.version, n.note ?? null, r) : ""}
+        <ul class="changes">${n.changes.map((e) => X`<li><strong>${e.text.label}</strong> ${e.text.from} → ${e.text.to}</li>`)}</ul>
+        ${qi(t, r)}
         ${i}</div>`;
 		}
-		case "writing": return Z`<h3>Writing settings…</h3>${_i("writing settings", n.progress.done, n.progress.total)}<p class="hint">Do not remove the adapter.</p>`;
-		case "verifying": return Z`<h3>Writing settings…</h3>${_i("reading the EEPROM back to compare", n.progress.done, n.progress.total)}`;
-		case "failed": return Z`<div class="result bad"><h3>${Q("fault", n.code === "verify" ? "settings not verified" : "connection lost")}</h3>
+		case "flashing": return X`<h3>Flashing…</h3>${ji(Ri[n.stage], n.progress.done, n.progress.total)}<p class="hint">Do not remove the adapter.</p>`;
+		case "writing": return X`<h3>Writing settings…</h3>${ji("writing settings", n.progress.done, n.progress.total)}<p class="hint">Do not remove the adapter.</p>`;
+		case "verifying": return X`<h3>Writing settings…</h3>${ji("reading the EEPROM back to compare", n.progress.done, n.progress.total)}`;
+		case "failed": return X`<div class="result bad"><h3>${Q("fault", n.code === "verify" ? "settings not verified" : "connection lost")}</h3>
         <p class="hint">${t.backup ? "Save the backup taken before the write: it holds the previous settings." : "Reconnect the light and try again."}</p></div>`;
-		case "ready": return t.written !== null && t.writtenBytes ? Z`<div class="result ok"><h3>${Q("ok", `${t.written} ${t.written === 1 ? "byte" : "bytes"} written and verified`)}</h3>
-          <p>The light starts with them after it is disconnected.</p></div>` : t.written === null ? t.backup ? ji(t) : Z`` : Z`<div class="result ok"><h3>${Q("ok", "settings written and verified")}</h3>
+		case "ready": return t.flashed ? X`<div class="result ok"><h3>${Q("ok", t.flashed.settings ? "firmware and settings written and verified" : "firmware written and verified")}</h3>
+          <p>${t.flashed.settings ? "The light starts with the new firmware and these settings after it is disconnected." : "The light starts with the new firmware and its default settings after it is disconnected."}</p></div>` : t.restoreHint ? Bi(e.flasherUrl) : t.written !== null && t.writtenBytes ? X`<div class="result ok"><h3>${Q("ok", `${t.written} ${t.written === 1 ? "byte" : "bytes"} written and verified`)}</h3>
+          <p>The light starts with them after it is disconnected.</p></div>` : t.written === null ? t.backup ? ea(t) : X`` : X`<div class="result ok"><h3>${Q("ok", "settings written and verified")}</h3>
           <p>${t.written} ${t.written === 1 ? "change" : "changes"}. The light starts with them after it is disconnected.</p></div>`;
-		case "idle": return Z`${yi(e, !1)}${t.notice?.code === "no-light" ? Mi(t) : ""}`;
+		case "idle": return X`${t.restoreHint ? Bi(e.flasherUrl) : ""}${Ni(e, !1)}${t.notice?.code === "no-light" ? ta(t) : ""}`;
 	}
 }
-function xi(e) {
+function Fi(e) {
 	let t = (e) => `0x${e.toString(16).toUpperCase().padStart(2, "0")}`, n = [];
 	for (let r = 0; r < e.length;) {
 		let i = r;
@@ -6308,79 +6932,128 @@ function xi(e) {
 	}
 	return n.join(", ");
 }
-function Si(e) {
+function Ii(e) {
 	return e?.trim() || "this page";
 }
-function Ci(e) {
-	return Z`<p class="actions">${ti("write", "confirm-write", "primary", !e)}${ti("cancel", "confirm-cancel")}</p>`;
+function Li(e, t = "write") {
+	return X`<p class="actions">${Z(t, "confirm-write", "primary", !e)}${Z("cancel", "confirm-cancel")}</p>`;
 }
-function wi(e, t) {
-	return e.zipSaved ? Z`<p class="hint">Your current settings are in the backup ZIP you saved.</p>` : e.keep?.kind === "kept" ? Z`<p class="hint">${t} kept a backup of your current settings (${e.keep.word}). Press "save ZIP" to keep your own copy.</p>` : Z`<p class="hint">Press "save ZIP" first to keep your current settings: the backup read before this write is kept only while this page is open. Without it, the only way back is a factory reset, which restores the firmware's defaults, not your settings.</p>`;
+var Ri = {
+	erase: "erasing the chip",
+	write: "writing the firmware",
+	verify: "reading the flash back to compare"
+};
+function zi(e) {
+	return e ? X`<a href="${e}" target="_blank" rel="noopener">the flasher page</a>` : X`the flasher page`;
 }
-function Ti(e) {
+function Bi(e) {
+	return X`<p class="hint">A flash of this light did not finish. If it stays dark, restore the backup ZIP on ${zi(e)}.</p>`;
+}
+function Vi(e, t, n, r, i) {
+	let a = e.stage === "settings", o = a ? "settings not written" : t === "verify" ? "firmware not verified" : "firmware not written", s = a ? "The firmware is flashed and verified; the light runs on its default settings." : "The light may not work until the firmware is flashed again.", c = t === "verify" || t === null && n ? "retry" : "reconnect and retry";
+	return X`<div class="result bad"><h3>${Q("fault", o)}</h3>
+    <p>${s} Reconnect the same light and press "${c}". The flasher checks that it is the same light before it writes.</p>
+    <p class="actions">${Z(c, "retry-flash", "primary", r)}</p>
+    ${a ? "" : X`<p class="hint">If the light stays dark, restore the backup ZIP on ${zi(i)}.</p>`}</div>`;
+}
+function Hi(e, t) {
+	return X`<div class="confirm" role="group" aria-label="confirm the retry">
+    <h3>${e.stage === "settings" ? "Write the settings again?" : "Flash the firmware again?"}</h3>
+    <p>This is the light whose ${e.stage === "settings" ? "settings write" : "flash"} failed. The flasher writes what you confirmed before.</p>
+    <p class="actions">${Z("retry", "confirm-write", "primary", !t)}${Z("cancel", "confirm-cancel")}</p></div>`;
+}
+function Ui(e) {
+	let t = e.model ? `${e.model}${e.name ? ` ${e.name}` : ""}` : `an ${e.mcu} that does not report its model`;
+	return e.build ? `${t}, build ${e.build}` : t;
+}
+function Wi(e, t) {
+	let n = X`<p>Connected light: ${Ui(e.light)}.</p>`, r = e.firmware, i = X``;
+	i = r?.source === "catalog" ? X`<p>Firmware: ${r.model} ${r.name}, build ${r.build} (${r.release}).</p>` : r?.source === "host" ? r.versionString ? X`<p>${t} gives firmware ${r.model} ${r.build} for the connected light.</p>` : X`<p>${t} gives firmware for the connected light. It has no version string.</p>` : X`<p>${t} gives firmware for the connected light.</p>`;
+	let a = e.hexWarnings.length ? X`<div class="warn"><ul class="warnings">${e.hexWarnings.map((e) => X`<li>${e}</li>`)}</ul><p>Flash only if you trust ${t}.</p></div>` : "";
+	return X`<section aria-label="firmware">${n}${i}${a}</section>`;
+}
+function Gi(e, t) {
+	let n = e.settings;
+	if (!n) return X`<p>The light's settings are reset to the new firmware's defaults.</p>`;
+	let r = n.checkedAgainst ? X`<p class="hint">Checked against ${Xi(n.checkedAgainst)}.</p>` : "", i = X``;
+	return n.warnings.length === 1 && n.warnings[0] === "the flasher has no settings layout for this firmware" ? i = X`<p class="warn">The flasher does not know where this firmware keeps its settings, so it cannot check them. Write only if you trust ${t}.</p>` : n.warnings.length && (i = X`<div class="warn"><p>The flasher found problems with these settings:</p><ul class="warnings">${n.warnings.map((e) => X`<li>${e}</li>`)}</ul></div>`), X`<section aria-label="settings"><p>Then ${n.bytes} ${n.bytes === 1 ? "byte" : "bytes"} of settings from ${t} are written.</p>
+    ${r}${i}<p class="hint">The light's current settings are erased; the backup holds them.</p></section>`;
+}
+function Ki(e, t, n, r) {
+	return X`<div class="confirm" role="group" aria-label="confirm the flash">
+    <h3>${e.settings ? `Flash firmware and settings from ${t}?` : `Flash firmware from ${t}?`}</h3>
+    ${Wi(e, t)}
+    ${Gi(e, t)}
+    ${n}
+    ${r}</div>`;
+}
+function qi(e, t) {
+	return e.zipSaved ? X`<p class="hint">Your current settings are in the backup ZIP you saved.</p>` : e.keep?.kind === "kept" ? X`<p class="hint">${t} kept a backup of your current settings (${e.keep.word}). Press "save ZIP" to keep your own copy.</p>` : X`<p class="hint">Press "save ZIP" first to keep your current settings: the backup read before this write is kept only while this page is open. Without it, the only way back is a factory reset, which restores the firmware's defaults, not your settings.</p>`;
+}
+function Ji(e) {
 	return e.light ? `Your light runs different firmware: ${e.light.model} ${e.light.build}.` : "Your light does not report its firmware version, so the flasher cannot tell whether these settings fit.";
 }
-function Ei(e, t, n) {
-	return Z`<p>${n} says these settings are for firmware ${e.madeFor.model} ${e.madeFor.build}.</p>
-    ${e.outcome === "match" ? "" : Z`<p class="warn">${Ti(e)}</p>`}
-    ${t === null ? "" : Z`<p class="hint">Note from ${n}:</p><blockquote class="note">${t}</blockquote>`}`;
+function Yi(e, t, n) {
+	return X`<p>${n} says these settings are for firmware ${e.madeFor.model} ${e.madeFor.build}.</p>
+    ${e.outcome === "match" ? "" : X`<p class="warn">${Ji(e)}</p>`}
+    ${t === null ? "" : X`<p class="hint">Note from ${n}:</p><blockquote class="note">${t}</blockquote>`}`;
 }
-function Di(e) {
+function Xi(e) {
 	return `${e.model} ${e.name}${e.source ? `, ${e.source}` : ""}`;
 }
-function Oi(e) {
+function Zi(e) {
 	switch (e.kind) {
 		case "known":
-		case "no-layout": return `Identified as ${Di(e)}.`;
+		case "no-layout": return `Identified as ${Xi(e)}.`;
 		case "version-only": return `Identified only by its version string ${e.versionString}.`;
 		case "no-version": return "The firmware could not be identified: the light does not report its version.";
 	}
 }
-function ki(e, t) {
-	let n = e.identified, r = Z`<p class="hint">${Oi(n)}</p>`;
+function Qi(e, t) {
+	let n = e.identified, r = X`<p class="hint">${Zi(n)}</p>`;
 	if (e.layoutMode === "skip" || !e.warnings.length) return r;
-	if (e.warnings.length === 1 && e.warnings[0] === "the flasher has no settings layout for this firmware") return Z`<p class="warn">The flasher does not know where this firmware keeps its settings, so it cannot check what ${t} changes. Write only if you trust ${t}.</p>${r}`;
+	if (e.warnings.length === 1 && e.warnings[0] === "the flasher has no settings layout for this firmware") return X`<p class="warn">The flasher does not know where this firmware keeps its settings, so it cannot check what ${t} changes. Write only if you trust ${t}.</p>${r}`;
 	let i = n.kind === "known";
-	return Z`<div class="warn"><p>${i ? `The flasher found problems with these settings for ${n.model} ${n.name}${n.source ? ` (${n.source})` : ""}:` : "The flasher could not check these settings:"}</p><ul class="warnings">${e.warnings.map((e) => Z`<li>${e}</li>`)}</ul>
+	return X`<div class="warn"><p>${i ? `The flasher found problems with these settings for ${n.model} ${n.name}${n.source ? ` (${n.source})` : ""}:` : "The flasher could not check these settings:"}</p><ul class="warnings">${e.warnings.map((e) => X`<li>${e}</li>`)}</ul>
     <p>${i ? `Write only if ${t} told you to expect this.` : `Write only if you trust ${t}.`}</p></div>
     ${i ? "" : r}`;
 }
-function Ai(e, t, n, r, i) {
+function $i(e, t, n, r, i) {
 	let a = e.bytes.length, o = t ?? {
 		outcome: "match",
 		madeFor: e.madeFor,
 		light: null
 	};
-	return Z`<div class="confirm" role="group" aria-label="confirm the EEPROM write">
+	return X`<div class="confirm" role="group" aria-label="confirm the EEPROM write">
     <h3>Write ${a} ${a === 1 ? "byte" : "bytes"} of settings from ${n} to the light?</h3>
     <p>${n} says these settings are for firmware ${e.madeFor.model} ${e.madeFor.build}.</p>
-    ${o.outcome === "match" ? "" : Z`<p class="warn">${Ti(o)}</p>`}
-    ${ki(e, n)}
-    ${e.note === null ? Z`<p class="hint">${n} did not say what this changes.</p>` : Z`<p class="hint">Note from ${n}:</p><blockquote class="note">${e.note}</blockquote>`}
-    <p class="hint small">${a === 1 ? "Byte" : "Bytes"} at <span class="num">${xi(e.bytes.map((e) => e.offset))}</span></p>
+    ${o.outcome === "match" ? "" : X`<p class="warn">${Ji(o)}</p>`}
+    ${Qi(e, n)}
+    ${e.note === null ? X`<p class="hint">${n} did not say what this changes.</p>` : X`<p class="hint">Note from ${n}:</p><blockquote class="note">${e.note}</blockquote>`}
+    <p class="hint small">${a === 1 ? "Byte" : "Bytes"} at <span class="num">${Fi(e.bytes.map((e) => e.offset))}</span></p>
     ${r}
     ${i}</div>`;
 }
-function ji(e) {
+function ea(e) {
 	let n = e.match;
-	if (n?.kind !== "matched") return Z`<p class="hint">The light is read. The flasher does not know where this firmware keeps its settings.</p>`;
-	if (n.evidence === "identical") return Z`<p class="hint">The light is read.</p>`;
-	let r = Z`matched by default values, not by an identical build: ${n.entry.modelNumber} ${n.entry.name} from ${t(n.manifest)}`, i = qt(n.layout, e.eeprom ?? e.backup.sections.eeprom.data, n.evidence);
-	return i.writable ? Z`<p class="hint">The light is read.</p><p class="hint"><span class="tag">experimental</span> Its firmware was ${r}. Keep the backup.</p>` : Z`<p class="hint">The light is read. Its firmware was ${r}. Its settings cannot be written: ${Jt(i)}</p>`;
+	if (n?.kind !== "matched") return X`<p class="hint">The light is read. The flasher does not know where this firmware keeps its settings.</p>`;
+	if (n.evidence === "identical") return X`<p class="hint">The light is read.</p>`;
+	let r = X`matched by default values, not by an identical build: ${n.entry.modelNumber} ${n.entry.name} from ${t(n.manifest)}`, i = Zt(n.layout, e.eeprom ?? e.backup.sections.eeprom.data, n.evidence);
+	return i.writable ? X`<p class="hint">The light is read.</p><p class="hint"><span class="tag">experimental</span> Its firmware was ${r}. Keep the backup.</p>` : X`<p class="hint">The light is read. Its firmware was ${r}. Its settings cannot be written: ${Qt(i)}</p>`;
 }
-function Mi(e) {
-	return Z`<p>Likely causes:</p><ul>${(e.adapter === "isp" ? fi : di).map((e) => Z`<li>${e}</li>`)}</ul>`;
+function ta(e) {
+	return X`<p>Likely causes:</p><ul>${(e.adapter === "isp" ? Ei : Ti).map((e) => X`<li>${e}</li>`)}</ul>`;
 }
-function Ni(e) {
-	let t = e.state, n = t.notice && (t.phase.name !== "ready" || t.written === null) ? ui(t.notice) : "";
-	return Z`<div class="root" part="panel">
-    ${oi(hi(t), gi(t))}
-    ${vi(e)}
-    <div class="step" aria-live="polite">${bi(e)}</div>
+function na(e) {
+	let t = e.state, n = t.notice && (t.phase.name !== "ready" || t.written === null && !t.flashed) ? wi(t.notice) : "";
+	return X`<div class="root" part="panel">
+    ${bi(ki(t), Ai(t))}
+    ${Mi(e)}
+    <div class="step" aria-live="polite">${Pi(e)}</div>
     ${n}
   </div>`;
 }
-var Pi = {
+var ra = {
 	vendorId: 6790,
 	productId: 29987
 }, $ = {
@@ -6403,24 +7076,24 @@ var Pi = {
 	LCR_CS8: 3,
 	BIT_DTR: 32,
 	BIT_RTS: 64
-}, Fi = $.LCR_ENABLE_RX | $.LCR_ENABLE_TX | $.LCR_CS8 | $.LCR_ENABLE_PAR | $.LCR_PAR_EVEN | $.LCR_STOP_BITS_2, Ii = "The UPDI adapter could not be opened: it may be in use by another app or browser tab. Close it and try again.", Li = 48e6, Ri = (e, t) => 1 << 12 - 3 * e - t, zi = (e) => Math.floor(Li / (Ri(e, 1) * 512)), Bi = zi(0), Vi = Math.floor(Li / (Ri(3, 0) * 2));
-function Hi(e) {
-	let t = Math.min(Math.max(Math.floor(e), Bi), Vi), n = 1, r = 3;
-	for (; r >= 0 && !(t > zi(r));) r--;
+}, ia = $.LCR_ENABLE_RX | $.LCR_ENABLE_TX | $.LCR_CS8 | $.LCR_ENABLE_PAR | $.LCR_PAR_EVEN | $.LCR_STOP_BITS_2, aa = "The UPDI adapter could not be opened: it may be in use by another app or browser tab. Close it and try again.", oa = 48e6, sa = (e, t) => 1 << 12 - 3 * e - t, ca = (e) => Math.floor(oa / (sa(e, 1) * 512)), la = ca(0), ua = Math.floor(oa / (sa(3, 0) * 2));
+function da(e) {
+	let t = Math.min(Math.max(Math.floor(e), la), ua), n = 1, r = 3;
+	for (; r >= 0 && !(t > ca(r));) r--;
 	if (r < 0) throw Error(`Baud rate ${e} is not supported by the CH340`);
-	let i = Math.floor(Li / (Ri(r, n) * t)), a = Ri(r, n);
+	let i = Math.floor(oa / (sa(r, n) * t)), a = sa(r, n);
 	if ((i < 9 || i > 255) && (i = Math.floor(i / 2), a *= 2, n = 0), i < 2) throw Error(`Baud rate ${e} is not supported by the CH340`);
-	return Math.floor(16 * Li / (a * i)) - 16 * t >= 16 * t - Math.floor(16 * Li / (a * (i + 1))) && i++, n === 1 && i % 2 == 0 && (i /= 2, n = 0), 256 - i << 8 | n << 2 | r;
+	return Math.floor(16 * oa / (a * i)) - 16 * t >= 16 * t - Math.floor(16 * oa / (a * (i + 1))) && i++, n === 1 && i % 2 == 0 && (i /= 2, n = 0), 256 - i << 8 | n << 2 | r;
 }
-var Ui = /* @__PURE__ */ new Set([
+var fa = /* @__PURE__ */ new Set([
 	"NetworkError",
 	"InvalidStateError",
 	"SecurityError"
 ]);
-function Wi() {
+function pa() {
 	return Object.assign(/* @__PURE__ */ Error("The device has been lost."), { name: "NetworkError" });
 }
-var Gi = class {
+var ma = class {
 	device;
 	events;
 	readable = null;
@@ -6434,7 +7107,7 @@ var Gi = class {
 	readCtl = null;
 	writeCtl = null;
 	onDisconnect = (e) => {
-		e.device === this.device && this.fail(Wi());
+		e.device === this.device && this.fail(pa());
 	};
 	constructor(e, t = null) {
 		this.device = e, this.events = t;
@@ -6449,17 +7122,17 @@ var Gi = class {
 		if (this.readable || this.writable) throw Object.assign(/* @__PURE__ */ Error("The port is already open."), { name: "InvalidStateError" });
 		let { baudRate: t, dataBits: n = 8, parity: r = "none", stopBits: i = 1 } = e;
 		if (n !== 8 || r !== "even" || i !== 2) throw Error(`The CH340 driver supports only 8 data bits, even parity and 2 stop bits (asked: ${n}${r[0].toUpperCase()}${i})`);
-		let a = Hi(t), o = this.device;
+		let a = da(t), o = this.device;
 		try {
 			o.opened || await o.open(), o.configuration === null && await o.selectConfiguration(1), await o.claimInterface(0);
 		} catch (e) {
-			throw await this.release(), Ui.has(e.name) ? new q(Ii) : e;
+			throw await this.release(), fa.has(e.name) ? new G(aa) : e;
 		}
 		try {
 			this.findEndpoints();
 			let e = (await this.controlIn($.REQ_READ_VERSION, 0, 0, 2))[0];
 			if (e < 48) throw Error(`CH340 version 0x${e.toString(16)} cannot be set to even parity and 2 stop bits`);
-			await this.controlOut($.REQ_SERIAL_INIT, 0, 0), await this.controlOut($.REQ_WRITE_REG, $.REG_DIVISOR << 8 | $.REG_PRESCALER, a | 128), await this.controlOut($.REQ_WRITE_REG, $.REG_LCR2 << 8 | $.REG_LCR, Fi), await this.controlOut($.REQ_MODEM_CTRL, ~($.BIT_DTR | $.BIT_RTS) & 65535, 0);
+			await this.controlOut($.REQ_SERIAL_INIT, 0, 0), await this.controlOut($.REQ_WRITE_REG, $.REG_DIVISOR << 8 | $.REG_PRESCALER, a | 128), await this.controlOut($.REQ_WRITE_REG, $.REG_LCR2 << 8 | $.REG_LCR, ia), await this.controlOut($.REQ_MODEM_CTRL, ~($.BIT_DTR | $.BIT_RTS) & 65535, 0);
 		} catch (e) {
 			throw await this.release(), e;
 		}
@@ -6549,7 +7222,7 @@ var Gi = class {
 			let i = await n.shift();
 			if (!t()) return;
 			if ("e" in i) {
-				this.fail(i.e.name === "NotFoundError" ? Wi() : i.e);
+				this.fail(i.e.name === "NotFoundError" ? pa() : i.e);
 				return;
 			}
 			let a = i.r;
@@ -6584,7 +7257,7 @@ var Gi = class {
 					try {
 						r = await this.device.transferOut(this.epOut, n);
 					} catch (e) {
-						let t = e.name === "NotFoundError" ? Wi() : e;
+						let t = e.name === "NotFoundError" ? pa() : e;
 						throw this.fail(t), t;
 					}
 					if (r.status !== "ok") throw Error(`CH340 write failed (${r.status})`);
@@ -6594,41 +7267,41 @@ var Gi = class {
 	}
 };
 // src/workflow/updi-serial.ts
-function Ki(e = globalThis.navigator) {
+function ha(e = globalThis.navigator) {
 	if (!e) return !1;
 	let t = e.userAgentData?.platform;
 	return t ? t === "Android" : /Android/i.test(e.userAgent ?? "");
 }
-var qi = /* @__PURE__ */ new WeakMap();
-function Ji(e, t) {
-	let n = qi.get(e);
-	return n || (n = new Gi(e, t), qi.set(e, n)), n;
+var ga = /* @__PURE__ */ new WeakMap();
+function _a(e, t) {
+	let n = ga.get(e);
+	return n || (n = new ma(e, t), ga.set(e, n)), n;
 }
-var Yi = (e) => {
+var va = (e) => {
 	let t = e;
 	return t.vendorId === 6790 && t.productId === 29987;
 };
-function Xi(e) {
+function ya(e) {
 	let t = typeof e.addEventListener == "function" ? e : null;
 	return {
 		async getPorts() {
-			return (await e.getDevices()).filter(Yi).map((e) => Ji(e, t));
+			return (await e.getDevices()).filter(va).map((e) => _a(e, t));
 		},
 		async requestPort() {
-			return Ji(await e.requestDevice({ filters: [Pi] }), t);
+			return _a(await e.requestDevice({ filters: [ra] }), t);
 		}
 	};
 }
-function Zi(e = globalThis.navigator) {
-	return e ? Ki(e) ? e.usb ? Xi(e.usb) : null : e.serial ?? null : null;
+function ba(e = globalThis.navigator) {
+	return e ? ha(e) ? e.usb ? ya(e.usb) : null : e.serial ?? null : null;
 }
 // src/widget/widget.css?inline
-var Qi = ":host{--housing:light-dark(#e3e4e0,#26292b);--housing-ink:light-dark(#1e2226,#e6e7e3);--housing-muted:light-dark(#4f565b,#a3a9ac);--frame:light-dark(#a9ada6,#555b5e);--panel:light-dark(#ecedea,#2d3133);--key-hover:light-dark(#d4d6d1,#353a3d);--display-bg:light-dark(#15181a,#0b0d0e);--display-ink:#e9ece8;--display-muted:light-dark(#9aa2a6,#8f989c);--display-line:light-dark(#2f3539,#262b2e);--accent:light-dark(#1d5a9e,#7fb2ec);--accent-ink:light-dark(#fff,#0a1626);--bezel:light-dark(#16191b,#000);--lamp-off:light-dark(#454b4f,#2e3336);--lamp-ok:light-dark(#3a9a4f,#4cc468);--lamp-active:light-dark(#e09a0b,#f2b230);--lamp-fault:light-dark(#e0442f,#f05a4b);--ok-ink:light-dark(#22693a,#6fd18a);--fault-ink:light-dark(#a8261a,#ff8577);--caution-line:light-dark(#8a5a00,#f2b230)}@supports not (color:light-dark(#000, #fff)){:host{--housing:#e3e4e0;--housing-ink:#1e2226;--housing-muted:#4f565b;--frame:#a9ada6;--panel:#ecedea;--key-hover:#d4d6d1;--display-bg:#15181a;--display-ink:#e9ece8;--display-muted:#9aa2a6;--display-line:#2f3539;--accent:#1d5a9e;--accent-ink:#fff;--bezel:#16191b;--lamp-off:#454b4f;--lamp-ok:#3a9a4f;--lamp-active:#e09a0b;--lamp-fault:#e0442f;--ok-ink:#22693a;--fault-ink:#a8261a;--caution-line:#8a5a00}}:host{--key-radius:4px;--use-accent:var(--anduril-accent,var(--accent));display:block}:host([hidden]){display:none}.root{background:var(--anduril-background,var(--panel));color:var(--housing-ink);border:1px solid var(--frame);font-family:var(--anduril-font,\"Archivo Variable\", \"Archivo\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif);font-variant-numeric:tabular-nums;text-align:left;padding:1rem;font-size:1rem;line-height:1.5}.root *,.root :before,.root :after{box-sizing:border-box}.root :focus-visible{outline:3px solid var(--use-accent);outline-offset:2px}.root h3{margin:1rem 0 .5rem;font-size:1.0625rem;font-weight:640;line-height:1.2}.root p,.root ul{margin:0 0 .75em}.root a{color:var(--housing-ink);text-underline-offset:2px}.num{letter-spacing:.03em;font-weight:640}.hint{color:var(--housing-muted);font-size:.9375rem}.visually-hidden{clip-path:inset(50%);white-space:nowrap;width:1px;height:1px;position:absolute;overflow:hidden}.root button{font:inherit;color:var(--housing-ink);border:1.5px solid var(--housing-ink);border-radius:var(--key-radius);cursor:pointer;background:0 0;min-height:2.5rem;padding:.5rem 1rem;font-weight:600}.root button:hover:not(:disabled){background:var(--key-hover)}.root button.primary{background:var(--use-accent);border-color:var(--use-accent);color:var(--accent-ink)}.root button.primary:hover:not(:disabled){background:var(--use-accent);filter:brightness(1.08)}.root button.danger{border-color:var(--lamp-fault);color:var(--fault-ink)}.root button:disabled{opacity:.45;cursor:not-allowed}.actions{flex-wrap:wrap;gap:.6rem;margin-top:1rem;display:flex}.lamp{border:3px solid var(--bezel);background:var(--lamp-off);border-radius:50%;flex:none;width:.95rem;height:.95rem;display:inline-block}.lamp.ok{background:var(--lamp-ok)}.lamp.active{background:var(--lamp-active)}.lamp.fault{background:var(--lamp-fault)}.lamp-word{align-items:center;gap:.45rem;display:inline-flex}.status-line{border:1px solid var(--frame);background:var(--housing);border-top:0;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 1.5rem;padding:.55rem .9rem;display:flex}.status-line p{margin:0}.status-lamps{flex-wrap:wrap;gap:.3rem 1.4rem;font-size:.9375rem;font-weight:560;display:flex}.status-keys{flex-wrap:wrap;gap:.5rem;display:flex}.status-keys button{min-height:2.25rem;padding:.3rem .85rem}.notice{margin-top:1rem;padding:.6rem .8rem}.notice.info{border:1px solid var(--frame)}.notice.fault{border:2px solid var(--lamp-fault);align-items:flex-start;gap:.7rem;display:flex}.notice.fault .lamp{margin-top:.3rem}.notice.fault p{margin:0}.notice-word{color:var(--fault-ink);margin-right:.3rem}.confirm{border:2px solid var(--housing-ink);margin-top:.75rem;padding:.75rem .9rem}.confirm h3{margin-top:0}.changes{margin:.25rem 0 0;padding-left:1.1rem}.changes .was{color:var(--housing-muted)}.confirm .warn{border-left:4px solid var(--caution-line);padding-left:.6rem;font-weight:560}.confirm div.warn p{margin:0}.confirm .warnings{margin:.2rem 0 .75em;padding-left:1.1rem;font-weight:400}.confirm .small{font-size:.8125rem}.confirm .note{border:1px solid var(--frame);background:var(--housing);white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 .75em;padding:.4rem .6rem}.tag{border:1px solid;padding:0 .4rem;font-size:.8125rem;font-weight:600;display:inline-block}.result{border:2px solid var(--frame);margin:1rem 0 0;padding:.75rem .9rem}.result.ok{border-color:var(--lamp-ok)}.result.bad{border-color:var(--lamp-fault)}.result h3{align-items:center;gap:.6rem;margin-top:0;display:flex}.result.ok h3{color:var(--ok-ink)}.result.bad h3{color:var(--fault-ink)}.progress{border:1px solid var(--housing-ink);background:var(--display-bg);max-width:30rem;height:.85rem;position:relative}.progress-fill{background:var(--lamp-active);width:0;height:100%;transition:width .12s linear}.progress:after{content:\"\";background:repeating-linear-gradient(to right, transparent 0 calc(10% - 1px), var(--display-line) calc(10% - 1px) 10%);position:absolute;inset:0}.progress-text{color:var(--housing-muted);margin-top:.35rem;font-size:.9375rem}.display{background:var(--display-bg);color:var(--display-ink);border:1px solid var(--frame);outline:1px solid var(--display-line);outline-offset:-6px;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:.75rem 2rem;padding:1rem 1.25rem;display:grid}.display-empty{letter-spacing:.02em;color:var(--display-muted);align-self:center;font-size:1.125rem}.readout{grid-template-columns:auto auto;align-content:start;gap:.1rem .9rem;margin:0;font-size:.9375rem;display:grid}.readout dt{color:var(--display-muted)}.readout dd{letter-spacing:.02em;margin:0;font-weight:560}.readout dd.build{max-width:17rem}.display .tag{color:var(--display-muted)}.display-vendor{color:var(--display-muted);font-weight:400}.display-model-none{color:var(--display-muted);letter-spacing:.2em;font-size:3.25rem;font-stretch:75%;line-height:1}.display-blinks{--dot:.5rem;--dot-gap:3px}.display-caption{letter-spacing:.08em;color:var(--display-muted);margin:0 0 .3rem;font-size:.75rem}.display-caption:not(:first-child){margin-top:.75rem}.blink{--cell:calc(5 * var(--dot) + 4 * var(--dot-gap));flex-wrap:wrap;align-items:start;gap:.5rem 1rem;display:inline-flex}.blink-digit{width:var(--cell);flex-direction:column;align-items:center;gap:.35rem;display:inline-flex}.blink-char{font-variant-numeric:tabular-nums;font-size:3.25rem;font-weight:600;font-stretch:75%;line-height:1}.blink-dots{place-content:flex-start center;gap:var(--dot-gap);width:var(--cell);min-height:calc(2 * var(--dot) + var(--dot-gap));flex-wrap:wrap;display:flex}.dot{width:var(--dot);height:var(--dot);background:var(--lamp-active);border-radius:50%}.dot.zero{width:calc(1.4 * var(--dot));height:max(2px, calc(.4 * var(--dot)));margin-top:calc(.3 * var(--dot));border-radius:1px}.blink.small{--dot:.25rem;--dot-gap:2px;gap:.35rem .3rem}.blink.small .blink-char{font-size:1.25rem;font-stretch:85%}.blink.small .blink-digit{gap:.2rem}.blink-group{gap:.3rem;display:inline-flex}.blink-sep{color:var(--display-muted);font-size:1.25rem;line-height:1}.blink-group.hash{flex-wrap:wrap}.buzz{width:var(--cell);height:calc(2 * var(--dot));fill:none;stroke:var(--lamp-active);stroke-width:1.5px;vector-effect:non-scaling-stroke;stroke-linejoin:round}.display .lamp-word{gap:.4rem}@container (width<=34rem){.display{grid-template-columns:1fr;padding:.9rem 1rem}.blink-char{font-size:2.5rem}}.root{container-type:inline-size}@media (prefers-reduced-motion:reduce){.progress-fill{transition:none}}";
+var xa = ":host{--housing:light-dark(#e3e4e0,#26292b);--housing-ink:light-dark(#1e2226,#e6e7e3);--housing-muted:light-dark(#4f565b,#a3a9ac);--frame:light-dark(#a9ada6,#555b5e);--panel:light-dark(#ecedea,#2d3133);--key-hover:light-dark(#d4d6d1,#353a3d);--display-bg:light-dark(#15181a,#0b0d0e);--display-ink:#e9ece8;--display-muted:light-dark(#9aa2a6,#8f989c);--display-line:light-dark(#2f3539,#262b2e);--accent:light-dark(#1d5a9e,#7fb2ec);--accent-ink:light-dark(#fff,#0a1626);--bezel:light-dark(#16191b,#000);--lamp-off:light-dark(#454b4f,#2e3336);--lamp-ok:light-dark(#3a9a4f,#4cc468);--lamp-active:light-dark(#e09a0b,#f2b230);--lamp-fault:light-dark(#e0442f,#f05a4b);--ok-ink:light-dark(#22693a,#6fd18a);--fault-ink:light-dark(#a8261a,#ff8577);--caution-line:light-dark(#8a5a00,#f2b230)}@supports not (color:light-dark(#000, #fff)){:host{--housing:#e3e4e0;--housing-ink:#1e2226;--housing-muted:#4f565b;--frame:#a9ada6;--panel:#ecedea;--key-hover:#d4d6d1;--display-bg:#15181a;--display-ink:#e9ece8;--display-muted:#9aa2a6;--display-line:#2f3539;--accent:#1d5a9e;--accent-ink:#fff;--bezel:#16191b;--lamp-off:#454b4f;--lamp-ok:#3a9a4f;--lamp-active:#e09a0b;--lamp-fault:#e0442f;--ok-ink:#22693a;--fault-ink:#a8261a;--caution-line:#8a5a00}}:host{--key-radius:4px;--use-accent:var(--anduril-accent,var(--accent));display:block}:host([hidden]){display:none}.root{background:var(--anduril-background,var(--panel));color:var(--housing-ink);border:1px solid var(--frame);font-family:var(--anduril-font,\"Archivo Variable\", \"Archivo\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif);font-variant-numeric:tabular-nums;text-align:left;padding:1rem;font-size:1rem;line-height:1.5}.root *,.root :before,.root :after{box-sizing:border-box}.root :focus-visible{outline:3px solid var(--use-accent);outline-offset:2px}.root h3{margin:1rem 0 .5rem;font-size:1.0625rem;font-weight:640;line-height:1.2}.root p,.root ul{margin:0 0 .75em}.root a{color:var(--housing-ink);text-underline-offset:2px}.num{letter-spacing:.03em;font-weight:640}.hint{color:var(--housing-muted);font-size:.9375rem}.visually-hidden{clip-path:inset(50%);white-space:nowrap;width:1px;height:1px;position:absolute;overflow:hidden}.root button{font:inherit;color:var(--housing-ink);border:1.5px solid var(--housing-ink);border-radius:var(--key-radius);cursor:pointer;background:0 0;min-height:2.5rem;padding:.5rem 1rem;font-weight:600}.root button:hover:not(:disabled){background:var(--key-hover)}.root button.primary{background:var(--use-accent);border-color:var(--use-accent);color:var(--accent-ink)}.root button.primary:hover:not(:disabled){background:var(--use-accent);filter:brightness(1.08)}.root button.danger{border-color:var(--lamp-fault);color:var(--fault-ink)}.root button:disabled{opacity:.45;cursor:not-allowed}.actions{flex-wrap:wrap;gap:.6rem;margin-top:1rem;display:flex}.lamp{border:3px solid var(--bezel);background:var(--lamp-off);border-radius:50%;flex:none;width:.95rem;height:.95rem;display:inline-block}.lamp.ok{background:var(--lamp-ok)}.lamp.active{background:var(--lamp-active)}.lamp.fault{background:var(--lamp-fault)}.lamp-word{align-items:center;gap:.45rem;display:inline-flex}.status-line{border:1px solid var(--frame);background:var(--housing);border-top:0;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 1.5rem;padding:.55rem .9rem;display:flex}.status-line p{margin:0}.status-lamps{flex-wrap:wrap;gap:.3rem 1.4rem;font-size:.9375rem;font-weight:560;display:flex}.status-keys{flex-wrap:wrap;gap:.5rem;display:flex}.status-keys button{min-height:2.25rem;padding:.3rem .85rem}.notice{margin-top:1rem;padding:.6rem .8rem}.notice.info{border:1px solid var(--frame)}.notice.fault{border:2px solid var(--lamp-fault);align-items:flex-start;gap:.7rem;display:flex}.notice.fault .lamp{margin-top:.3rem}.notice.fault p{margin:0}.notice-word{color:var(--fault-ink);margin-right:.3rem}.confirm{border:2px solid var(--housing-ink);margin-top:.75rem;padding:.75rem .9rem}.confirm h3{margin-top:0}.changes{margin:.25rem 0 0;padding-left:1.1rem}.changes .was{color:var(--housing-muted)}.confirm .warn{border-left:4px solid var(--caution-line);padding-left:.6rem;font-weight:560}.confirm div.warn p{margin:0}.confirm .warnings{margin:.2rem 0 .75em;padding-left:1.1rem;font-weight:400}.confirm .small{font-size:.8125rem}.confirm .note{border:1px solid var(--frame);background:var(--housing);white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 .75em;padding:.4rem .6rem}.tag{border:1px solid;padding:0 .4rem;font-size:.8125rem;font-weight:600;display:inline-block}.result{border:2px solid var(--frame);margin:1rem 0 0;padding:.75rem .9rem}.result.ok{border-color:var(--lamp-ok)}.result.bad{border-color:var(--lamp-fault)}.result h3{align-items:center;gap:.6rem;margin-top:0;display:flex}.result.ok h3{color:var(--ok-ink)}.result.bad h3{color:var(--fault-ink)}.progress{border:1px solid var(--housing-ink);background:var(--display-bg);max-width:30rem;height:.85rem;position:relative}.progress-fill{background:var(--lamp-active);width:0;height:100%;transition:width .12s linear}.progress:after{content:\"\";background:repeating-linear-gradient(to right, transparent 0 calc(10% - 1px), var(--display-line) calc(10% - 1px) 10%);position:absolute;inset:0}.progress-text{color:var(--housing-muted);margin-top:.35rem;font-size:.9375rem}.display{background:var(--display-bg);color:var(--display-ink);border:1px solid var(--frame);outline:1px solid var(--display-line);outline-offset:-6px;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:.75rem 2rem;padding:1rem 1.25rem;display:grid}.display-empty{letter-spacing:.02em;color:var(--display-muted);align-self:center;font-size:1.125rem}.readout{grid-template-columns:auto auto;align-content:start;gap:.1rem .9rem;margin:0;font-size:.9375rem;display:grid}.readout dt{color:var(--display-muted)}.readout dd{letter-spacing:.02em;margin:0;font-weight:560}.readout dd.build{max-width:17rem}.display .tag{color:var(--display-muted)}.display-vendor{color:var(--display-muted);font-weight:400}.display-model-none{color:var(--display-muted);letter-spacing:.2em;font-size:3.25rem;font-stretch:75%;line-height:1}.display-blinks{--dot:.5rem;--dot-gap:3px}.display-caption{letter-spacing:.08em;color:var(--display-muted);margin:0 0 .3rem;font-size:.75rem}.display-caption:not(:first-child){margin-top:.75rem}.blink{--cell:calc(5 * var(--dot) + 4 * var(--dot-gap));flex-wrap:wrap;align-items:start;gap:.5rem 1rem;display:inline-flex}.blink-digit{width:var(--cell);flex-direction:column;align-items:center;gap:.35rem;display:inline-flex}.blink-char{font-variant-numeric:tabular-nums;font-size:3.25rem;font-weight:600;font-stretch:75%;line-height:1}.blink-dots{place-content:flex-start center;gap:var(--dot-gap);width:var(--cell);min-height:calc(2 * var(--dot) + var(--dot-gap));flex-wrap:wrap;display:flex}.dot{width:var(--dot);height:var(--dot);background:var(--lamp-active);border-radius:50%}.dot.zero{width:calc(1.4 * var(--dot));height:max(2px, calc(.4 * var(--dot)));margin-top:calc(.3 * var(--dot));border-radius:1px}.blink.small{--dot:.25rem;--dot-gap:2px;gap:.35rem .3rem}.blink.small .blink-char{font-size:1.25rem;font-stretch:85%}.blink.small .blink-digit{gap:.2rem}.blink-group{gap:.3rem;display:inline-flex}.blink-sep{color:var(--display-muted);font-size:1.25rem;line-height:1}.blink-group.hash{flex-wrap:wrap}.buzz{width:var(--cell);height:calc(2 * var(--dot));fill:none;stroke:var(--lamp-active);stroke-width:1.5px;vector-effect:non-scaling-stroke;stroke-linejoin:round}.display .lamp-word{gap:.4rem}@container (width<=34rem){.display{grid-template-columns:1fr;padding:.9rem 1rem}.blink-char{font-size:2.5rem}}.root{container-type:inline-size}@media (prefers-reduced-motion:reduce){.progress-fill{transition:none}}";
 // src/widget/element.ts
-function $i(e) {
+function Sa(e) {
 	return new URL("../../", e).href;
 }
-var ea = 700, ta = class extends HTMLElement {
+var Ca = 700, wa = class extends HTMLElement {
 	static observedAttributes = ["catalog"];
 	shadow;
 	session;
@@ -6650,10 +7323,13 @@ var ea = 700, ta = class extends HTMLElement {
 			manifest: (e) => this.catalog().manifest(e),
 			hexImage: (e, t) => this.catalog().hexImage(e, t),
 			layout: (e, t) => this.catalog().layout(e, t)
-		};
-		this.session = new Dn({
+		}, t = this;
+		this.session = new Ln({
 			open: () => this.open(),
-			catalog: e
+			catalog: e,
+			get flasherUrl() {
+				return t.flasherUrl();
+			}
 		}), this.adoptStyles(), this.shadow.addEventListener("click", (e) => this.onClick(e)), this.session.onBackup((e) => this.dispatchEvent(new CustomEvent("backup", { detail: e }))), this.session.subscribe((e) => this.onState(e));
 	}
 	attributeChangedCallback(e) {
@@ -6668,6 +7344,12 @@ var ea = 700, ta = class extends HTMLElement {
 	writeEeprom(e) {
 		return this.start(e?.adapter, () => this.session.writeEeprom(e));
 	}
+	flash(e) {
+		return this.start(e?.adapter, () => this.session.flash(e));
+	}
+	retry() {
+		return this.start(void 0, () => this.session.retry());
+	}
 	get keepBackup() {
 		return this.session.keepBackup;
 	}
@@ -6678,11 +7360,18 @@ var ea = 700, ta = class extends HTMLElement {
 		return this.session.state;
 	}
 	base() {
-		return this.getAttribute("catalog")?.trim() || $i(import.meta.url);
+		return this.getAttribute("catalog")?.trim() || Sa(import.meta.url);
+	}
+	flasherUrl() {
+		try {
+			return new URL(this.base(), globalThis.location?.href).href;
+		} catch {
+			return this.base();
+		}
 	}
 	catalog() {
 		let e = this.base();
-		return this.catalogSrc && this.catalogBase === e || (this.catalogSrc = Jn(e), this.catalogBase = e), this.catalogSrc;
+		return this.catalogSrc && this.catalogBase === e || (this.catalogSrc = lr(e), this.catalogBase = e), this.catalogSrc;
 	}
 	nav() {
 		return globalThis.navigator ?? {};
@@ -6690,9 +7379,9 @@ var ea = 700, ta = class extends HTMLElement {
 	apis() {
 		let e = this.nav();
 		return {
-			serial: !!Zi(e),
+			serial: !!ba(e),
 			usb: !!e.usb,
-			android: Ki(e)
+			android: ha(e)
 		};
 	}
 	start(e, t) {
@@ -6701,25 +7390,25 @@ var ea = 700, ta = class extends HTMLElement {
 	env() {
 		let e = this.nav();
 		return {
-			serial: Zi(e),
+			serial: ba(e),
 			usb: e.usb ?? null,
 			platform: e.platform
 		};
 	}
 	async open() {
-		let e = this.env(), t = Ki(this.nav());
-		if (!e.serial && !e.usb) throw new J("unsupported-browser", t ? mi : pi);
+		let e = this.env(), t = ha(this.nav());
+		if (!e.serial && !e.usb) throw new K("unsupported-browser", t ? Oi : Di);
 		let n = this.activated, r = this.preferred, i = this.hint;
-		if (this.activated = !1, this.preferred = null, this.hint = null, r) return Ur(r, e);
-		if (i && !(i === "updi" ? e.serial : e.usb)) throw new J("unsupported-browser", i === "usbasp" ? "This browser has no WebUSB, which a USBasp (ISP lights) needs. Use Chrome or Edge." : t ? "This browser has no WebUSB, which a UPDI adapter needs on Android. Use Chrome." : "This browser has no Web Serial, which a UPDI adapter needs. Use Chrome, Edge or a recent Firefox.");
-		if (Lr(await Ir(e))) return Ur("auto", e);
+		if (this.activated = !1, this.preferred = null, this.hint = null, r) return ii(r, e);
+		if (i && !(i === "updi" ? e.serial : e.usb)) throw new K("unsupported-browser", i === "usbasp" ? "This browser has no WebUSB, which a USBasp (ISP lights) needs. Use Chrome or Edge." : t ? "This browser has no WebUSB, which a UPDI adapter needs on Android. Use Chrome." : "This browser has no Web Serial, which a UPDI adapter needs. Use Chrome, Edge or a recent Firefox.");
+		if (Qr(await Zr(e))) return ii("auto", e);
 		let a = i ?? (e.serial && e.usb ? null : e.serial ? "updi" : "usbasp");
 		if (n && a) try {
-			return await Ur(a, e);
+			return await ii(a, e);
 		} catch (e) {
 			if (e.name !== "SecurityError") throw e;
 		}
-		return Ur(await this.connectKey(), e);
+		return ii(await this.connectKey(), e);
 	}
 	connectKey() {
 		return new Promise((e, t) => {
@@ -6731,7 +7420,7 @@ var ea = 700, ta = class extends HTMLElement {
 	}
 	settleWaiting(e) {
 		let t = this.waiting;
-		this.waiting = null, t && (e ? t.resolve(e) : t.reject(new J("no-adapter", "No adapter was chosen.")), this.render());
+		this.waiting = null, t && (e ? t.resolve(e) : t.reject(new K("no-adapter", "No adapter was chosen.")), this.render());
 	}
 	isTrusted(e) {
 		return e.isTrusted;
@@ -6753,13 +7442,16 @@ var ea = 700, ta = class extends HTMLElement {
 			case "confirm-write":
 				this.isTrusted(e) && this.armed && this.session.confirm();
 				return;
+			case "retry-flash":
+				this.session.busy || (this.activated = !0, this.session.retry().catch(() => void 0));
+				return;
 			case "confirm-cancel":
 				this.session.cancel();
 				return;
 			case "download-backup": {
 				let e = this.session.handover();
 				if (!e) return;
-				qr(e.zipName, e.zip(), "application/zip"), this.session.markZipSaved();
+				ci(e.zipName, e.zip(), "application/zip"), this.session.markZipSaved();
 				return;
 			}
 			case "start-over":
@@ -6771,19 +7463,20 @@ var ea = 700, ta = class extends HTMLElement {
 		let e = globalThis.CSSStyleSheet;
 		try {
 			let t = new e();
-			t.replaceSync(Qi), this.shadow.adoptedStyleSheets = [t];
+			t.replaceSync(xa), this.shadow.adoptedStyleSheets = [t];
 			return;
 		} catch {}
-		this.styleEl = document.createElement("style"), this.styleEl.textContent = Qi;
+		this.styleEl = document.createElement("style"), this.styleEl.textContent = xa;
 	}
 	armed = !0;
 	armTimer = null;
 	onState(e) {
 		e.phase.name === "confirming" && this.lastPhase !== "confirming" ? this.arm() : e.phase.name !== "confirming" && this.armTimer && (clearTimeout(this.armTimer), this.armTimer = null), this.render();
-		let t = e.phase, n = "progress" in t ? t.progress : null, r = `${t.name}:${"section" in t ? t.section : ""}:${n ? `${n.done}/${n.total}` : ""}`;
+		let t = e.phase, n = "progress" in t ? t.progress : null, r = `${t.name}:${"section" in t ? t.section : ""}:${"stage" in t ? t.stage : ""}:${n ? `${n.done}/${n.total}` : ""}`;
 		(t.name !== this.lastPhase || r !== this.lastProgress) && (this.lastPhase = t.name, this.lastProgress = r, this.dispatchEvent(new CustomEvent("state", { detail: {
 			phase: t.name,
 			..."section" in t ? { section: t.section } : {},
+			..."stage" in t ? { stage: t.stage } : {},
 			...n ? {
 				done: n.done,
 				total: n.total
@@ -6795,19 +7488,20 @@ var ea = 700, ta = class extends HTMLElement {
 		} })));
 	}
 	arm() {
-		let e = ea;
+		let e = Ca;
 		this.armTimer && clearTimeout(this.armTimer), this.armed = !1, this.armTimer = setTimeout(() => {
 			this.armTimer = null, this.armed = !0, this.render();
 		}, e);
 	}
 	render() {
-		let e = Ni({
+		let e = na({
 			state: this.session.state,
 			apis: this.apis(),
 			waitingForConnect: !!this.waiting,
 			busy: this.session.busy,
 			armed: this.armed,
-			host: location.hostname
+			host: location.hostname,
+			flasherUrl: this.flasherUrl()
 		}).html;
 		this.shadow.innerHTML = e, this.styleEl && this.shadow.prepend(this.styleEl);
 		for (let e of this.shadow.querySelectorAll(".progress-fill[data-width]")) e.style.width = `${e.dataset.width}%`;
@@ -6822,5 +7516,5 @@ var ea = 700, ta = class extends HTMLElement {
 	}
 };
 // src/widget/index.ts
-typeof customElements < "u" && !customElements.get("anduril-light") && customElements.define("anduril-light", ta);
-export { ta as AndurilLightElement, J as AndurilLightError, mn as ERROR_CODES };
+typeof customElements < "u" && !customElements.get("anduril-light") && customElements.define("anduril-light", wa);
+export { wa as AndurilLightElement, K as AndurilLightError, Tn as ERROR_CODES };
