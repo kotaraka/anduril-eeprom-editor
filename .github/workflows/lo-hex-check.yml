@@ -1,0 +1,76 @@
+name: Loneoceans hex check
+
+# One-off check: are Loneoceans' published .hex files reproducible from his
+# GitHub repo with our toolchain?  For every build date on his Lume page it
+# builds his repo at the last commit of that day and compares byte for byte.
+# Runs only on the lo-hex-check branch; touches nothing else.
+
+on:
+  push:
+    branches: [lo-hex-check]
+  workflow_dispatch:
+
+env:
+  ATTINY_DFP: Microchip.ATtiny_DFP.3.4.278.atpack
+  AVRDD_DFP: Microchip.AVR-Dx_DFP.2.8.343.atpack
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-avr avr-libc binutils-avr
+          avr-gcc --version | head -1
+      - uses: actions/cache@v5
+        with:
+          path: ../dfp-zip
+          key: dfp-${{ env.ATTINY_DFP }}-${{ env.AVRDD_DFP }}
+      - name: Device packs
+        run: |
+          mkdir -p ../dfp-zip ../dfp/attiny ../dfp/avrdd
+          cd ../dfp-zip
+          [ -f "$ATTINY_DFP" ] || curl -fsSLO "https://packs.download.microchip.com/$ATTINY_DFP"
+          [ -f "$AVRDD_DFP" ]  || curl -fsSLO "https://packs.download.microchip.com/$AVRDD_DFP"
+          unzip -qo "$ATTINY_DFP" -d ../dfp/attiny
+          unzip -qo "$AVRDD_DFP" -d ../dfp/avrdd
+      - name: His published files
+        run: |
+          mkdir -p ../theirs && cd ../theirs
+          curl -fsSL https://loneoceans.com/labs/lume/ -o page.html
+          grep -oE 'hex/[^"'"'"' <>]+\.hex' page.html | sort -u > list.txt
+          cat list.txt
+          while read -r f; do curl -fsSLO "https://loneoceans.com/labs/lume/$f"; done < list.txt
+          sha256sum *.hex
+      - name: His repo
+        run: |
+          git clone https://github.com/loneoceans/anduril.git ../lo
+          cd ../lo
+          git fetch -q --tags https://github.com/ToyKeeper/anduril.git 'refs/tags/r2*:refs/tags/r2*' || true
+          git log -1 --format='tip %H %cs'
+          git tag | tail -5
+      - name: Build at each publish date and compare
+        run: |
+          OUT=$PWD/../report.md
+          echo "## Loneoceans published hex vs our builds" > $OUT
+          echo "avr-gcc: $(avr-gcc --version | head -1)" >> $OUT
+          cd ../lo
+          for d in $(ls ../theirs/*.hex | grep -oE '[0-9]{4}-[0-9]{2}-[0-9]{2}' | sort -u); do
+            c=$(git rev-list -1 --before="$d 23:59:59" HEAD)
+            git checkout -q -f "$c"; git clean -qfdx
+            mkdir -p arch; ln -sfn "$PWD/../dfp" arch/dfp
+            echo "### Files dated $d: built at $(git log -1 --format='%h %cs' $c), version $(bin/version-string.sh c)" >> $OUT
+            rm -rf hex; ./make lume > ../build-$d.log 2>&1 || echo "(some builds failed, see log)" >> $OUT
+            mkdir -p ../theirs-$d ../ours-$d
+            cp ../theirs/*"$d".hex ../theirs-$d/; cp hex/*.hex ../ours-$d/ 2>/dev/null || true
+            python3 "$GITHUB_WORKSPACE/tools/lo-check/compare.py" ../theirs-$d ../ours-$d | sed 's/^/- /' >> $OUT
+          done
+          cat $OUT; cat $OUT >> "$GITHUB_STEP_SUMMARY"
+          cp -r ../report.md ../build-*.log ../theirs ../ours-* "$GITHUB_WORKSPACE/" 2>/dev/null; mkdir -p "$GITHUB_WORKSPACE/out"; mv "$GITHUB_WORKSPACE"/report.md "$GITHUB_WORKSPACE"/build-*.log "$GITHUB_WORKSPACE"/theirs "$GITHUB_WORKSPACE"/ours-* "$GITHUB_WORKSPACE/out/"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lo-hex-check
+          path: out
