@@ -536,6 +536,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
         onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
         onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); readFiles(e.dataTransfer?.files ?? null); }}>
+        <h2 class="startlabel">Anduril Configuration</h2>
         <div class="cards">
           <button class="card" onClick={p.onNew}>
             <TabIcon id="newfile" cls="cardicon" />

@@ -450,3 +450,4 @@ table.hex td.cust.chg { background: var(--accent-bg); }
 .cardicon.dbicon { top: 14px; right: 16px; width: 26px; height: 26px; }
 .card b { padding-right: 40px; }
 .dbhead { padding-right: 40px; }
+.startlabel { font-size: 15px; font-weight: 600; margin: 0 0 -12px; }   /* sits 10px above the cards */
