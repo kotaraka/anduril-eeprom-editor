@@ -51,8 +51,18 @@ is the portable single file (vite-plugin-singlefile). The `__SINGLE__` and
 
 `tools/extract/update-maps.sh` runs `meta.py`, then `run-all.sh`, then `pack.py`:
 
-- `meta.py` lists the `r20*` tags since 2023-12-01, plus trunk if it is ahead,
+- `meta.py` lists the `r20*` tags since 2023-01-01, plus trunk if it is ahead,
   and writes `releases.json`.
+- Releases before r2023-12-03 (r2023-05-30, r2023-06-29, r2023-10-01, r2023-10-31) have the
+  old flat tree: `spaghetti-monster/anduril/` with one `cfg-<name>.h` per light and its own
+  `MODELS` (model, name, MCU; `(old…)` rows skipped). `extract.py` builds those the way the old
+  `bin/build.sh` did (`-DCFG_H=cfg-<name>.h -I.. -I../.. -I../../..`, a stub `version.h`).
+  ToyKeeper was moving lights to the multi-channel code during 2023, and lights not yet moved
+  don't compile in those tags, so they have fewer builds (r2023-05-30 and r2023-06-29 only the
+  Emisar/Noctigon multi-channel lights and the attiny1616 ones). r2022-10-21 and older have no
+  `struct Config` and can't be mapped this way. In r2023-05-30 and r2023-06-29 channel modes are
+  `#define CM_x n` macros and the args flags a `CHANNEL_HAS_ARGS` bitmask; the extractor reads
+  those when there is no enum or `channels[]` table.
 - `run-all.sh` makes one git worktree per ref and compiles every MODELS target
   with `-gdwarf-4 -fno-eliminate-unused-debug-types`. Linking uses
   `-Wl,--noinhibit-exec`, so builds that are too big for flash still give a map.

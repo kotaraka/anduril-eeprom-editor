@@ -48,7 +48,9 @@ describe('maps', () => {
   it('has all releases with targets', () => {
     const official = maps.releases.filter((r) => !r.unofficial);
     expect(official.length).toBeGreaterThanOrEqual(10);
-    for (const r of official) expect(r.targets.length).toBeGreaterThan(60);
+    // in 2023 ToyKeeper moved lights to the multi-channel code a few at a time: r2023-05-30 built
+    // only 11 of them (plus attiny1616 ones), r2023-10-31 most; every release since builds them all
+    for (const r of official) expect(r.targets.length).toBeGreaterThan(r.date >= '2023-12-03' ? 60 : 10);
   });
 
   it('lists the Loneoceans fork last, with only the Lume lights', () => {

@@ -6,7 +6,7 @@
 set -euo pipefail
 HERE=$(dirname "$(realpath "$0")")
 ROOT=$(realpath "$HERE/../..")
-REPO=$(realpath "$1"); DFP=$(realpath "$2"); SINCE=${3:-2023-12-01}
+REPO=$(realpath "$1"); DFP=$(realpath "$2"); SINCE=${3:-2023-01-01}
 WORK=$(mktemp -d)
 mapfile -t REFS < <(python3 "$HERE/meta.py" "$REPO" "$SINCE" "$HERE/releases.json")
 echo "refs: ${REFS[*]}"

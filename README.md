@@ -30,7 +30,7 @@ and save them as an EEPROM `.hex` file ready to flash.
   when the file is from another release. The widget lists every change for you to
   confirm, writes only what changed and reads it back to verify. The editor gives
   the widget a catalog with every release in its maps (all official releases since
-  r2023-12-03, and every Loneoceans version since July 2024), so it checks those
+  r2023-05-30, and every Loneoceans version since July 2024), so it checks those
   builds itself. A build the widget doesn't know is still written when the
   editor has a map for it, after a warning in the widget's confirmation.
 
@@ -78,7 +78,7 @@ info and reads from the result:
 - ramp size, EEPROM size, wear-levelling and other build values
 
 `tools/extract/update-maps.sh` runs this for every release tag since
-2023-12-01 plus trunk when it is ahead, and packs the results into
+2023-01-01 plus trunk when it is ahead, and packs the results into
 `app/src/data/maps.json`. The *Update EEPROM maps* workflow does this weekly,
 so new releases show up without code changes.
 

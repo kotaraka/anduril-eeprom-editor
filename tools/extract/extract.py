@@ -69,14 +69,33 @@ def mcu_flags(mcu):
     return num, dfp
 
 
+LEGACY_DIR = os.path.join('spaghetti-monster', 'anduril')
+
+
+def is_legacy(repo):
+    """releases before r2023-12-03: flat spaghetti-monster/anduril/ tree, one cfg-*.h per light"""
+    return (not os.path.exists(os.path.join(repo, 'MODELS'))
+            and os.path.exists(os.path.join(repo, LEGACY_DIR, 'MODELS')))
+
+
 def compile_target(repo, model, mcu, tdir, workdir, extra=()):
     num, dfp = mcu_flags(mcu)
     dfp_path = os.path.join(repo, 'arch', 'dfp', dfp)
-    common = ['-mmcu=' + mcu, '-std=gnu99', '-fgnu89-inline',
-              '-fwhole-program', '-fshort-enums',
-              '-DCFG_H=%s/anduril.h' % tdir, '-DMODEL_NUMBER="%s"' % model,
-              '-DMCUNAME=' + mcu, '-DMCU=0x' + num, '-DATTINY=' + num,
-              '-I', '.build', '-I', 'ui', '-I', 'hw', '-I.']
+    if is_legacy(repo):
+        # as the old bin/build.sh did it, from spaghetti-monster/anduril/
+        # (the cfg file sets MODEL_NUMBER itself)
+        src_dir = os.path.join(repo, LEGACY_DIR)
+        common = ['-mmcu=' + mcu, '-std=gnu99', '-fgnu89-inline',
+                  '-fwhole-program', '-fshort-enums', '-DCFG_H=' + tdir,
+                  '-DATTINY=' + num, '-I.', '-I..', '-I../..', '-I../../..']
+    else:
+        src_dir = repo
+        common = ['-mmcu=' + mcu, '-std=gnu99', '-fgnu89-inline',
+                  '-fwhole-program', '-fshort-enums',
+                  '-DCFG_H=%s/anduril.h' % tdir, '-DMODEL_NUMBER="%s"' % model,
+                  '-DMCUNAME=' + mcu, '-DMCU=0x' + num, '-DATTINY=' + num,
+                  '-I', '.build', '-I', 'ui', '-I', 'hw', '-I.']
+    main_c = 'anduril.c' if src_dir != repo else 'ui/anduril/anduril.c'
     if os.path.isdir(dfp_path):
         common += ['-B', '%s/gcc/dev/%s/' % (dfp_path, mcu),
                    '-I', '%s/include/' % dfp_path]
@@ -85,8 +104,8 @@ def compile_target(repo, model, mcu, tdir, workdir, extra=()):
     elf = os.path.join(workdir, 'a.elf')
     r = subprocess.run(['avr-gcc', '-Os', '-gdwarf-4', '-c',
                         '-fno-eliminate-unused-debug-types'] + common +
-                       ['-o', obj, 'ui/anduril/anduril.c'],
-                       cwd=repo, capture_output=True, text=True)
+                       ['-o', obj, main_c],
+                       cwd=src_dir, capture_output=True, text=True)
     if r.returncode:
         raise RuntimeError('compile failed:\n' + r.stderr[-2000:])
     # --noinhibit-exec: still write the ELF when the program is too big
@@ -100,9 +119,8 @@ def compile_target(repo, model, mcu, tdir, workdir, extra=()):
     if not os.path.exists(elf):
         raise RuntimeError('link failed:\n' + r.stderr[-2000:])
     overflow = 'overflow' in r.stderr
-    r = subprocess.run(['avr-gcc', '-E', '-dM'] + common +
-                       ['ui/anduril/anduril.c'],
-                       cwd=repo, capture_output=True, text=True)
+    r = subprocess.run(['avr-gcc', '-E', '-dM'] + common + [main_c],
+                       cwd=src_dir, capture_output=True, text=True)
     macros = {}
     for line in r.stdout.splitlines():
         m = re.match(r'#define (\w+)(?:\s+(.*))?$', line)
@@ -285,6 +303,25 @@ def one(repo, model, mcu, name, tdir):
               'DUAL_VOLTAGE_FLOOR', 'POLICE_STROBE_USES_AUX'):
         if k in macros:
             feat.append(k)
+    enum_out = pick_enums(enums)
+    # mid-2023 multi-channel builds (r2023-05-30, r2023-06-29) name their channel modes with
+    # #define CM_x n and mark the ones with args in a CHANNEL_HAS_ARGS bitmask, not an enum and
+    # a channels[] table
+    ncm = nums.get('NUM_CHANNEL_MODES')
+    if 'channel_modes' not in enum_out and ncm:
+        cms = {}
+        for k, v in macros.items():
+            if k.startswith('CM_') and re.fullmatch(r'\d+', v) and int(v) < ncm:
+                cms.setdefault(int(v), k)
+        if len(cms) == ncm:
+            enum_out['channel_modes'] = [[cms[i], i] for i in range(ncm)]
+    if chan_flags is None and ncm and 'CHANNEL_HAS_ARGS' in macros:
+        try:
+            bits = int(macros['CHANNEL_HAS_ARGS'].strip('() '), 0)   # e.g. 0b00011000
+        except ValueError:
+            bits = None
+        if bits is not None:
+            chan_flags = [(bits >> i) & 1 for i in range(ncm)]
     # police color strobe alternates two channel modes fixed at compile time
     police = None
     if 'USE_POLICE_COLOR_STROBE_MODE' in macros:
@@ -296,7 +333,7 @@ def one(repo, model, mcu, name, tdir):
                              signed=m.get('signed', False))
                         for m in members],
                 defaults=cfg_bytes.hex(),
-                enums=pick_enums(enums), channel_flags=chan_flags,
+                enums=enum_out, channel_flags=chan_flags,
                 wear_levelled=wl, features=sorted(set(feat)), values=nums,
                 size_overflow=overflow)
 
@@ -304,10 +341,26 @@ def one(repo, model, mcu, name, tdir):
 def main():
     repo, ref, out = sys.argv[1], sys.argv[2], sys.argv[3]
     only = set(sys.argv[4:])
-    dirs = find_target_dirs(repo)
+    legacy = is_legacy(repo)
+    if legacy:
+        # cfg-<name>.h per light; version.h is made by the old build-all.sh
+        src = os.path.join(repo, LEGACY_DIR)
+        with open(os.path.join(src, 'version.h'), 'w') as f:
+            f.write('#define VERSION_NUMBER "%s"\n' % ref[1:11])
+        dirs = {}
+        rows = []
+        for line in open(os.path.join(src, 'MODELS')):
+            p = line.split()
+            if len(p) >= 3 and re.match(r'^[0-9a-fA-F]{4}$', p[0]) and '(old' not in line:
+                rows.append((p[0], p[2], p[1]))   # old MODELS: model, name, mcu
+                if os.path.exists(os.path.join(src, 'cfg-%s.h' % p[1])):
+                    dirs.setdefault(p[0], 'cfg-%s.h' % p[1])
+    else:
+        dirs = find_target_dirs(repo)
+        rows = read_models(repo)
     jobs = []
     missing = []
-    for model, mcu, name in read_models(repo):
+    for model, mcu, name in rows:
         if only and name not in only and model not in only:
             continue
         tdir = dirs.get(model)

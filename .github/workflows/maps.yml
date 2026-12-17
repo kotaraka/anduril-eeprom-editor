@@ -19,7 +19,7 @@ permissions:
   actions: write
 
 env:
-  SINCE: '2023-12-01'
+  SINCE: '2023-01-01'
   ATTINY_DFP: Microchip.ATtiny_DFP.3.4.278.atpack
   AVRDD_DFP: Microchip.AVR-Dx_DFP.2.8.343.atpack
 
