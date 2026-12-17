@@ -17,6 +17,15 @@ const PATHS: Record<string, JSX.Element> = {
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5" /><circle cx="12" cy="7.8" r="0.6" /></>,
   raw: <><rect x="6.5" y="4" width="11" height="16" rx="2" />
     <path d="M3.5 8h3M3.5 12h3M3.5 16h3M17.5 8h3M17.5 12h3M17.5 16h3" /><circle cx="9.5" cy="7.5" r="0.6" /></>,
+  // start page: New from a release (a new page), Open EEPROM .hex (a folder), Read from light (a flashlight),
+  // Light database (a database cylinder)
+  newfile: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /><path d="M12 11.5v6M9 14.5h6" /></>,
+  folder: <><path d="M3.5 18.5V6A1.5 1.5 0 0 1 5 4.5h3.6a1.5 1.5 0 0 1 1.2.6l1.4 1.9h6.3A1.5 1.5 0 0 1 19 8.5V10" />
+    <path d="M3.5 18.5l2.4-7.1a1.5 1.5 0 0 1 1.4-1h13a1 1 0 0 1 .95 1.32L19 18.5a1.5 1.5 0 0 1-1.4 1h-13a1 1 0 0 1-1.1-1z" /></>,
+  flashlight: <><rect x="1.5" y="9.5" width="10" height="5" rx="1.2" /><path d="M11.5 9.5l2.5-2.5h1.5v10H14l-2.5-2.5" />
+    <path d="M18.2 8.6l2.6-1.5M18.6 12h3M18.2 15.4l2.6 1.5" /><path d="M5 9.5V8h3v1.5" /></>,
+  database: <><path d="M4 6c0-1.66 3.58-3 8-3s8 1.34 8 3-3.58 3-8 3-8-1.34-8-3z" /><path d="M4 6v12c0 1.66 3.58 3 8 3s8-1.34 8-3V6" />
+    <path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" /></>,
   // load into the editor: an arrow down into a tray
   load: <><path d="M12 3.5v10.5" /><path d="M7.5 9.5L12 14l4.5-4.5" /><path d="M4 15v3.5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V15" /></>,
 };

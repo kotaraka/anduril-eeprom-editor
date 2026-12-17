@@ -443,3 +443,10 @@ table.hex td.cust.chg { background: var(--accent-bg); }
 .customlen input.num { width: 90px; }
 .customlen input.num:disabled { background: #F3F2EF; color: #A8A29E; }
 .checks .warn { color: #B45309; }
+
+/* start page: an icon in the top-right corner of each card and of the light database panel */
+.card, .dbpanel { position: relative; }
+.cardicon { position: absolute; top: 20px; right: 20px; width: 28px; height: 28px; color: var(--ink); pointer-events: none; }
+.cardicon.dbicon { top: 14px; right: 16px; width: 26px; height: 26px; }
+.card b { padding-right: 40px; }
+.dbhead { padding-right: 40px; }

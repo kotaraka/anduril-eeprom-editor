@@ -538,19 +538,23 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
         onDrop={(e) => { e.preventDefault(); setDrag(false); readFiles(e.dataTransfer?.files ?? null); }}>
         <div class="cards">
           <button class="card" onClick={p.onNew}>
+            <TabIcon id="newfile" cls="cardicon" />
             <b>New from a release</b>
             <span>Pick a release and a light. Every setting starts at that build's defaults.</span>
           </button>
           <button class="card" onClick={() => pick('hex', input.current)}>
+            <TabIcon id="folder" cls="cardicon" />
             <b>Open EEPROM .hex</b>
             <span>A dump read from the light with avrdude or ZFlasher AVR, or a file saved here.</span>
           </button>
           <button class="card" onClick={p.onLight}>
+            <TabIcon id="flashlight" cls="cardicon" />
             <b>Read from light</b>
             <span>Connect over UPDI or a USBasp key. Reads the EEPROM, identifies the light and opens it in the right map.</span>
           </button>
         </div>
         <section class="dbpanel">
+          <TabIcon id="database" cls="cardicon dbicon" />
           <div class="dbhead">
             <h2>Light database</h2>
             {p.db
