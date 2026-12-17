@@ -2101,7 +2101,9 @@ const AVRDUDE_PART: Record<string, string> = { attiny85: 't85', attiny1634: 't16
 function ExportDialog(p: { doc: Doc; onClose: () => void }) {
   const { doc } = p;
   const b = doc.build;
-  const [name, setName] = useState(doc.fileName.replace(/\.(json|bin)$/i, '') || 'eeprom.hex');
+  // the Save dialog always offers <model>-<build>-<release>.eep.hex (e.g. 0132-hank-emisar-d4s-219-r2026-12-11.eep.hex),
+  // whatever the editor's file name field says; it can still be changed here
+  const [name, setName] = useState(`${b.target.model}-${b.target.name}-${b.release.ref}.eep.hex`);
   const [fmt, setFmt] = useState<'hex' | 'bin' | 'json'>('hex');
   const [recLen, setRecLen] = useState(32);   // avrdude's own format
   const [copied, setCopied] = useState(false);
@@ -2112,7 +2114,7 @@ function ExportDialog(p: { doc: Doc; onClose: () => void }) {
   const hex = writeHex(img, recLen);
   const probs = validate(b, doc.settings);
   const ext = fmt === 'hex' ? (name.match(/\.(hex|eep)$/i) ? '' : '.hex') : fmt === 'bin' ? '.bin' : '.json';
-  const base = name.replace(/\.(hex|eep|bin|json)$/i, '');
+  const base = name.replace(/(\.eep)?\.(hex|eep|bin|json)$/i, '');
   const fileName = fmt === 'hex' && ext === '' ? name : base + (fmt === 'hex' ? '.hex' : ext);
   const profile = () => JSON.stringify({ format: 'anduril-eeprom-profile', version: 1,
     source: { release: b.release.ref, model: b.target.model, name: b.target.name },
