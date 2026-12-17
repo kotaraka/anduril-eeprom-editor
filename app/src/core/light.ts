@@ -10,7 +10,9 @@ import { countInvalid, fromSemantic, meaningSignature, metaFor, toSemantic, vali
 import { describeItem, presetItems } from './preset';
 
 /** The site that serves the catalog for the portable file (which has no site of its own). */
-export const SITE_URL = 'https://kotaraka.github.io/anduril-eeprom-editor/';
+// the site's own domain: the github.io address redirects here, and a page opened from a file can't follow that
+// redirect when it fetches the catalog
+export const SITE_URL = 'https://reforge.kotarak.net/';
 
 /**
  * Where the widget's catalog is: next to the page when it is served over http(s), otherwise on the
