@@ -43,8 +43,8 @@ export default defineConfig(({ mode }) => {
             registerType: 'autoUpdate',
             includeAssets: ['icon.svg'],
             manifest: {
-              name: "Kotarak's Anduril EEPROM Reforge",
-              short_name: 'EEPROM Reforge',
+              name: "Kotarak's Anduril Config Reforge",
+              short_name: 'Config Reforge',
               description: 'Edit Anduril flashlight settings and save an EEPROM .hex',
               theme_color: '#9A4A06',
               background_color: '#F6F5F2',
@@ -61,7 +61,7 @@ export default defineConfig(({ mode }) => {
               globIgnores: ['catalog/**'],
               maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
               // the offline downloads are added after the build: never answer them with the app's page
-              navigateFallbackDenylist: [/\/anduril[-_]eeprom[-_][^/]*\.(html|zip)$/i],
+              navigateFallbackDenylist: [/\/anduril[-_](eeprom|config)[-_][^/]*\.(html|zip)$/i],
               runtimeCaching: [{
                 urlPattern: ({ url }) => url.pathname.includes('/catalog/'),
                 handler: 'StaleWhileRevalidate',

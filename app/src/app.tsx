@@ -543,7 +543,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
   return (
     <div class="page">
       <header class="top">
-        <span class="brand">Kotarak's Anduril EEPROM Reforge</span>
+        <span class="brand">Kotarak's Anduril Config Reforge</span>
         <span class="pill mono">Total maps: {p.maps.releases.reduce((n, r) => n + r.targets.length, 0)} · {rel.length} releases · ToyKeeper {rel[rel.length - 1]?.ref} → {rel[0]?.ref}
           {p.maps.releases.some((r) => r.unreleased) ? ' + trunk' : ''}{forks.map((r) => ' + ' + relShort(r))}</span>
       </header>
@@ -623,10 +623,10 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
         )}
         <StartFoot />
         <p class="dim small startcredit"><a href="https://zeroflow.github.io/anduril-webflasher/" target="_blank" rel="noopener noreferrer">Anduril Web Flasher</a> by Zeroflow<br />
+          Includes zeroflow's anduril-webflasher widget (MIT licence); Anduril and the Loneoceans fork are GPL v3.<br />
           Files never leave this device. Maps are generated from
           ToyKeeper's Anduril source for every release and light. · v{__VERSION__.replace(/\.0$/, '')}{__BUILD__ && ` (${__BUILD__})`}<br />
-          Free software under the GNU GPL v3, provided as is, without warranty.<br />
-          Includes zeroflow's anduril-webflasher widget (MIT licence); Anduril and the Loneoceans fork are GPL v3.</p>
+          Free software under the GNU GPL v3, provided as is, without warranty.</p>
         <p class="dim small startcopy">December 2026 © Kotarak</p>
       </main>
     </div>
@@ -659,8 +659,8 @@ function DbNameDialog(p: { initial: string; saving: boolean; taken: string[]; on
 }
 
 /** The site's offline version: the portable single file, zipped by the deploy (about 8 times smaller than the HTML). */
-// named with the version's digits: 2.0.1 -> Anduril_EEPROM_Reforge_v201.zip (the deploy makes the same name)
-const OFFLINE_ZIP = `Anduril_EEPROM_Reforge_v${__VERSION__.replace(/\D/g, '')}.zip`;
+// named with the version's digits: 2.0.1 -> Anduril_Config_Reforge_v201.zip (the deploy makes the same name)
+const OFFLINE_ZIP = `Anduril_Config_Reforge_v${__VERSION__.replace(/\D/g, '')}.zip`;
 /**
  * The start page's last rows: About, then Download offline version under it (on the website only: the
  * portable file is the offline version), both on the left.
@@ -703,7 +703,7 @@ function commitTime(iso: string): string {
 function AboutDialog(p: { onClose: () => void }) {
   return (
     <Modal title="About" cls="about" onClose={p.onClose}>
-      <p>Anduril EEPROM Reforge is a management and configuration utility for flashlights running the Anduril UI. It reads,
+      <p>Anduril Config Reforge is a management and configuration utility for flashlights running the Anduril UI. It reads,
         stores, edits and writes their EEPROM configurations. It offers an extensive set of tools: a database that keeps each
         light's configuration and carries it over to new firmware releases, presets and templates for existing configurations,
         and new configurations from any release, all in a friendly, easy-to-use interface.</p>
@@ -1778,7 +1778,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
       <header class="top two">
         <div class="hdrgrid">
         <div class="toprow hleft">
-          <button class="brand homebtn" onClick={p.onHome} title="Back to the start screen">Kotarak's Anduril EEPROM Reforge</button>
+          <button class="brand homebtn" onClick={p.onHome} title="Back to the start screen">Kotarak's Anduril Config Reforge</button>
           <button class="btn buildbtn" onClick={() => setDialog('switch')} title="Change light or release">
             {b.target.name} - {b.release.unofficial ? relLabel(b.release) : b.release.unreleased ? `trunk ${b.release.commit} · ${b.release.date}` : b.release.ref}
           </button>

@@ -38,10 +38,10 @@ jobs:
           while [ "$(echo "$VER" | tr -cd . | wc -c)" -lt 2 ]; do VER="$VER.0"; done
           npm version --no-git-tag-version --allow-same-version "$VER" >/dev/null
           npm run build
-          cp dist-single/index.html "../anduril-eeprom-reforge-$TAG.html"
+          cp dist-single/index.html "../anduril-config-reforge-$TAG.html"
           # zipped too, named like the start page's download: the version's digits (2.0.1 -> v201)
-          ZIP="Anduril_EEPROM_Reforge_v${VER//./}.zip"
-          (cd .. && python3 -c "import sys, zipfile; z = zipfile.ZipFile(sys.argv[2], 'w', zipfile.ZIP_DEFLATED, compresslevel=9); z.write(sys.argv[1]); z.close()" "anduril-eeprom-reforge-$TAG.html" "$ZIP")
+          ZIP="Anduril_Config_Reforge_v${VER//./}.zip"
+          (cd .. && python3 -c "import sys, zipfile; z = zipfile.ZipFile(sys.argv[2], 'w', zipfile.ZIP_DEFLATED, compresslevel=9); z.write(sys.argv[1]); z.close()" "anduril-config-reforge-$TAG.html" "$ZIP")
           echo "ZIP=$ZIP" >> "$GITHUB_ENV"
       - name: Release notes
         run: |
@@ -51,7 +51,7 @@ jobs:
           rel = [r for r in d['releases'] if not r['unreleased'] and not r.get('unofficial')]
           un = [r for r in d['releases'] if r['unreleased']]
           forks = [r for r in d['releases'] if r.get('unofficial')]
-          print(f"Portable build: download `anduril-eeprom-reforge-{os.environ['TAG']}.html` (or the same file zipped, about 8 times smaller) and open it in any browser. Works offline; all maps are inside.\n")
+          print(f"Portable build: download `anduril-config-reforge-{os.environ['TAG']}.html` (or the same file zipped, about 8 times smaller) and open it in any browser. Works offline; all maps are inside.\n")
           print(f"Maps: {len(rel)} releases, {rel[-1]['ref']} to {rel[0]['ref']}" + (f", plus trunk {un[0]['commit']} ({un[0]['date']})" if un else '') + '.')
           for f in forks:
               print(f"Unofficial: {f['label']}, commit {f['commit']} ({f['date']}), {len(f['targets'])} lights.")
@@ -63,5 +63,5 @@ jobs:
           if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
             git tag "$TAG" && git push origin "$TAG"
           fi
-          gh release create "$TAG" "anduril-eeprom-reforge-$TAG.html" "$ZIP" \
-            --title "Kotarak's Anduril EEPROM Reforge $TAG" --notes-file notes.md --verify-tag
+          gh release create "$TAG" "anduril-config-reforge-$TAG.html" "$ZIP" \
+            --title "Kotarak's Anduril Config Reforge $TAG" --notes-file notes.md --verify-tag

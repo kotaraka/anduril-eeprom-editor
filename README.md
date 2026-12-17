@@ -1,4 +1,4 @@
-# Kotarak's Anduril EEPROM Reforge
+# Kotarak's Anduril Config Reforge
 
 Edit the settings of a flashlight running [Anduril 2](https://github.com/ToyKeeper/anduril)
 and save them as an EEPROM `.hex` file ready to flash.
