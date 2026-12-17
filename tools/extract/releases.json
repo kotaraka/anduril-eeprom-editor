@@ -1,4 +1,24 @@
 {
+ "r2023-05-30": {
+  "date": "2023-05-30",
+  "commit": "e3798bb",
+  "unreleased": false
+ },
+ "r2023-10-01": {
+  "date": "2023-10-01",
+  "commit": "6f195f6",
+  "unreleased": false
+ },
+ "r2023-10-31": {
+  "date": "2023-10-31",
+  "commit": "bb81bf1",
+  "unreleased": false
+ },
+ "r2023-06-29": {
+  "date": "2023-06-29",
+  "commit": "43c020c",
+  "unreleased": false
+ },
  "r2023-12-03": {
   "date": "2023-12-03",
   "commit": "bc0b462",
