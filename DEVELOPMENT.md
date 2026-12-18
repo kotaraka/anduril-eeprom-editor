@@ -509,3 +509,19 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 
 Author `kotaraka <kotaraka@users.noreply.github.com>`, short imperative
 messages, no trailers.
+
+## Automatic Firmware Update to a chosen release, downgrades (2.2)
+
+- **Update to** (above *Update this light*) picks the ToyKeeper release for the whole session: *Latest* (the default,
+  as before) or any official release since 2025 (`OLDEST_CHOICE`) whose firmware is in Reforge's catalog
+  (`updateChoices`). Trunk and forks are never offered; Loneoceans lights can still stay on his newest firmware, with
+  no choice of version.
+- A chosen release older than the light's is a downgrade: the review says so first, and settings the older release
+  doesn't have are listed as dropped. Without a choice Reforge still never downgrades.
+- A light whose model the chosen release lacks goes to its newest release, and the review says so.
+- The catalog now has firmware for r2025-04-29, r2025-07-07, r2026-08-11 and r2026-08-12 (fork branch
+  `reforge-2025-releases`, ingested with `--no-layouts`); `make-catalog.py` fills their layouts from our maps
+  (`fill_layouts`), which rebuild upstream's layouts identically.
+- New from a release marks the releases Automatic Firmware Update can flash in pale yellow (needs the online catalog).
+- Test builds: `VITE_TEST_CATALOG=<url>` points the page at a catalog that isn't live yet (the fork's
+  `reforge-catalog-test` branch, served from raw.githubusercontent.com). Never set it for the live build.

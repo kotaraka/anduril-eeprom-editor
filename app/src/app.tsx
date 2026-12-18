@@ -25,7 +25,7 @@ import { HowTip, setUiCommands, uiCommandsOn } from './howtip';
 import { howTo } from './core/howto';
 import { TabIcon } from './icons';
 import { forgetInterrupted, interruptedFor, interruptedTarget, loadInterrupted, rememberInterrupted, runsOld, runsTarget, type Interrupted } from './core/interrupted';
-import { firmwareIndex, isLoneoceans, lightBuild, planDefaultsUpdate, planLoUpdate, planUpdate, type FirmwareIndex, type LoMirror, type UpdatePlan } from './core/update';
+import { firmwareIndex, isLoneoceans, lightBuild, planDefaultsUpdate, planLoUpdate, planUpdate, updateChoices, type FirmwareIndex, type LoMirror, type UpdatePlan } from './core/update';
 
 // Phone file pickers grey out files whose extension they have no type for
 // (.hex, .eep, .prst), with an accept list and with showOpenFilePicker (Chrome
@@ -874,6 +874,13 @@ function NewDoc(p: { maps: MapFile; onCancel: () => void; onCreate: (b: Build) =
   const [model, setModel] = useState<string | null>(null);
   const t = rel.targets.find((x) => x.model === model) ?? null;
   const b = t ? makeBuild(p.maps, rel, t) : null;
+  // releases Automatic Firmware Update can flash (needs the online catalog; offline, nothing is marked)
+  const [flashable, setFlashable] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    let live = true;
+    loadFirmwareIndex().then((fw) => { if (live) setFlashable(new Set(updateChoices(p.maps, fw).map((r) => r.ref))); }, () => {});
+    return () => { live = false; };
+  }, []);
   return (
     <div class="page center">
       <div class="dialog wide">
@@ -881,9 +888,11 @@ function NewDoc(p: { maps: MapFile; onCancel: () => void; onCreate: (b: Build) =
         <p class="dim">All settings start at the chosen build's defaults.</p>
         <label class="stack">
           <span class="sub">1. Official ToyKeeper Anduril release</span>
-          <select value={ref} onChange={(e) => setRef((e.target as HTMLSelectElement).value)}>
-            {p.maps.releases.map((r) => <option key={r.ref} value={r.ref}>{relLabel(r)}</option>)}
+          <select value={ref} class={flashable.has(ref) ? 'fwrel' : undefined} onChange={(e) => setRef((e.target as HTMLSelectElement).value)}>
+            {p.maps.releases.map((r) => <option key={r.ref} value={r.ref} class={flashable.has(r.ref) ? 'fwrel' : 'nofw'}>{relLabel(r)}</option>)}
           </select>
+          {flashable.size > 0 && <span class="dim small"><span class="fwswatch" /> Yellow: Automatic Firmware Update can also
+            flash this release to a light.</span>}
           {rel.unofficial && <span class="dim small">Unofficial fork by loneoceans (commit {rel.commit}, {rel.date}): only the Hank and FireFlies lights with Lume drivers.</span>}
         </label>
         <span class="sub">2. Light (build target)</span>
@@ -1228,6 +1237,8 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   // a light whose saved settings fit no map: offered the newest firmware with its defaults (firmware only)
   const [dflt, setDflt] = useState<{ r: LightRead; to: Build; source: { build: string; model: string }; why: string } | null>(null);
   const [mirror, setMirror] = useState<{ base: string; mirror: LoMirror } | null>(null);
+  // the ToyKeeper release every light of this session is updated to: '' = the newest (each light's newest with firmware)
+  const [toRef, setToRef] = useState('');
   const [err, setErr] = useState('');
   const [log, setLog] = useState<UpdateRow[]>([]);
   const [addDb, setAddDb] = useState(true);
@@ -1292,7 +1303,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     const e = serial ? findLight(p.db, serial) : null;
     const home = e && entryHome(p.maps, e);
     const fallback = home && e ? { build: home, settings: e.settings } : undefined;
-    const plan = planUpdate(p.maps, r, fw, fallback);
+    const plan = planUpdate(p.maps, r, fw, fallback, undefined, toRef || undefined);
     // a light that runs Loneoceans firmware can also stay on it: his newest published firmware, mirrored by Reforge
     const lb = lightBuild(p.maps, r);
     const lo = mirror && lb.ok && isLoneoceans(lb.from) && mirror.mirror.firmware.some((f) => f.model === r.model)
@@ -1308,7 +1319,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
       const choices = mapChoices(p.maps, r);
       for (let i = 0; i < choices.length; i++) {
         const c = choices[i].build;
-        const pp = planUpdate(p.maps, r, fw, fallback, { ref: c.release.ref, model: c.target.model });
+        const pp = planUpdate(p.maps, r, fw, fallback, { ref: c.release.ref, model: c.target.model }, toRef || undefined);
         if (!pp.ok) continue;
         setCur({ r, plan: pp, tk: pp, tkNote: '', lo: null, loNote: '', pick: { choices, i, err: '', fallback } });
         setChoice('tk');
@@ -1318,7 +1329,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     }
     // nothing fits its saved settings: offer the firmware alone, the light starting on the new firmware's defaults
     if (!plan.ok && !lb.ok && (() => { const id = identify(p.maps, r); return !id.release || (!id.exact && !id.bad); })()) {
-      const d = planDefaultsUpdate(p.maps, r, fw);
+      const d = planDefaultsUpdate(p.maps, r, fw, toRef || undefined);
       if (d.ok) { setDflt({ r, to: d.to, source: d.source, why: plan.reason }); setErr(''); setStep('defaults'); return; }
     }
     if (!plan.ok) {
@@ -1330,7 +1341,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     if (plan.upToDate) {
       if (storeOk(r)) p.onStore(entryFor(plan.to, plan.settings, serial!, e?.nickname));
       add({ light: lightName(r, plan), serial, from: relShort(plan.from.release), to: relShort(plan.to.release), status: 'current',
-        note: 'Already on the newest official release; nothing flashed.' + (storeOk(r) ? ' Kept in the database.' : '') });
+        note: (toRef && plan.to.release.ref === toRef ? `Already on ${toRef}, the chosen release; nothing flashed.` : 'Already on the newest official release; nothing flashed.') + (storeOk(r) ? ' Kept in the database.' : '') });
       setStep('idle');
       return;
     }
@@ -1472,7 +1483,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
         <h1>Automatic Firmware Update</h1>
         <p class="mobilenote">{PHONE ? 'On Android, use Chrome with a CH340-based UPDI adapter (USB ID 1A86:7523) on a USB OTG cable.' : 'Chrome for Android is supported.'}</p>
         <p class="dim">Connect a light and press <b>Update this light</b>. Reforge reads it, picks ToyKeeper's newest official release
-          for it and carries its settings over to that release, calibration included; settings new in that release start at their
+          for it, or the release chosen under <b>Update to</b>, and carries its settings over to that release, calibration included; settings new in that release start at their
           defaults. A light that runs Loneoceans firmware can instead stay on Loneoceans: his newest published firmware for it,
           which Reforge keeps a copy of. The flasher then asks once: press its <b>flash</b> key, and it flashes the firmware, writes the settings and checks
           both. Then connect the next light and press <b>Update this light</b> again.</p>
@@ -1488,7 +1499,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
             {cur.lo && <p>This light runs Loneoceans firmware. It can move to ToyKeeper's newest official release, or stay on Loneoceans
               with his newest published firmware for it.</p>}
             {cur.lo && (
-              <label class="inline gap fwchoice">Continue with latest
+              <label class="inline gap fwchoice">{toRef ? 'Continue with' : 'Continue with latest'}
                 <select value={choice} onChange={(e) => {
                   const c = (e.target as HTMLSelectElement).value as 'tk' | 'lo';
                   setChoice(c); setCur({ ...cur, plan: c === 'lo' ? cur.lo! : cur.tk! });
@@ -1497,13 +1508,13 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
                   <option value="lo">Loneoceans ({cur.lo.loneoceans!.published}{cur.lo.upToDate ? ', already on it' : ''})</option>
                 </select></label>
             )}
-            {choice === 'tk' && !cur.lo && plan.confirm.map((c) => <p key={c}>{c}</p>)}
+            {choice === 'tk' && (!cur.lo || !!toRef) && plan.confirm.map((c) => <p key={c} class={/downgrade/i.test(c) ? 'warn' : undefined}>{c}</p>)}
             {cur.pick && (
               <label class="inline gap fwchoice">Read the light's settings with
                 <select value={cur.pick.i} onChange={(e) => {
                   const i = +(e.target as HTMLSelectElement).value;
                   const c = cur.pick!.choices[i].build;
-                  const pp = planUpdate(p.maps, cur.r, fw!, cur.pick!.fallback, { ref: c.release.ref, model: c.target.model });
+                  const pp = planUpdate(p.maps, cur.r, fw!, cur.pick!.fallback, { ref: c.release.ref, model: c.target.model }, toRef || undefined);
                   setCur(pp.ok ? { ...cur, plan: pp, tk: pp, pick: { ...cur.pick!, i, err: '' } }
                     : { ...cur, pick: { ...cur.pick!, i, err: pp.reason } });
                 }}>
@@ -1518,10 +1529,19 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
               : <p>Loneoceans: Reforge flashes his newest published firmware for this light (build {plan.loneoceans.version.slice(2)}, published {plan.loneoceans.published}),
                   a copy Reforge keeps of the file on his page, and carries the settings over.</p>)}
             {cur.loNote && <p class="dim small">Loneoceans firmware is not offered: {cur.loNote}</p>}
-            {plan.losses.length > 0 && <>
-              <p>These settings could not be carried over as they were; the new release's defaults are used for them:</p>
-              <ul class="small">{plan.losses.map((l) => <li key={l.key + l.message}>{l.message}</li>)}</ul>
-            </>}
+            {(() => {
+              // settings the target release doesn't have at all (a downgrade, or another light's release) are dropped
+              const gone = plan.losses.filter((l) => l.message === 'setting does not exist in this build');
+              const rest = plan.losses.filter((l) => !gone.includes(l));
+              const name = (k: string) => metaFor(k)?.label ?? k;
+              return <>
+                {gone.length > 0 && <p>Not in {toText(plan)}, so dropped: {gone.map((l) => name(l.key)).join(', ')}.</p>}
+                {rest.length > 0 && <>
+                  <p>These settings could not be carried over as they were; the new release's defaults are used for them:</p>
+                  <ul class="small">{rest.map((l) => <li key={l.key + l.message}>{name(l.key)}: {l.message}</li>)}</ul>
+                </>}
+              </>;
+            })()}
             <div class="inline gap">
               <button class="btn primary" disabled={!!cur.pick?.err} onClick={() => {
                 if (!plan.upToDate) { void flash(cur.r, plan); return; }
@@ -1577,6 +1597,18 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
           </div>
         )}
 
+        {fw && (() => {
+          const rels = updateChoices(p.maps, fw);
+          return rels.length > 1 && (
+            <label class="inline gap fwchoice fwto">Update to
+              <select value={toRef} disabled={busy || step !== 'idle'} onChange={(e) => setToRef((e.target as HTMLSelectElement).value)}>
+                <option value="">Latest ({relShort(rels[0])})</option>
+                {rels.slice(1).map((r) => <option key={r.ref} value={r.ref}>{relShort(r)}</option>)}
+              </select>
+              {toRef && <span class="dim small fwtonote">Every light of this session goes to {toRef}, a downgrade for lights on a newer
+                release (each one asks first). A light whose model {toRef} doesn't have goes to its newest release.</span>}
+            </label>);
+        })()}
         <div class="inline gap wrap fwactions">
           <button class="btn primary" disabled={!fw || !ready || busy || step === 'review' || step === 'failed' || step === 'finish' || step === 'defaults'} onClick={update}>
             {step === 'reading' ? 'Reading…' : step === 'flashing' ? 'Flashing…' : 'Update this light'}</button>

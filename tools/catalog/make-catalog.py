@@ -102,6 +102,8 @@ def check(maps, upstream):
             continue
         _, mine = release_of(maps, ours[tag])
         ldir = os.path.join(upstream, 'releases', tag, 'layouts')
+        if not os.path.isdir(ldir):   # firmware ingested without layouts: filled from our maps (fill_layouts)
+            continue
         for fn in sorted(os.listdir(ldir)):
             theirs = json.load(open(os.path.join(ldir, fn)))
             if theirs.get('combined'):
@@ -137,6 +139,35 @@ def history_releases(maps, path):
     return out
 
 
+def fill_layouts(maps, out):
+    """Releases with firmware but without layouts (ingested with --no-layouts, e.g. older releases added for
+    Reforge): give each entry its layout from our maps, which rebuild upstream's layouts identically (--check)."""
+    ours = {r['ref']: r for r in maps['releases']}
+    filled = []
+    for tag in sorted(os.listdir(os.path.join(out, 'releases'))):
+        mpath = os.path.join(out, 'releases', tag, 'manifest.json')
+        if tag not in ours or not os.path.exists(mpath):
+            continue
+        manifest = json.load(open(mpath))
+        missing = [e for e in manifest['entries'] if not e.get('layout')]
+        if not missing:
+            continue
+        _, mine = release_of(maps, ours[tag])
+        ldir = os.path.join(out, 'releases', tag, 'layouts')
+        os.makedirs(ldir, exist_ok=True)
+        n = 0
+        for e in missing:
+            l = mine.get(e['name'])
+            if not l:
+                continue
+            json.dump(l, open(os.path.join(ldir, f"{e['name']}.json"), 'w'))
+            e['layout'] = f"layouts/{e['name']}.json"
+            n += 1
+        json.dump(manifest, open(mpath, 'w'), indent=1)
+        filled.append(f'{tag} ({n} of {len(missing)})')
+    return filled
+
+
 def main():
     upstream, maps_path, out = sys.argv[1:4]
     maps = json.load(open(maps_path))
@@ -148,6 +179,9 @@ def main():
     if os.path.exists(out):
         shutil.rmtree(out)
     shutil.copytree(upstream, out, ignore=shutil.ignore_patterns('img', 'favicon.svg'))
+    filled = fill_layouts(maps, out)
+    if filled:
+        print('layouts from our maps for:', ', '.join(filled))
     lindex = json.load(open(os.path.join(out, 'layout-releases.json')))
     have = {r['tag'] for r in json.load(open(os.path.join(out, 'releases.json')))['releases']}
     have |= {r['tag'] for r in lindex['releases']}

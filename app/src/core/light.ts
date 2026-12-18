@@ -20,6 +20,9 @@ export const SITE_URL = 'https://reforge.kotarak.net/';
  * where a relative address can't be resolved at all.
  */
 export function catalogBase(): string {
+  // test builds only (VITE_TEST_CATALOG): a catalog not on the live site yet
+  const test = import.meta.env.VITE_TEST_CATALOG as string | undefined;
+  if (test) return test;
   return /^https?:$/.test(location.protocol) ? new URL('catalog/', location.href).href : SITE_URL + 'catalog/';
 }
 

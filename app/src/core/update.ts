@@ -4,7 +4,7 @@
 
 import {
   configFromImage, decodeConfig, defaultSettings, imageFromSettings, makeBuild, relShort,
-  type Build, type MapFile, type Settings,
+  type Build, type MapFile, type Release, type Settings,
 } from './maps';
 import { freshSettings, fromSemantic, toSemantic, validate, type Fresh, type Loss } from './catalog';
 import { commitOf, identify, layoutAgrees, mapChoices, segmentHex, type BadValue, type LightRead, type MapChoice } from './light';
@@ -28,11 +28,26 @@ export function firmwareIndex(manifests: { tag: string; entries?: { modelNumber?
  * never a fork) that has the light in the maps and its firmware in the catalog. Newer official
  * releases whose firmware hasn't reached the catalog yet are passed over.
  */
-export function updateTarget(maps: MapFile, model: string, fw: FirmwareIndex): Build | null {
+export function updateTarget(maps: MapFile, model: string, fw: FirmwareIndex, toRef?: string): Build | null {
   // maps.releases: official newest first, then unreleased (trunk), then forks
-  const rel = maps.releases.find((r) => !r.unreleased && !r.unofficial
-    && r.targets.some((t) => t.model === model) && fw.has(r.ref, model));
-  return rel ? makeBuild(maps, rel, rel.targets.find((t) => t.model === model)!) : null;
+  const rel = (toRef ? maps.releases.find((r) => r.ref === toRef) : undefined)
+    ?? maps.releases.find((r) => !r.unreleased && !r.unofficial && r.targets.some((t) => t.model === model) && fw.has(r.ref, model));
+  if (!rel || rel.unreleased || rel.unofficial || !fw.has(rel.ref, model)) return null;
+  const t = rel.targets.find((x) => x.model === model);
+  return t ? makeBuild(maps, rel, t) : null;
+}
+
+/** The first release Automatic Firmware Update offers as a choice (older ones are not offered). */
+export const OLDEST_CHOICE = '2025-01-01';
+
+/**
+ * The official ToyKeeper releases Automatic Firmware Update can update to (newest first): those since
+ * OLDEST_CHOICE whose firmware is in the catalog, for any model. A light whose model a chosen release
+ * lacks is updated to the newest release instead (see planUpdate).
+ */
+export function updateChoices(maps: MapFile, fw: FirmwareIndex): Release[] {
+  return maps.releases.filter((r) => !r.unreleased && !r.unofficial && r.date >= OLDEST_CHOICE
+    && r.targets.some((t) => fw.has(r.ref, t.model)));
 }
 
 export type UpdatePlan =
@@ -114,19 +129,27 @@ function carry(r: LightRead, from: Build, to: Build, fallback?: { build: Build; 
  * else `to`'s defaults.
  */
 export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
-                           fallback?: { build: Build; settings: Settings }, pick?: { ref: string; model: string }): UpdatePlan {
+                           fallback?: { build: Build; settings: Settings }, pick?: { ref: string; model: string },
+                           toRef?: string): UpdatePlan {
   const lb = lightBuild(maps, r, pick);
   if (!lb.ok) return lb;
   const { from, bad } = lb;
   const model = r.model!;
-  const to = updateTarget(maps, model, fw);
+  // the chosen release, else (none chosen, or it has no firmware for this model) the newest
+  const chosen = toRef ? updateTarget(maps, model, fw, toRef) : null;
+  const to = chosen ?? updateTarget(maps, model, fw);
   if (!to) return { ok: false, reason: `No official ToyKeeper release in Reforge's catalog has firmware for model ${model}.` };
 
   const official = !from.release.unofficial && !from.release.unreleased;
-  // never downgrade an official release (the catalog's firmware can lag behind the maps)
-  if (official && from.release.date > to.release.date)
-    return { ok: false, reason: `The light already runs ${relShort(from.release)}, newer than ${relShort(to.release)}, the newest official firmware in Reforge's catalog.` };
   const confirm: string[] = [];
+  if (toRef && !chosen)
+    confirm.push(`${toRef} has no firmware for model ${model}, so this light is updated to the newest release, ${relShort(to.release)}.`);
+  // a downgrade only when the user chose the release; never by default (the catalog's firmware can lag behind the maps)
+  if (official && from.release.date > to.release.date) {
+    if (!chosen) return { ok: false, reason: `The light already runs ${relShort(from.release)}, newer than ${relShort(to.release)}, the newest official firmware in Reforge's catalog.` };
+    confirm.push(`This is a downgrade: the light runs ${relShort(from.release)}, newer than ${relShort(to.release)}. `
+      + `Its settings are carried back; any that ${relShort(to.release)} doesn't have are dropped.`);
+  }
   if (lb.picked)
     confirm.push(`Reforge has no ${r.build ?? ''} release for model ${model}, so this light's settings are read with the `
       + `${relShort(from.release)} map of model ${from.target.model} (${from.target.name})`
@@ -221,12 +244,12 @@ export function planLoUpdate(maps: MapFile, r: LightRead, mirror: LoMirror,
  * The flash's chip erase clears the EEPROM, so the light starts on the new firmware's defaults; its own
  * settings are not carried over (they stay in the backup ZIP). Only offered when the user confirms.
  */
-export function planDefaultsUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex)
+export function planDefaultsUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex, toRef?: string)
   : { ok: true; to: Build; source: { build: string; model: string } } | { ok: false; reason: string } {
   const model = r.model;
   if (!model) return { ok: false, reason: 'The light reports no model number.' };
   if (mapChoices(maps, r).length) return { ok: false, reason: 'A map fits this light\'s settings: they can be carried over.' };
-  const to = updateTarget(maps, model, fw);
+  const to = (toRef ? updateTarget(maps, model, fw, toRef) : null) ?? updateTarget(maps, model, fw);
   if (!to) return { ok: false, reason: `No official ToyKeeper release in Reforge's catalog has firmware for model ${model}.` };
   return { ok: true, to, source: { build: to.release.date, model } };
 }

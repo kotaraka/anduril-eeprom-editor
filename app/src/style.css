@@ -79,6 +79,10 @@ input[type=radio] { accent-color: var(--accent); }
 .lightrow:last-child { border-bottom: 0; }
 .lightrow.hank { background: #EEF7EC; }
 .lightrow.ffl { background: #EBF3FC; }
+/* releases Automatic Firmware Update can flash: pale yellow, same lightness as the light list's green and blue */
+select.fwrel, option.fwrel { background: #FBF5DD; }
+option.nofw { background: #fff; }
+.fwswatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: #FBF5DD; border: 1px solid #E6DCAF; vertical-align: -1px; }
 .lightrow.on { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
 .lname { font-weight: 500; overflow-wrap: anywhere; }
 .pad { padding: 12px; }
@@ -461,6 +465,8 @@ table.hex td.cust.chg { background: var(--accent-bg); }
 .fwcard .fwnet { font-size: inherit; color: var(--ink); }   /* the card's bold note, at body size */
 .fwchoice { margin: 0.4em 0; font-weight: 600; }
 .fwchoice select { font-weight: normal; }
+.fwto { margin-top: 12px; flex-wrap: wrap; }
+.fwtonote { font-weight: normal; flex-basis: 100%; }
 .dbabout { margin: 0; }
 .offlinerow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .howtip { position: fixed; z-index: 30; max-width: min(380px, calc(100vw - 16px)); background: #fff; color: var(--ink);
