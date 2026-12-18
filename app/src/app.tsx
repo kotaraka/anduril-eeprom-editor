@@ -21,6 +21,8 @@ import { DB_EXT, DbError, dbFileName, dbText, diffFromEntry, entryElsewhere, ent
   type DbLight, type LightDb } from './core/db';
 import { askFilePermission, canRemember, filePermission, forgetFile, rememberFile, rememberedFile, type RememberedFile } from './core/handle-store';
 import { FieldEditor, RampGroup } from './fields';
+import { HowTip } from './howtip';
+import { howTo } from './core/howto';
 import { TabIcon } from './icons';
 import { forgetInterrupted, interruptedFor, interruptedTarget, loadInterrupted, rememberInterrupted, runsOld, runsTarget, type Interrupted } from './core/interrupted';
 import { firmwareIndex, isLoneoceans, lightBuild, planLoUpdate, planUpdate, type FirmwareIndex, type LoMirror, type UpdatePlan } from './core/update';
@@ -2377,8 +2379,10 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
                     </div>
                     <div class="fctl">
                       {prob && <span class="bang" title={`Out of range: ${prob.message}. Change it to a valid value.`} aria-label="Needs a valid value">!</span>}
-                      <FieldEditor build={b} meta={m} raw={f.raw} value={doc.settings[f.key]} def={def[f.key]}
-                        all={doc.settings} set={(v) => set(f.key, v)} />
+                      <HowTip text={howTo(f.key, b)} class="howwrap">
+                        <FieldEditor build={b} meta={m} raw={f.raw} value={doc.settings[f.key]} def={def[f.key]}
+                          all={doc.settings} set={(v) => set(f.key, v)} />
+                      </HowTip>
                       {isChanged && <button class="reset" onClick={() => set(f.key, def[f.key])}>Reset</button>}
                     </div>
                   </div>

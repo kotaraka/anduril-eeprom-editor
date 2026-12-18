@@ -3,6 +3,8 @@ import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Build, Settings, Value } from './core/maps';
 import { TabIcon } from './icons';
+import { HowTip } from './howtip';
+import { rampHowTo } from './core/howto';
 import {
   AW2016_ROWS, COLOR_SWATCH, PATTERN_HELP, aux1Join, aux1Patterns, aux1Split,
   auxColors, auxPatterns, auxrgbJoin, auxrgbSplit, channels, d4kHueText, rampSize, stepLevels, strobesInOrder,
@@ -483,12 +485,17 @@ export function RampGroup(p: { build: Build; idx: number; all: Settings; def: Se
   const [showLevels, setShowLevels] = useState(false);
   return (
     <div class="grid3 rampgrid">
+      <HowTip text={rampHowTo(p.idx, 'floor', p.build)}>
       <label class="stack"><span class="sub">Floor <span class="dim">({dget('ramp_floors')})</span></span>
         <Num value={get('ramp_floors')} min={1} max={rs} label={`${label} floor`}
           changed={get('ramp_floors') !== dget('ramp_floors')} onInput={(n) => put('ramp_floors', n)} /></label>
+      </HowTip>
+      <HowTip text={rampHowTo(p.idx, 'ceiling', p.build)}>
       <label class="stack"><span class="sub">Ceiling <span class="dim">({dget('ramp_ceils')})</span></span>
         <Num value={get('ramp_ceils')} min={1} max={rs} label={`${label} ceiling`}
           changed={get('ramp_ceils') !== dget('ramp_ceils')} onInput={(n) => put('ramp_ceils', n)} /></label>
+      </HowTip>
+      <HowTip text={rampHowTo(p.idx, 'steps', p.build)}>
       {p.idx === 0 ? (
         <label class="stack"><span class="sub">Speed <span class="dim">({dget('ramp_stepss') === 1 ? 'full' : `1/${dget('ramp_stepss')}`})</span></span>
           <Sel value={get('ramp_stepss')} label="Smooth ramp speed" changed={get('ramp_stepss') !== dget('ramp_stepss')}
@@ -502,6 +509,7 @@ export function RampGroup(p: { build: Build; idx: number; all: Settings; def: Se
               {p.idx >= 1 && <button type="button" class="btn small" onClick={(e) => { e.preventDefault(); setShowLevels(true); }}><TabIcon id="info" cls="infoicon" />Ramp levels</button>}
             </span></label>
       )}
+      </HowTip>
       {showLevels && <StepLevelsDialog title={p.idx === 2 ? 'Simple UI ramp levels' : 'Stepped ramp levels'} floor={get('ramp_floors')} ceil={get('ramp_ceils')} steps={get('ramp_stepss')}
         onClose={() => setShowLevels(false)} />}
     </div>

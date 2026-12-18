@@ -463,3 +463,10 @@ table.hex td.cust.chg { background: var(--accent-bg); }
 .fwchoice select { font-weight: normal; }
 .dbabout { margin: 0; }
 .offlinerow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.howtip { position: fixed; z-index: 30; max-width: min(380px, calc(100vw - 16px)); background: #fff; color: var(--ink);
+  border: 1px solid var(--line); border-radius: 12px; padding: 10px 13px; box-shadow: 0 6px 20px rgba(28, 27, 25, .14);
+  font-size: 13px; line-height: 1.45; white-space: pre-line; pointer-events: none; }
+.howtip.above { transform: translateY(-100%); }
+.howtiphead { font-size: 11.5px; font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 3px; }
+.howtipnote { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line2); color: var(--ink2); font-size: 12px; }
+.howwrap { min-width: 0; max-width: 100%; }
