@@ -2322,9 +2322,10 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
               <div class="rawline"><span class="rawchanged">changed from default</span>
                 <span class="badge" title="settings changed from default, all tabs">{total}</span></div>
               <label class="uicmds" title="Resting the mouse on a setting shows how to set it with the light's button">
-                <input type="checkbox" checked={uiCmds} onChange={(e) => {
+                <span>Show UI Commands</span>
+                <span class="uicmdbox"><input type="checkbox" checked={uiCmds} onChange={(e) => {
                   const on = (e.target as HTMLInputElement).checked; setUiCommands(on); setUiCmds(on);
-                }} />Show UI Commands</label>
+                }} /></span></label>
               </>
             );
           })()}
