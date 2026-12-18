@@ -215,3 +215,18 @@ export function planLoUpdate(maps: MapFile, r: LightRead, mirror: LoMirror,
     loneoceans: f,
   };
 }
+
+/**
+ * Updating a light whose saved settings fit none of Reforge's maps (mapChoices() is empty): firmware only.
+ * The flash's chip erase clears the EEPROM, so the light starts on the new firmware's defaults; its own
+ * settings are not carried over (they stay in the backup ZIP). Only offered when the user confirms.
+ */
+export function planDefaultsUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex)
+  : { ok: true; to: Build; source: { build: string; model: string } } | { ok: false; reason: string } {
+  const model = r.model;
+  if (!model) return { ok: false, reason: 'The light reports no model number.' };
+  if (mapChoices(maps, r).length) return { ok: false, reason: 'A map fits this light\'s settings: they can be carried over.' };
+  const to = updateTarget(maps, model, fw);
+  if (!to) return { ok: false, reason: `No official ToyKeeper release in Reforge's catalog has firmware for model ${model}.` };
+  return { ok: true, to, source: { build: to.release.date, model } };
+}

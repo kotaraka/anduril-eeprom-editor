@@ -371,6 +371,10 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 - `planUpdate(..., pick)` reads the light with the picked map (only one `mapChoices()` offers) and
   carries the settings to the newest release of the light's own model; a confirm line says which map.
   The review shows "Read the light's settings with [map]"; changing it re-plans.
+- No map fits (`mapChoices()` empty): `planDefaultsUpdate()` offers the firmware alone. The review warns the
+  settings will be lost; "Update with default settings" calls `flash()` without `eeprom` (the chip erase
+  clears the EEPROM, the light starts on the new firmware's defaults); the backup ZIP keeps the old ones.
+  Read from light's "No release layout fits" box points to it when the file came from a light.
 - Tests: `tests/mapchoice.test.ts` (that light's EEPROM).
 
 ## Anduril UI commands on hover (2.1.5)

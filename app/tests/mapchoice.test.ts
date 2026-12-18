@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { configFromImage, decodeConfig, findBuild, type Build, type MapFile } from '../src/core/maps';
 import { identify, mapChoices, type LightRead } from '../src/core/light';
-import { planUpdate } from '../src/core/update';
+import { planDefaultsUpdate, planUpdate } from '../src/core/update';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
 const flasherLayout = (b: Build) => ({
@@ -60,5 +60,15 @@ describe('a light whose model has no release at its build date', () => {
     const c = mapChoices(maps, light({ layout: null }));
     expect(c.length).toBeGreaterThan(0);
     expect(c[0].build.release.ref).toBe('r2025-07-07');
+  });
+  it('with settings that fit no map, offers the firmware alone with its defaults', () => {
+    const bad = light({ layout: null, eeprom: new Uint8Array(256).fill(0xee).fill(0xa5, 0, 1) });
+    expect(mapChoices(maps, bad)).toEqual([]);
+    const d = planDefaultsUpdate(maps, bad, all);
+    if (!d.ok) throw new Error(d.reason);
+    expect(d.to.target.model).toBe('0162');
+    expect(d.source.model).toBe('0162');
+    // never when a map fits: then the settings are carried over
+    expect(planDefaultsUpdate(maps, light(), all).ok).toBe(false);
   });
 });

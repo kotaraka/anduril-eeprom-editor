@@ -25,7 +25,7 @@ import { HowTip, setUiCommands, uiCommandsOn } from './howtip';
 import { howTo } from './core/howto';
 import { TabIcon } from './icons';
 import { forgetInterrupted, interruptedFor, interruptedTarget, loadInterrupted, rememberInterrupted, runsOld, runsTarget, type Interrupted } from './core/interrupted';
-import { firmwareIndex, isLoneoceans, lightBuild, planLoUpdate, planUpdate, type FirmwareIndex, type LoMirror, type UpdatePlan } from './core/update';
+import { firmwareIndex, isLoneoceans, lightBuild, planDefaultsUpdate, planLoUpdate, planUpdate, type FirmwareIndex, type LoMirror, type UpdatePlan } from './core/update';
 
 // Phone file pickers grey out files whose extension they have no type for
 // (.hex, .eep, .prst), with an accept list and with showOpenFilePicker (Chrome
@@ -469,7 +469,7 @@ export function App() {
       {screen.id === 'new' && <NewDoc maps={maps} onCancel={() => setScreen({ id: 'start' })}
         onCreate={(b) => openDoc({ build: b, settings: defaultSettings(b), image: null,
           fileName: `${b.target.name}-${b.release.ref}.eep.hex`, recordLength: 32 })} />}
-      {screen.id === 'pick' && <PickBuild maps={maps} img={screen.img} fileName={screen.fileName} preset={screen.preset}
+      {screen.id === 'pick' && <PickBuild maps={maps} img={screen.img} fileName={screen.fileName} preset={screen.preset} fromLight={!!screen.light}
         onCancel={() => setScreen({ id: 'start' })}
         onOpen={(b, up, exact, sel) => openPicked(b, up, exact, sel, screen.img, screen.fileName, screen.recordLength, screen.light)} />}
       {screen.id === 'light' && <ReadLight maps={maps} db={db?.data ?? null} onCancel={() => setScreen({ id: 'start' })}
@@ -1216,7 +1216,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   const { ready, loadErr } = useLightWidget(box);
   const [fw, setFw] = useState<FirmwareIndex | null>(null);
   const [fwErr, setFwErr] = useState('');
-  const [step, setStep] = useState<'idle' | 'reading' | 'review' | 'flashing' | 'failed' | 'finish'>('idle');
+  const [step, setStep] = useState<'idle' | 'reading' | 'review' | 'flashing' | 'failed' | 'finish' | 'defaults'>('idle');
   // the light being updated: its ToyKeeper plan and, for a Loneoceans light, the Loneoceans one; `choice` is the one to flash
   // pick: the maps offered for a light whose model has no release at its build date, the one in use, and the planner's inputs
   type Pick = { choices: MapChoice[]; i: number; err: string; fallback?: { build: Build; settings: Settings } };
@@ -1225,6 +1225,8 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   // updates that failed part-way (kept across reloads), and the one being finished
   const [interrupted, setInterrupted] = useState<Interrupted[]>(loadInterrupted);
   const [fin, setFin] = useState<{ r: LightRead; x: Interrupted } | null>(null);
+  // a light whose saved settings fit no map: offered the newest firmware with its defaults (firmware only)
+  const [dflt, setDflt] = useState<{ r: LightRead; to: Build; source: { build: string; model: string }; why: string } | null>(null);
   const [mirror, setMirror] = useState<{ base: string; mirror: LoMirror } | null>(null);
   const [err, setErr] = useState('');
   const [log, setLog] = useState<UpdateRow[]>([]);
@@ -1314,6 +1316,11 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
         return;
       }
     }
+    // nothing fits its saved settings: offer the firmware alone, the light starting on the new firmware's defaults
+    if (!plan.ok && !lb.ok && (() => { const id = identify(p.maps, r); return !id.release || (!id.exact && !id.bad); })()) {
+      const d = planDefaultsUpdate(p.maps, r, fw);
+      if (d.ok) { setDflt({ r, to: d.to, source: d.source, why: plan.reason }); setErr(''); setStep('defaults'); return; }
+    }
     if (!plan.ok) {
       add({ light: r.name ?? r.model ?? 'light', serial, from: buildText(r.build), to: '', status: 'skipped',
         note: plan.reason + (lo && !lo.ok ? ` Loneoceans: ${lo.reason}` : '') });
@@ -1384,6 +1391,35 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     if (!cur) return;
     setErr(''); setStep('flashing');
     try { await lightElement().retry(); finish(cur.r, cur.plan); } catch (e) { failed(cur.r, cur.plan, e); }
+  };
+  /** Firmware only, for a light whose settings fit no map: it starts on the new firmware's defaults. */
+  const flashDefaults = async () => {
+    if (!dflt) return;
+    const { r, to, source } = dflt;
+    const serial = lightSerial(r);
+    const name = to.target.name;
+    setErr(''); setStep('flashing');
+    try {
+      await lightElement().flash({ source, hexMode: 'enforce', ...(serial ? { require: { serial } } : {}) });
+      const stored = storeOk(r);
+      if (stored) p.onStore(entryFor(to, defaultSettings(to), serial!, findLight(p.db, serial!)?.nickname));
+      add({ light: name, serial, from: buildText(r.build), to: relShort(to.release), status: 'updated',
+        note: 'Firmware only: its settings fit no map, so the light starts on the new firmware\'s defaults.'
+          + (stored ? ' Saved in the database.' : ''), backup: backup.current ?? undefined });
+      setDflt(null); setStep('idle');
+    } catch (e) {
+      const x = e as { code?: string; message?: string };
+      if (x.code === 'cancelled') { setStep('defaults'); return; }
+      add({ light: name, serial, from: buildText(r.build), to: relShort(to.release), status: 'failed',
+        note: (x.message || String(e)) + ' If the light stays dark, restore its backup ZIP on the flasher page.', backup: backup.current ?? undefined });
+      setDflt(null); setStep('idle');
+    }
+  };
+  const cancelDefaults = () => {
+    if (!dflt) return;
+    add({ light: dflt.to.target.name, serial: lightSerial(dflt.r), from: buildText(dflt.r.build), to: '', status: 'skipped',
+      note: 'Its settings fit no map; not updated.' });
+    setDflt(null); setStep('idle');
   };
   /** Finish an interrupted update: the light runs the new firmware, write the settings that were carried over. */
   const finishInterrupted = async () => {
@@ -1499,6 +1535,22 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
             </div>
           </div>
         )}
+        {step === 'defaults' && dflt && (
+          <div class="banner fwreview">
+            <b>{dflt.to.target.name}: {buildText(dflt.r.build)} → {relShort(dflt.to.release)}, with the default settings</b>
+            <p>Reforge doesn't know this light's firmware ({dflt.r.model} {buildText(dflt.r.build)}), and none of its maps fits the
+              light's saved settings, so they can't be carried over.</p>
+            <p class="warn"><b>The light's settings will be lost.</b> Reforge can still update it: it flashes {relShort(dflt.to.release)} for
+              model {dflt.r.model}, firmware only, and the light starts on that firmware's default settings. Set it up again afterwards,
+              or write saved settings from the database.</p>
+            <p class="small">The backup ZIP of this read keeps the old firmware and settings. Read from light can still open those
+              settings with a build you choose.</p>
+            <div class="inline gap">
+              <button class="btn primary" onClick={flashDefaults}>Update with default settings</button>
+              <button class="btn" onClick={cancelDefaults}>Cancel</button>
+            </div>
+          </div>
+        )}
         {step === 'finish' && fin && (
           <div class="banner fwreview">
             <b>{fin.x.name}: finish the interrupted update ({fin.x.from} → {fin.x.to})</b>
@@ -1526,7 +1578,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
         )}
 
         <div class="inline gap wrap fwactions">
-          <button class="btn primary" disabled={!fw || !ready || busy || step === 'review' || step === 'failed' || step === 'finish'} onClick={update}>
+          <button class="btn primary" disabled={!fw || !ready || busy || step === 'review' || step === 'failed' || step === 'finish' || step === 'defaults'} onClick={update}>
             {step === 'reading' ? 'Reading…' : step === 'flashing' ? 'Flashing…' : 'Update this light'}</button>
           <label class="check small"><input type="checkbox" checked={addDb && !!p.db} disabled={!p.db} onChange={(e) => setAddDb((e.target as HTMLInputElement).checked)} />
             {p.db ? `Keep each updated light in the database (${p.dbName ?? 'open database'})` : 'Open a database on the start page to keep updated lights in it'}</label>
@@ -1932,7 +1984,7 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
   );
 }
 
-function PickBuild(p: { maps: MapFile; img: Uint8Array; fileName: string; preset?: PickSel;
+function PickBuild(p: { maps: MapFile; img: Uint8Array; fileName: string; preset?: PickSel; fromLight?: boolean;
   onCancel: () => void; onOpen: (b: Build, upgradeTo: string | null, exactFit: boolean, sel: PickSel) => void }) {
   const cands = useMemo(() => candidatesFor(p.maps, p.img, (b, s) => countInvalid(b, s)), [p.img]);
   const good = cands.filter((c) => c.exact && c.invalid === 0);
@@ -2033,6 +2085,9 @@ function PickBuild(p: { maps: MapFile; img: Uint8Array; fileName: string; preset
           <div class="lossbox">
             <b>No release layout fits this file exactly.</b> It was probably written by a custom or unofficial build.
             {' '}The file uses {usedBytes} bytes of settings after the marker.
+            {p.fromLight && <div class="small" style={{ marginTop: '6px' }}>To bring this light to the newest firmware anyway,
+              {' '}<b>Automatic Firmware Update</b> can flash it with the new firmware's default settings (its current settings
+              {' '}are not carried over). You can still open them here first, with the build you choose.</div>}
             {near.length > 0 && <>
               <div class="small" style={{ margin: '8px 0 4px' }}>Closest builds (fewest values out of range):</div>
               <div class="stack" style={{ gap: '4px' }}>
