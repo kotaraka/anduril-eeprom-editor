@@ -10,7 +10,8 @@ Tags with releases (portable HTML attached): `v1.1` (before presets), `v1.2` (pr
 by meaning when only meanings differ), `v2.0` (light database), `v2.0.1` (Update DB after switching release, New Read), `v2.1.0` (maps for the 2023 releases
 before r2023-12-03, Hex Editor custom length, voltage correction steps per release, visit counter), `v2.1.1`
 (start page icons and label, model-first Save names, firmware .hex files refused on open), `v2.1.2` (renamed
-Kotarak's Anduril Config Reforge), `v2.1.3` (Automatic Firmware Update). 1.x is the line without the database.
+Kotarak's Anduril Config Reforge), `v2.1.3` (Automatic Firmware Update), `v2.1.4` (Loneoceans firmware choice, stray out-of-range values),
+`v2.1.5` (finishing interrupted updates). 1.x is the line without the database.
 
 ## Status (2026-12-12)
 
