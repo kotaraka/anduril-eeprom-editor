@@ -31,11 +31,11 @@ export function howTo(key: string, b: Build): string | null {
     case 'ramp_2c_style': return 'Ramp → 10H, item 4.\nNo clicks = ceiling only (no turbo).\n1C = in Ramp, a double-click goes to full power (turbo).\n2C = in Ramp, a double-click goes to the ceiling, or full power (turbo) if already at the ceiling.';
     case 'ramp_2c_style_simple': return 'From Advanced UI: Off → 10H, item 4.\nSame values as in Advanced UI (Ramp → 10H, item 4).';
     case 'simple_ui_active': return 'Off → 10C turns Simple UI on.\nIn Simple UI, Off → 10H turns it off.';
-    case 'dont_ramp_after_moon': return 'Ramp → 10H, item 3.\nNo clicks = Off → 1H ramps up after moon.\n1C = it stays at the floor.';
+    case 'dont_ramp_after_moon': return 'Ramp → 10H, item 3.\nNo clicks = Off → 1H ramps up after floor level.\n1C = it stays at the floor.';
     case 'smooth_steps_style': return 'Ramp → 10H, item 5.\nNo clicks = off, 1C = on.';
     case 'manual_memory': return 'Ramp → 10C saves the current level (and channel mode) as manual memory.\nRamp → 10H, item 1 (any value) turns it off: back to automatic memory.';
     case 'manual_memory_timer': return 'Ramp → 10H, item 2.\nClick N times for N minutes.\nNo clicks = always use the manual memory level.';
-    case 'jump_start_level': return 'Off → 9H (Misc config menu): the item after tint ramp style, if the light has one.\nClick N times for level N (usually 20–50).';
+    case 'jump_start_level': return 'Off → 9H (Misc config menu): 2nd item (after tint ramp style, if the light has one).\nClick N times for level N (usually 20–50).';
     // Channels & Tint
     case 'channel_mode': return '3C, in most modes: next channel mode.';
     case 'channel_modes_enabled': return 'Light on → 9H: release after the Nth blink for mode N.\n1C = enabled, no clicks = disabled.';
