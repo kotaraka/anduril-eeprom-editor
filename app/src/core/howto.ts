@@ -49,8 +49,8 @@ export function howTo(key: string, b: Build): string | null {
     case 'aux1_mode':
     case 'indicator_led_mode': return 'Off → 7C or Lockout → 7C: next button LED pattern.';
     case 'aux_while_on': return 'Battery check (Off → 3C) → 7H, item 5.\nNo clicks = none, 1C = single-color aux only,\n2C = RGB aux only, 3C = both.';
-    case 'aux_low_ramp_level': return 'Battery check (Off → 3C) → 7H, item 3.\nClick N times: low aux from ramp level N.\nNo clicks = never (255). Also sets POVD brightness.';
-    case 'aux_high_ramp_level': return 'Battery check (Off → 3C) → 7H, item 4.\nClick N times: high aux from ramp level N.\nNo clicks = never (255). Also sets POVD brightness.';
+    case 'aux_low_ramp_level': return 'Battery check (Off → 3C) → 7H, item 3.\nClick N times: low aux from ramp level N.\nNo clicks = never. Also sets POVD brightness.';
+    case 'aux_high_ramp_level': return 'Battery check (Off → 3C) → 7H, item 4.\nClick N times: high aux from ramp level N.\nNo clicks = never. Also sets POVD brightness.';
     case 'aw2016_level_lo': return 'Off → 7C to the "low" pattern, then Off → 8H.\nOnly lights with an aux RGB chip (2026 and later).';
     case 'aw2016_level_hi': return 'Off → 7C to the "high" pattern, then Off → 8H.\nOnly lights with an aux RGB chip (2026 and later).';
     case 'aw2016_level_on': return 'In an aux channel mode (in Ramp or a strobe) → 8H.\nOnly lights with an aux RGB chip.';
