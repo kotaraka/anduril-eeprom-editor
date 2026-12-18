@@ -604,6 +604,8 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
               title={p.db?.data.lights.length ? 'Read a light, find it in the database and write its stored settings to it'
                 : 'Open a database with at least one light first'}>Update EEPROM from DB</button>
           </div>
+          <p class="dim small dbabout">Keeps a copy of each light's settings, so you can restore them after a factory reset or a
+            firmware update, or write them to another light.</p>
           {p.dbMsg && <p class="error">{p.dbMsg}</p>}
         </section>
         <button class="card fwcard" onClick={p.onFwUpdate}>

@@ -461,3 +461,4 @@ table.hex td.cust.chg { background: var(--accent-bg); }
 .fwcard .fwnet { font-size: inherit; color: var(--ink); }   /* the card's bold note, at body size */
 .fwchoice { margin: 0.4em 0; font-weight: 600; }
 .fwchoice select { font-weight: normal; }
+.dbabout { margin: 0; }
