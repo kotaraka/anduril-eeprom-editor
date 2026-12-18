@@ -7,7 +7,7 @@ import {
   type Build, type MapFile, type Settings,
 } from './maps';
 import { freshSettings, fromSemantic, toSemantic, validate, type Fresh, type Loss } from './catalog';
-import { commitOf, identify, layoutAgrees, segmentHex, type BadValue, type LightRead } from './light';
+import { commitOf, identify, layoutAgrees, mapChoices, segmentHex, type BadValue, type LightRead, type MapChoice } from './light';
 
 /** Which firmware the widget's catalog can flash: model numbers by release tag. */
 export interface FirmwareIndex { has(ref: string, model: string): boolean }
@@ -62,7 +62,14 @@ export type UpdatePlan =
  * else `to`'s defaults.
  */
 /** The light's firmware, as far as an update needs it: its map, read exactly, or why not. */
-export function lightBuild(maps: MapFile, r: LightRead): { ok: true; from: Build; bad: BadValue[] } | { ok: false; reason: string } {
+export function lightBuild(maps: MapFile, r: LightRead, pick?: { ref: string; model: string })
+  : { ok: true; from: Build; bad: BadValue[]; picked?: MapChoice } | { ok: false; reason: string } {
+  // a map the user chose for a light whose firmware has no release for its model: only one mapChoices() offers
+  if (pick) {
+    const c = mapChoices(maps, r).find((x) => x.build.release.ref === pick.ref && x.build.target.model === pick.model);
+    if (!c) return { ok: false, reason: `The ${pick.ref} map of model ${pick.model} doesn't fit this light's settings.` };
+    return { ok: true, from: c.build, bad: [], picked: c };
+  }
   const model = r.model;
   if (!model) return { ok: false, reason: 'The light reports no model number, so Reforge cannot tell which firmware it runs.' };
   const id = identify(maps, r);
@@ -107,8 +114,8 @@ function carry(r: LightRead, from: Build, to: Build, fallback?: { build: Build; 
  * else `to`'s defaults.
  */
 export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
-                           fallback?: { build: Build; settings: Settings }): UpdatePlan {
-  const lb = lightBuild(maps, r);
+                           fallback?: { build: Build; settings: Settings }, pick?: { ref: string; model: string }): UpdatePlan {
+  const lb = lightBuild(maps, r, pick);
   if (!lb.ok) return lb;
   const { from, bad } = lb;
   const model = r.model!;
@@ -120,6 +127,11 @@ export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
   if (official && from.release.date > to.release.date)
     return { ok: false, reason: `The light already runs ${relShort(from.release)}, newer than ${relShort(to.release)}, the newest official firmware in Reforge's catalog.` };
   const confirm: string[] = [];
+  if (lb.picked)
+    confirm.push(`Reforge has no ${r.build ?? ''} release for model ${model}, so this light's settings are read with the `
+      + `${relShort(from.release)} map of model ${from.target.model} (${from.target.name})`
+      + (lb.picked.defaultsMatch ? ', whose default settings are the ones in this light\'s firmware.' : ', which fits the light\'s saved settings.')
+      + ' Choose another map below if you know better.');
   if (from.release.unofficial)
     confirm.push(`This light runs ${relShort(from.release)} firmware, not ToyKeeper's. The update replaces it with ToyKeeper's ${relShort(to.release)}: `
       + `its settings are carried over, but features only that firmware has go away.`);

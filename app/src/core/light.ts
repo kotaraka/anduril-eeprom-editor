@@ -35,6 +35,17 @@ export interface LightRead {
             defaults?: string } | null;  // defaults: the build's default settings as the widget found them in flash
   evidence: 'identical' | 'defaults' | null;
   catalogError: string | null;
+  backup?: { sections?: { flash?: { data?: Uint8Array } } };   // the widget's backup of the read (its flash, for mapChoices)
+}
+
+/** Whether `needle` appears exactly once in `hay`. */
+function onceIn(hay: Uint8Array, needle: Uint8Array): boolean {
+  let n = 0;
+  outer: for (let i = 0; i + needle.length <= hay.length; i++) {
+    for (let j = 0; j < needle.length; j++) if (hay[i + j] !== needle[j]) continue outer;
+    if (++n > 1) return false;
+  }
+  return n === 1;
 }
 
 export interface Identified {
@@ -138,6 +149,52 @@ export function nearestRelease(maps: MapFile, model: string, r: LightRead): Rele
     .filter((x) => !r.layout || layoutOf(maps, x, model, r) !== false)
     .sort((a, b) => a.date.localeCompare(b.date));
   return rels.find((x) => x.date >= d) ?? rels[rels.length - 1] ?? null;
+}
+
+/** A map a light's settings could be read with, when no release has its model at its build date. */
+export interface MapChoice {
+  build: Build;
+  defaultsMatch: boolean;   // its default settings are the ones the flasher found in the light's firmware
+  label: string;
+}
+
+/**
+ * Maps to read a light's settings with when Reforge has no release for its model at its build date
+ * (a development build, or a model added to the firmware before a release had it): official and
+ * development releases for the same chip whose layout the flasher's agrees with and whose layout the
+ * light's saved EEPROM fits exactly. Best first: the one whose defaults are in the light's firmware,
+ * then the light's own model from its build date on, then the build date's release, then by distance.
+ */
+export function mapChoices(maps: MapFile, r: LightRead): MapChoice[] {
+  const model = r.model;
+  if (!model) return [];
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(r.build ?? '') ? r.build! : null;
+  const fit = new Set(candidatesFor(maps, r.eeprom, countInvalid)
+    .filter((c) => c.exact && c.invalid === 0).map((c) => `${c.release.ref} ${c.target.model}`));
+  const want = r.layout?.defaults?.toLowerCase();
+  // the firmware's own defaults: as the flasher found them, else searched for in the flash it read
+  const flash = r.backup?.sections?.flash?.data;
+  const inFlash = (hex: string) => hex.length >= 16 && !!flash && onceIn(flash, new Uint8Array(hex.match(/../g)!.map((x) => parseInt(x, 16))));
+  const out: (MapChoice & { rank: number[] })[] = [];
+  for (const rel of maps.releases) {
+    if (rel.unofficial) continue;
+    for (const t of rel.targets) {
+      if (t.mcu !== r.mcu) continue;
+      const b = makeBuild(maps, rel, t);
+      if (r.layout && !layoutAgrees(b, r.layout)) continue;
+      const neverSaved = r.eeprom[b.base - 1] !== 0xa5;
+      const defaultsMatch = want ? t.defaults.toLowerCase() === want : inFlash(t.defaults);
+      // a light that never saved settings proves no layout: only its own model, or the firmware's own defaults
+      if (neverSaved ? !(t.model === model || defaultsMatch) : !fit.has(`${rel.ref} ${t.model}`)) continue;
+      const own = t.model === model;
+      const dist = date ? Math.abs(Date.parse(rel.date) - Date.parse(date)) / 864e5 : 0;
+      out.push({ build: b, defaultsMatch,
+        label: `${relShort(rel)} · ${t.model} ${t.name}${defaultsMatch ? ' (the defaults in this light\'s firmware)' : own ? '' : ' (same layout)'}`,
+        rank: [defaultsMatch ? 0 : 1, own && date && rel.date >= date ? 0 : 1, rel.date === date ? 0 : 1, own ? 0 : 1, dist] });
+    }
+  }
+  out.sort((a, b) => { for (let i = 0; i < a.rank.length; i++) if (a.rank[i] !== b.rank[i]) return a.rank[i] - b.rank[i]; return 0; });
+  return out.map(({ rank: _rank, ...c }) => c);
 }
 
 export function identify(maps: MapFile, r: LightRead): Identified {

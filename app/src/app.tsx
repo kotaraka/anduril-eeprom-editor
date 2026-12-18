@@ -10,7 +10,7 @@ import {
   CALIBRATION, PRESET_EXT, changedItems, makePreset, parsePreset, planPreset, presetFresh, presetItems, describeItem,
   type PresetFile,
 } from './core/preset';
-import { badText, SITE_URL, buildText, catalogBase, commitOf, identify, lightDefaults, lightSerial, loadWidget, planLightWrite, type EepromWriteResult, type Identified, type LightRead, type LightWritePlan } from './core/light';
+import { badText, SITE_URL, buildText, catalogBase, commitOf, identify, lightDefaults, lightSerial, loadWidget, mapChoices, planLightWrite, type EepromWriteResult, type MapChoice, type Identified, type LightRead, type LightWritePlan } from './core/light';
 import {
   RAMP_GROUPS, TABS, countInvalid, rampSize, describeValue, loadImage, tabRows, freshSettings, fromSemantic, meaningDiff, meaningSignature, metaFor, toSemantic, validate,
   type Fresh, type Loss, type TabId,
@@ -1218,7 +1218,9 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   const [fwErr, setFwErr] = useState('');
   const [step, setStep] = useState<'idle' | 'reading' | 'review' | 'flashing' | 'failed' | 'finish'>('idle');
   // the light being updated: its ToyKeeper plan and, for a Loneoceans light, the Loneoceans one; `choice` is the one to flash
-  const [cur, setCur] = useState<{ r: LightRead; plan: Planned; tk: Planned | null; tkNote: string; lo: Planned | null; loNote: string } | null>(null);
+  // pick: the maps offered for a light whose model has no release at its build date, the one in use, and the planner's inputs
+  type Pick = { choices: MapChoice[]; i: number; err: string; fallback?: { build: Build; settings: Settings } };
+  const [cur, setCur] = useState<{ r: LightRead; plan: Planned; tk: Planned | null; tkNote: string; lo: Planned | null; loNote: string; pick?: Pick } | null>(null);
   const [choice, setChoice] = useState<'tk' | 'lo'>('tk');
   // updates that failed part-way (kept across reloads), and the one being finished
   const [interrupted, setInterrupted] = useState<Interrupted[]>(loadInterrupted);
@@ -1249,7 +1251,9 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     return () => { live = false; el.keepBackup = null; };
   }, []);
 
-  const lightName = (r: LightRead, plan?: Planned) => plan?.from.target.name ?? r.name ?? r.model ?? 'light';
+  // a light read with another model's map is named by its own model (the target's)
+  const lightName = (r: LightRead, plan?: Planned) =>
+    (plan && plan.from.target.model !== r.model ? plan.to.target.name : plan?.from.target.name) ?? r.name ?? r.model ?? 'light';
   /** Where a plan goes, for the log: a release, or Loneoceans' published firmware. */
   const toText = (plan: Planned) => plan.loneoceans ? `Loneoceans ${plan.loneoceans.published}` : relShort(plan.to.release);
   const add = (row: UpdateRow) => setLog((l) => [...l, row]);
@@ -1296,6 +1300,19 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
       setChoice(plan.ok ? 'tk' : 'lo');
       setStep('review');
       return;
+    }
+    // no release has the light's model at its build date: offer the maps that fit its settings, best first
+    if (!plan.ok && !identify(p.maps, r).release) {
+      const choices = mapChoices(p.maps, r);
+      for (let i = 0; i < choices.length; i++) {
+        const c = choices[i].build;
+        const pp = planUpdate(p.maps, r, fw, fallback, { ref: c.release.ref, model: c.target.model });
+        if (!pp.ok) continue;
+        setCur({ r, plan: pp, tk: pp, tkNote: '', lo: null, loNote: '', pick: { choices, i, err: '', fallback } });
+        setChoice('tk');
+        setStep('review');
+        return;
+      }
     }
     if (!plan.ok) {
       add({ light: r.name ?? r.model ?? 'light', serial, from: buildText(r.build), to: '', status: 'skipped',
@@ -1445,6 +1462,19 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
                 </select></label>
             )}
             {choice === 'tk' && !cur.lo && plan.confirm.map((c) => <p key={c}>{c}</p>)}
+            {cur.pick && (
+              <label class="inline gap fwchoice">Read the light's settings with
+                <select value={cur.pick.i} onChange={(e) => {
+                  const i = +(e.target as HTMLSelectElement).value;
+                  const c = cur.pick!.choices[i].build;
+                  const pp = planUpdate(p.maps, cur.r, fw!, cur.pick!.fallback, { ref: c.release.ref, model: c.target.model });
+                  setCur(pp.ok ? { ...cur, plan: pp, tk: pp, pick: { ...cur.pick!, i, err: '' } }
+                    : { ...cur, pick: { ...cur.pick!, i, err: pp.reason } });
+                }}>
+                  {cur.pick.choices.map((c, i) => <option key={i} value={i}>{c.label}</option>)}
+                </select></label>
+            )}
+            {cur.pick?.err && <p class="error">{cur.pick.err}</p>}
             {choice === 'tk' && cur.lo && <p>ToyKeeper: its settings are carried over, but features only Loneoceans firmware has go away.</p>}
             {cur.lo && !cur.tk && <p class="dim small">ToyKeeper: {cur.tkNote}</p>}
             {choice === 'lo' && plan.loneoceans && (plan.upToDate
@@ -1457,7 +1487,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
               <ul class="small">{plan.losses.map((l) => <li key={l.key + l.message}>{l.message}</li>)}</ul>
             </>}
             <div class="inline gap">
-              <button class="btn primary" onClick={() => {
+              <button class="btn primary" disabled={!!cur.pick?.err} onClick={() => {
                 if (!plan.upToDate) { void flash(cur.r, plan); return; }
                 if (storeOk(cur.r)) p.onStore(entryFor(plan.to, plan.settings, lightSerial(cur.r)!, findLight(p.db, lightSerial(cur.r)!)?.nickname));
                 add({ light: lightName(cur.r, plan), serial: lightSerial(cur.r), from: relShort(plan.from.release), to: toText(plan), status: 'current',

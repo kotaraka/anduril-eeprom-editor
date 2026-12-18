@@ -356,6 +356,23 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   (on his 0461 file: Loneoceans is "already on it"; edit the test copy's `dist/loneoceans/index.json` to
   another version to see a Loneoceans flash; a wrong SHA-256 is refused before flashing).
 
+## Choosing the map for an unknown build (2.1.5)
+
+- A light whose model has no release at its build date (a development build, or a model added to the
+  firmware before any release had it) used to be skipped by Automatic Firmware Update. Reported
+  2026-12-18: a KR1AA (0162) on 2025-07-07+3; 0162 is first in r2026-08-11, whose 65-byte layout doesn't
+  fit the light (45 bytes, the 2025 layout). Its flash holds r2025-07-07 D3AA (0161) defaults exactly.
+- `mapChoices()` in `light.ts`: official and development maps for the same chip, whose layout the
+  flasher's agrees with (when it reports one) and the saved EEPROM fits exactly (a light that never
+  saved: only its own model or the firmware's defaults). Ranked: the map whose defaults are in the
+  light's firmware (as the flasher found them, else searched for once in the read's flash), the light's
+  own model from its build date on, the build date's release, then by date distance. General: no
+  model is special-cased.
+- `planUpdate(..., pick)` reads the light with the picked map (only one `mapChoices()` offers) and
+  carries the settings to the newest release of the light's own model; a confirm line says which map.
+  The review shows "Read the light's settings with [map]"; changing it re-plans.
+- Tests: `tests/mapchoice.test.ts` (that light's EEPROM).
+
 ## Anduril UI commands on hover (2.1.5)
 
 - `core/howto.ts`: for each setting, how to change it with the light's button, from ToyKeeper's manual
