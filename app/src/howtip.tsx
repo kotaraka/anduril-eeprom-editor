@@ -4,7 +4,16 @@ import type { ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { MENU_NOTE, usesMenu } from './core/howto';
 
-const DELAY = 350;   // ms the mouse rests before the popup shows
+const DELAY = 3500;   // ms the mouse rests before the popup shows
+
+/** The left menu's "Show UI Commands" switch, kept between visits (on at first). */
+const KEY = 'reforge.showUiCommands';
+let enabled = (() => { try { return localStorage.getItem(KEY) !== '0'; } catch { return true; } })();
+export const uiCommandsOn = () => enabled;
+export function setUiCommands(on: boolean) {
+  enabled = on;
+  try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* this visit only */ }
+}
 
 export function HowTip(p: { text: string | null; children: ComponentChildren; class?: string }) {
   const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null);
@@ -13,6 +22,7 @@ export function HowTip(p: { text: string | null; children: ComponentChildren; cl
   if (!p.text) return <div class={p.class}>{p.children}</div>;
   const show = () => {
     clearTimeout(timer.current);
+    if (!enabled) return;
     timer.current = window.setTimeout(() => {
       const r = box.current?.getBoundingClientRect();
       if (!r) return;

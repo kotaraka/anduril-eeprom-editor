@@ -21,7 +21,7 @@ import { DB_EXT, DbError, dbFileName, dbText, diffFromEntry, entryElsewhere, ent
   type DbLight, type LightDb } from './core/db';
 import { askFilePermission, canRemember, filePermission, forgetFile, rememberFile, rememberedFile, type RememberedFile } from './core/handle-store';
 import { FieldEditor, RampGroup } from './fields';
-import { HowTip } from './howtip';
+import { HowTip, setUiCommands, uiCommandsOn } from './howtip';
 import { howTo } from './core/howto';
 import { TabIcon } from './icons';
 import { forgetInterrupted, interruptedFor, interruptedTarget, loadInterrupted, rememberInterrupted, runsOld, runsTarget, type Interrupted } from './core/interrupted';
@@ -2141,6 +2141,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
     p.setDoc({ ...doc, settings: conv.settings, fresh: { ...conv.fresh }, marker: undefined });
   };
   const [tab, setTab] = useState<Tab>('ramp');
+  const [uiCmds, setUiCmds] = useState(uiCommandsOn);   // the hover popups with the light's button commands
   const [dialog, setDialog] = useState<'' | 'export' | 'switch' | 'presetSave' | 'write'>(p.switchTo ? 'switch' : '');
   const { preset } = p;
   const [applying, setApplying] = useState<'' | 'load' | 'again'>('');
@@ -2320,6 +2321,10 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
               {/* not part of the tab, so it isn't highlighted with it */}
               <div class="rawline"><span class="rawchanged">changed from default</span>
                 <span class="badge" title="settings changed from default, all tabs">{total}</span></div>
+              <label class="uicmds" title="Resting the mouse on a setting shows how to set it with the light's button">
+                <input type="checkbox" checked={uiCmds} onChange={(e) => {
+                  const on = (e.target as HTMLInputElement).checked; setUiCommands(on); setUiCmds(on);
+                }} />Show UI Commands</label>
               </>
             );
           })()}
