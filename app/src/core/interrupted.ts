@@ -18,6 +18,7 @@ export interface Interrupted {
   mcu: string | null;
   name: string;
   from: string;            // what the light ran before, for the log ("r2023-12-03")
+  fromRef?: string;        // that release in the maps
   to: string;              // where it was going, for the log ("r2026-12-11", "Loneoceans 2026-02-18")
   toRef: string;           // the target release in the maps
   lo?: LoFirmware;         // the target, when it was Loneoceans' published firmware
@@ -63,6 +64,13 @@ export function forgetInterrupted(list: Interrupted[], r: LightRead): Interrupte
 /** The map the settings were carried to. */
 export function interruptedTarget(maps: MapFile, x: Interrupted): Build | null {
   return x.lo ? loBuild(maps, x.lo) : findBuild(maps, x.toRef, x.model);
+}
+
+/** Whether the light still runs the firmware it had before the interrupted update (the flash never happened). */
+export function runsOld(maps: MapFile, r: LightRead, x: Interrupted): boolean {
+  if (r.model !== x.model || !x.fromRef) return false;
+  const lb = lightBuild(maps, r);
+  return lb.ok && lb.from.release.ref === x.fromRef && !runsTarget(maps, r, x);
 }
 
 /** Whether the light now runs the firmware the interrupted update flashed (so only its settings are missing). */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, imageFromSettings, type Build, type MapFile } from '../src/core/maps';
 import { type LightRead } from '../src/core/light';
-import { forgetInterrupted, interruptedFor, interruptedTarget, rememberInterrupted, runsTarget, type Interrupted } from '../src/core/interrupted';
+import { forgetInterrupted, interruptedFor, interruptedTarget, rememberInterrupted, runsOld, runsTarget, type Interrupted } from '../src/core/interrupted';
 import { planUpdate } from '../src/core/update';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
@@ -24,7 +24,7 @@ const S = 'AABBCCDDEEFF00112233';
 describe('interrupted updates', () => {
   const p = planUpdate(maps, light(older, S), { has: () => true });
   if (!p.ok) throw new Error(p.reason);
-  const x: Interrupted = { serial: S, model: '0211', mcu: older.target.mcu, name: 'x', from: older.release.ref, to: newest.release.ref,
+  const x: Interrupted = { serial: S, model: '0211', mcu: older.target.mcu, name: 'x', from: older.release.ref, fromRef: older.release.ref, to: newest.release.ref,
     toRef: p.to.release.ref, settings: { ...p.settings, ramp_style: 1 }, at: '2026-12-17T00:00:00Z' };
 
   it('are found again for the same light only', () => {
@@ -48,5 +48,9 @@ describe('interrupted updates', () => {
     expect(runsTarget(maps, light(newest, S), x)).toBe(true);
     expect(runsTarget(maps, light(older, S), x)).toBe(false);          // the flash never happened
     expect(interruptedTarget(maps, x)?.release.ref).toBe(newest.release.ref);
+    // dropped only when the old firmware is still there; unknown firmware (a cut-off flash) keeps it
+    expect(runsOld(maps, light(older, S), x)).toBe(true);
+    expect(runsOld(maps, light(newest, S), x)).toBe(false);
+    expect(runsOld(maps, { ...light(older, S), build: null, layout: null }, x)).toBe(false);
   });
 });

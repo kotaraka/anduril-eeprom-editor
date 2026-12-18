@@ -22,7 +22,7 @@ import { DB_EXT, DbError, dbFileName, dbText, diffFromEntry, entryElsewhere, ent
 import { askFilePermission, canRemember, filePermission, forgetFile, rememberFile, rememberedFile, type RememberedFile } from './core/handle-store';
 import { FieldEditor, RampGroup } from './fields';
 import { TabIcon } from './icons';
-import { forgetInterrupted, interruptedFor, interruptedTarget, loadInterrupted, rememberInterrupted, runsTarget, type Interrupted } from './core/interrupted';
+import { forgetInterrupted, interruptedFor, interruptedTarget, loadInterrupted, rememberInterrupted, runsOld, runsTarget, type Interrupted } from './core/interrupted';
 import { firmwareIndex, isLoneoceans, lightBuild, planLoUpdate, planUpdate, type FirmwareIndex, type LoMirror, type UpdatePlan } from './core/update';
 
 // Phone file pickers grey out files whose extension they have no type for
@@ -1272,7 +1272,9 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
       setStep('finish');
       return;
     }
-    if (x) setInterrupted((l) => forgetInterrupted(l, r));   // the firmware never changed: a normal update follows
+    // the old firmware is still there: the flash never happened, and a normal update follows. Any other firmware
+    // (a flash cut off part-way) keeps the record, for when the new firmware is on the light.
+    if (x && runsOld(p.maps, r, x)) setInterrupted((l) => forgetInterrupted(l, r));
     // a light that never saved settings takes its database entry, when the database knows it
     const e = serial ? findLight(p.db, serial) : null;
     const home = e && entryHome(p.maps, e);
@@ -1334,7 +1336,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     setErr(x.message || String(e));
     // remembered in case the firmware got flashed: the next update of this light then writes the settings
     if (r.model) setInterrupted((l) => rememberInterrupted(l, { serial: lightSerial(r), model: r.model!, mcu: r.mcu ?? null,
-      name: lightName(r, plan), from: relShort(plan.from.release), to: toText(plan), toRef: plan.to.release.ref,
+      name: lightName(r, plan), from: relShort(plan.from.release), fromRef: plan.from.release.ref, to: toText(plan), toRef: plan.to.release.ref,
       ...(plan.loneoceans ? { lo: plan.loneoceans } : {}), settings: plan.settings, at: new Date().toISOString() }));
     if (x.detail?.retry) { setStep('failed'); return; }   // the light is half-way: retry on the same light
     add({ light: lightName(r, plan), serial: lightSerial(r), from: relShort(plan.from.release), to: toText(plan), status: 'failed',
