@@ -50,8 +50,9 @@ and save them as an EEPROM `.hex` file ready to flash.
   after you confirm. A light running Loneoceans firmware gets a choice (new in 2.1.4):
   "Continue with latest" ToyKeeper (the default) or Loneoceans, which flashes his newest
   published firmware for that light. Reforge keeps its own copy of his published files,
-  refreshed daily from his page. Needs an internet connection: the firmware comes from
-  the site.
+  refreshed daily from his page. A light whose firmware Reforge recognises but which holds
+  a stray saved value out of range is updated too, with that value reset to its default
+  (2.1.4). Needs an internet connection: the firmware comes from the site.
 
 Everything runs in the browser. Files never leave the device.
 

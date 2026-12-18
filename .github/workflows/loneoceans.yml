@@ -10,9 +10,9 @@ on:
   schedule:
     - cron: '47 7 * * *'
   workflow_dispatch:
-  # also when the mirror itself changes (dev-2.1.4: to fill the mirror while it is built; drop before merging)
+  # also when the mirror itself changes
   push:
-    branches: [main, dev-2.1.4]
+    branches: [main]
     paths: ['tools/loneoceans/**', '.github/workflows/loneoceans.yml']
 
 permissions:
