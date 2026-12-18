@@ -26,9 +26,10 @@ const PATHS: Record<string, JSX.Element> = {
     <path d="M18.2 8.6l2.6-1.5M18.6 12h3M18.2 15.4l2.6 1.5" /><path d="M5 9.5V8h3v1.5" /></>,
   database: <><path d="M4 6c0-1.66 3.58-3 8-3s8 1.34 8 3-3.58 3-8 3-8-1.34-8-3z" /><path d="M4 6v12c0 1.66 3.58 3 8 3s8-1.34 8-3V6" />
     <path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" /></>,
-  // One-click firmware update: the flashlight with an up arrow
-  flashup: <><rect x="1.5" y="12.5" width="8" height="4.5" rx="1" /><path d="M9.5 12.5l2-2h1.2V19h-1.2l-2-2" />
-    <path d="M4.3 12.5v-1.3h2.4v1.3" /><path d="M18.5 20V5.5M14.8 9.2l3.7-3.7 3.7 3.7" /></>,
+  // Automatic Firmware Update: a microchip with a lightning bolt (the firmware being flashed)
+  flashup: <><rect x="6" y="6" width="12" height="12" rx="2" />
+    <path d="M9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5" />
+    <path d="M12.6 8.8l-2.4 3.4h3.6l-2.4 3.4" /></>,
   // load into the editor: an arrow down into a tray
   load: <><path d="M12 3.5v10.5" /><path d="M7.5 9.5L12 14l4.5-4.5" /><path d="M4 15v3.5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V15" /></>,
 };
