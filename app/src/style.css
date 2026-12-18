@@ -462,3 +462,4 @@ table.hex td.cust.chg { background: var(--accent-bg); }
 .fwchoice { margin: 0.4em 0; font-weight: 600; }
 .fwchoice select { font-weight: normal; }
 .dbabout { margin: 0; }
+.offlinerow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

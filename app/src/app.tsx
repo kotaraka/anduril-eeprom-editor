@@ -697,7 +697,10 @@ function StartFoot() {
     <div class="startfoot small">
       <div class="startbtns">
         <button class="btn small aboutbtn" onClick={() => setAbout(true)}>About</button>
-        {!__SINGLE__ && <a class="btn small" href={OFFLINE_ZIP} download={OFFLINE_ZIP}>Download offline version (ZIP{size && `, ${size}`})</a>}
+        {!__SINGLE__ && <div class="offlinerow">
+          <a class="btn small" href={OFFLINE_ZIP} download={OFFLINE_ZIP}>Download offline version (ZIP{size && `, ${size}`})</a>
+          <span class="dim">This file is updated periodically. Keep your local copy up to date as well.</span>
+        </div>}
       </div>
       {!__SINGLE__ && <p class="dim">One HTML file with all the maps inside. Unzip it and open it in Chrome or Edge: it works without
         internet, reading and writing lights included.</p>}
