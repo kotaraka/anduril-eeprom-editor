@@ -4,7 +4,7 @@ Working notes for picking the project up again: where things stand, how the
 pieces fit, the firmware details the UI depends on, and what is still open.
 
 Site: https://reforge.kotarak.net/ (custom domain; https://kotaraka.github.io/anduril-eeprom-editor/ redirects to it)  
-Version: 2.1.4 (`app/package.json`). The app shows it on the start screen.
+Version: 2.1.5 (`app/package.json`). The app shows it on the start screen.
 Tags with releases (portable HTML attached): `v1.1` (before presets), `v1.2` (presets), `v1.5` (read from light),
 `v1.6` (widget bundled from the fork, own catalog), `v1.7` (Reforge name, Android widget), `v1.7.1` (write converts
 by meaning when only meanings differ), `v2.0` (light database), `v2.0.1` (Update DB after switching release, New Read), `v2.1.0` (maps for the 2023 releases
@@ -354,6 +354,24 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 - Tests: `tests/update-lo.test.ts`. Fake-light run: `?fake=attiny1616&loneoceans&serial=0102030405060708090A`
   (on his 0461 file: Loneoceans is "already on it"; edit the test copy's `dist/loneoceans/index.json` to
   another version to see a Loneoceans flash; a wrong SHA-256 is refused before flashing).
+
+## Interrupted updates (2.1.5)
+
+- The widget keeps a failed flash for `retry()` in memory only; any other operation (a new read, Stop, the
+  panel's own buttons, a reload) drops it. A light whose new firmware was flashed but whose settings were not
+  written (connection lost while writing or verifying them) then read as "up to date" and kept the firmware's
+  defaults (reported 2026-12-17).
+- `core/interrupted.ts`: every failed `flash()` (not a cancel) remembers the light (serial, else model and
+  MCU), the target (release ref, or the Loneoceans file) and the carried-over settings, in localStorage
+  (`reforge.interruptedUpdates`, newest 20). A successful update forgets it.
+- The next "Update this light" of that light: if it runs the target (`runsTarget()`), the review offers
+  **Write settings** / Discard, and writes with `planLightWrite()` + `writeEeprom()` like the database write
+  (the widget writes nothing when the light already has the values; a blank EEPROM counts as the defaults).
+  A light without a serial gets a line that Reforge can't be sure it is the same light. If the light doesn't
+  run the target, the flash never happened: the record is dropped and a normal update follows.
+- Tests: `tests/interrupted.test.ts`. Fake-light runs need a connection that drops at the first EEPROM write
+  after a flash (a local patch to `dev-fake.ts`, not in the fork): UPDI with a serial, ISP without, and the
+  KR4 EEPROM of the stray-value case.
 
 ## Stray values out of range (2.1.4)
 

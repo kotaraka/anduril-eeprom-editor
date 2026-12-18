@@ -22,6 +22,7 @@ import { DB_EXT, DbError, dbFileName, dbText, diffFromEntry, entryElsewhere, ent
 import { askFilePermission, canRemember, filePermission, forgetFile, rememberFile, rememberedFile, type RememberedFile } from './core/handle-store';
 import { FieldEditor, RampGroup } from './fields';
 import { TabIcon } from './icons';
+import { forgetInterrupted, interruptedFor, interruptedTarget, loadInterrupted, rememberInterrupted, runsTarget, type Interrupted } from './core/interrupted';
 import { firmwareIndex, isLoneoceans, lightBuild, planLoUpdate, planUpdate, type FirmwareIndex, type LoMirror, type UpdatePlan } from './core/update';
 
 // Phone file pickers grey out files whose extension they have no type for
@@ -1208,10 +1209,13 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   const { ready, loadErr } = useLightWidget(box);
   const [fw, setFw] = useState<FirmwareIndex | null>(null);
   const [fwErr, setFwErr] = useState('');
-  const [step, setStep] = useState<'idle' | 'reading' | 'review' | 'flashing' | 'failed'>('idle');
+  const [step, setStep] = useState<'idle' | 'reading' | 'review' | 'flashing' | 'failed' | 'finish'>('idle');
   // the light being updated: its ToyKeeper plan and, for a Loneoceans light, the Loneoceans one; `choice` is the one to flash
   const [cur, setCur] = useState<{ r: LightRead; plan: Planned; tk: Planned | null; tkNote: string; lo: Planned | null; loNote: string } | null>(null);
   const [choice, setChoice] = useState<'tk' | 'lo'>('tk');
+  // updates that failed part-way (kept across reloads), and the one being finished
+  const [interrupted, setInterrupted] = useState<Interrupted[]>(loadInterrupted);
+  const [fin, setFin] = useState<{ r: LightRead; x: Interrupted } | null>(null);
   const [mirror, setMirror] = useState<{ base: string; mirror: LoMirror } | null>(null);
   const [err, setErr] = useState('');
   const [log, setLog] = useState<UpdateRow[]>([]);
@@ -1261,6 +1265,14 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
       return;
     }
     const serial = lightSerial(r);
+    // an update of this light that failed after its firmware was flashed: only the settings are missing
+    const x = interruptedFor(interrupted, r);
+    if (x && runsTarget(p.maps, r, x) && interruptedTarget(p.maps, x)) {
+      setFin({ r, x });
+      setStep('finish');
+      return;
+    }
+    if (x) setInterrupted((l) => forgetInterrupted(l, r));   // the firmware never changed: a normal update follows
     // a light that never saved settings takes its database entry, when the database knows it
     const e = serial ? findLight(p.db, serial) : null;
     const home = e && entryHome(p.maps, e);
@@ -1297,6 +1309,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
 
   const finish = (r: LightRead, plan: Planned) => {
     const serial = lightSerial(r);
+    setInterrupted((l) => forgetInterrupted(l, r));
     const stored = storeOk(r);
     if (stored) p.onStore(entryFor(plan.to, plan.settings, serial!, findLight(p.db, serial!)?.nickname));
     const fresh = Object.values(plan.fresh).filter((f) => f.kind === 'new').length;
@@ -1319,6 +1332,10 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
       return;
     }
     setErr(x.message || String(e));
+    // remembered in case the firmware got flashed: the next update of this light then writes the settings
+    if (r.model) setInterrupted((l) => rememberInterrupted(l, { serial: lightSerial(r), model: r.model!, mcu: r.mcu ?? null,
+      name: lightName(r, plan), from: relShort(plan.from.release), to: toText(plan), toRef: plan.to.release.ref,
+      ...(plan.loneoceans ? { lo: plan.loneoceans } : {}), settings: plan.settings, at: new Date().toISOString() }));
     if (x.detail?.retry) { setStep('failed'); return; }   // the light is half-way: retry on the same light
     add({ light: lightName(r, plan), serial: lightSerial(r), from: relShort(plan.from.release), to: toText(plan), status: 'failed',
       note: x.message || String(e), backup: backup.current ?? undefined });
@@ -1342,10 +1359,44 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     setErr(''); setStep('flashing');
     try { await lightElement().retry(); finish(cur.r, cur.plan); } catch (e) { failed(cur.r, cur.plan, e); }
   };
+  /** Finish an interrupted update: the light runs the new firmware, write the settings that were carried over. */
+  const finishInterrupted = async () => {
+    if (!fin) return;
+    const { r, x } = fin;
+    const serial = lightSerial(r);
+    const to = interruptedTarget(p.maps, x)!;
+    const pl = planLightWrite(p.maps, to, x.settings, r);
+    if (!pl.ok) { setErr(pl.reason); return; }
+    setErr(''); setStep('flashing');
+    try {
+      const res = await lightElement().writeEeprom({ eeprom: pl.eeprom, madeFor: pl.madeFor, note: pl.note, version: 'strict',
+        layoutMode: pl.layoutMode, ...(serial ? { require: { serial } } : {}) });
+      setInterrupted((l) => forgetInterrupted(l, r));
+      const stored = storeOk(r);
+      if (stored) p.onStore(entryFor(pl.build, pl.settings, serial!, findLight(p.db, serial!)?.nickname));
+      add({ light: x.name, serial, from: x.from, to: x.to, status: 'updated',
+        note: (res.bytes.length ? 'Finished the interrupted update: the settings were written.'
+          : 'Finished the interrupted update: the light already had the settings.') + (stored ? ' Saved in the database.' : ''),
+        backup: backup.current ?? undefined });
+      setFin(null); setStep('idle');
+    } catch (e) {
+      const c = (e as { code?: string }).code;
+      if (c !== 'cancelled') setErr((e as Error).message || String(e));
+      setStep('finish');
+    }
+  };
+  const discardInterrupted = () => {
+    if (!fin) return;
+    setInterrupted((l) => forgetInterrupted(l, fin.r));
+    add({ light: fin.x.name, serial: lightSerial(fin.r), from: fin.x.from, to: fin.x.to, status: 'skipped',
+      note: 'The interrupted update was discarded: the light keeps the settings it has now.' });
+    setFin(null); setErr(''); setStep('idle');
+  };
   const giveUp = () => {
     if (!cur) return;
     add({ light: lightName(cur.r, cur.plan), serial: lightSerial(cur.r), from: relShort(cur.plan.from.release), to: toText(cur.plan),
-      status: 'failed', note: 'The flash failed and was not retried. If the light stays dark, restore its backup ZIP on the flasher page.',
+      status: 'failed', note: 'Not retried. Reforge kept the settings: if the new firmware got flashed, the next update of this light writes them. '
+        + 'If the light stays dark, restore its backup ZIP on the flasher page.',
       backup: backup.current ?? undefined });
     setCur(null); setErr(''); setStep('idle');
   };
@@ -1409,9 +1460,24 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
             </div>
           </div>
         )}
+        {step === 'finish' && fin && (
+          <div class="banner fwreview">
+            <b>{fin.x.name}: finish the interrupted update ({fin.x.from} → {fin.x.to})</b>
+            <p>An update of this light stopped after its firmware was flashed: it runs {fin.x.to}, but the settings carried over from
+              {' '}{fin.x.from} were not written{fin.r.eeprom.every((v) => v === 0xff) ? ', so it runs on the firmware\'s defaults' : ''}.
+              Reforge kept them: press <b>Write settings</b> to write them now.</p>
+            {!lightSerial(fin.r) && <p class="small">This light has no serial number, so Reforge can't be sure it is the same{' '}
+              {fin.x.model} it was updating ({new Date(fin.x.at).toLocaleString()}). Write only if it is.</p>}
+            <div class="inline gap">
+              <button class="btn primary" onClick={finishInterrupted}>Write settings</button>
+              <button class="btn" onClick={discardInterrupted}>Discard</button>
+            </div>
+          </div>
+        )}
         {step === 'failed' && cur && (
           <div class="banner">
             <p>The update of {lightName(cur.r, cur.plan)} did not finish. Reconnect the same light if needed and press <b>Retry</b>.
+              After <b>Stop</b>, Reforge keeps the settings: if the new firmware got flashed, the next update of this light writes them.
               If the light stays dark, restore its backup ZIP on the flasher page.</p>
             <div class="inline gap">
               <button class="btn primary" onClick={retry}>Retry</button>
@@ -1421,7 +1487,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
         )}
 
         <div class="inline gap wrap fwactions">
-          <button class="btn primary" disabled={!fw || !ready || busy || step === 'review' || step === 'failed'} onClick={update}>
+          <button class="btn primary" disabled={!fw || !ready || busy || step === 'review' || step === 'failed' || step === 'finish'} onClick={update}>
             {step === 'reading' ? 'Reading…' : step === 'flashing' ? 'Flashing…' : 'Update this light'}</button>
           <label class="check small"><input type="checkbox" checked={addDb && !!p.db} disabled={!p.db} onChange={(e) => setAddDb((e.target as HTMLInputElement).checked)} />
             {p.db ? `Keep each updated light in the database (${p.dbName ?? 'open database'})` : 'Open a database on the start page to keep updated lights in it'}</label>

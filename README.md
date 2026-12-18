@@ -52,7 +52,9 @@ and save them as an EEPROM `.hex` file ready to flash.
   published firmware for that light. Reforge keeps its own copy of his published files,
   refreshed daily from his page. A light whose firmware Reforge recognises but which holds
   a stray saved value out of range is updated too, with that value reset to its default
-  (2.1.4). Needs an internet connection: the firmware comes from the site.
+  (2.1.4). If an update stops after the firmware is flashed (a lost connection), Reforge
+  keeps the settings and writes them at the light's next update (2.1.5). Needs an internet
+  connection: the firmware comes from the site.
 
 Everything runs in the browser. Files never leave the device.
 
