@@ -4,11 +4,11 @@ import type { ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { MENU_NOTE, usesMenu } from './core/howto';
 
-const DELAY = 3500;   // ms the mouse rests before the popup shows
+const DELAY = 2500;   // ms the mouse rests before the popup shows
 
-/** The left menu's "Show UI Commands" switch, kept between visits (on at first). */
+/** The left menu's "Show UI Commands" switch, kept between visits (off at first). */
 const KEY = 'reforge.showUiCommands';
-let enabled = (() => { try { return localStorage.getItem(KEY) !== '0'; } catch { return true; } })();
+let enabled = (() => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } })();
 export const uiCommandsOn = () => enabled;
 export function setUiCommands(on: boolean) {
   enabled = on;
