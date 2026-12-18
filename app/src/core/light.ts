@@ -45,7 +45,28 @@ export interface Identified {
   layoutAgrees: boolean | null; // the flasher's layout for this build matches ours (null: it had none)
   note: string;                 // one line for the user
   preset?: { model: string; ref: string; into: string; target: string };
+  /** Saved values out of range on a light whose build is otherwise certain (its version string names the
+   *  release, the flasher's layout agrees, the EEPROM fits the map): a stray byte, not a wrong map. */
+  bad?: BadValue[];
 }
+
+export interface BadValue { key: string; label: string; value: string; problem: string }
+
+/** At most this many settings may be out of range for the build to still count as certain. */
+export const MAX_BAD_VALUES = 2;
+
+/** The saved settings of `b` in this EEPROM that fail the build's checks. */
+export function badValues(b: Build, eeprom: Uint8Array): BadValue[] {
+  const s = decodeConfig(b, configFromImage(b, eeprom));
+  const seen = new Set<string>();
+  return validate(b, s).filter((p) => !seen.has(p.key) && !!seen.add(p.key)).map((p) => ({
+    key: p.key, label: metaFor(p.key).label, value: JSON.stringify(s[p.key]), problem: p.message,
+  }));
+}
+
+/** "Channel for number blinks (blink_channel) holds 138, out of range 0–7" for each value. */
+export const badText = (bad: BadValue[]) =>
+  bad.map((x) => `${x.label} (${x.key}) holds ${x.value}, ${x.problem}`).join('; ');
 
 const TYPE_SIZE: Record<string, number> = { u8: 1, i8: 1, u16: 2, i16: 2, u32: 4, i32: 4 };
 
@@ -151,6 +172,9 @@ export function identify(maps: MapFile, r: LightRead): Identified {
   const c = candidatesFor(maps, r.eeprom, countInvalid)
     .find((x) => x.release.ref === rel.ref && x.target.model === model);
   const fits = neverSaved || (!!c && c.exact && c.invalid === 0);
+  // the build is named by the light itself and the flasher's layout agrees: values out of range are stray bytes
+  const bad = !fits && !neverSaved && !!c && c.exact && agrees === true ? badValues(b, r.eeprom) : [];
+  const stray = bad.length > 0 && bad.length <= MAX_BAD_VALUES;
   // a fork commit the widget doesn't recognize is newer than the maps: its layout is a guess,
   // which only a saved EEPROM that fits the map can confirm
   const guess = !!commit && !r.layout && neverSaved;
@@ -160,10 +184,13 @@ export function identify(maps: MapFile, r: LightRead): Identified {
     ? `The flasher doesn't recognize this ${forkName(rel)} build (commit ${commit}), which is likely newer than the editor's maps, and the light has never saved settings that could confirm the layout. The ${relShort(rel)} map is a best guess; check the release in the next step.`
     : agrees === false
     ? `The flasher's layout for this build differs from the ${relShort(rel)} map; check the release in the next step.`
+    : stray ? `Matches the ${relShort(rel)} map for model ${model}, but a saved value is out of range: ${badText(bad)}. `
+      + `The flasher won't write settings to this light while it is: a factory reset of the light clears it, `
+      + `or Automatic Firmware Update resets it to its default.`
     : !fits ? `The EEPROM doesn't fit the ${relShort(rel)} map cleanly; check the release in the next step.`
     : neverSaved ? `The light has never saved its settings, so it runs on the ${relShort(rel)} defaults.`
     : `Matches the ${relShort(rel)} map for model ${model}.`;
-  return { release: rel, build: b, exact, neverSaved, layoutAgrees: agrees, note, preset };
+  return { release: rel, build: b, exact, neverSaved, layoutAgrees: agrees, note, preset, ...(stray ? { bad } : {}) };
 }
 
 /**

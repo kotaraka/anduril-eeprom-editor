@@ -10,7 +10,7 @@ import {
   CALIBRATION, PRESET_EXT, changedItems, makePreset, parsePreset, planPreset, presetFresh, presetItems, describeItem,
   type PresetFile,
 } from './core/preset';
-import { SITE_URL, buildText, catalogBase, commitOf, identify, lightDefaults, lightSerial, loadWidget, planLightWrite, type EepromWriteResult, type Identified, type LightRead, type LightWritePlan } from './core/light';
+import { badText, SITE_URL, buildText, catalogBase, commitOf, identify, lightDefaults, lightSerial, loadWidget, planLightWrite, type EepromWriteResult, type Identified, type LightRead, type LightWritePlan } from './core/light';
 import {
   RAMP_GROUPS, TABS, countInvalid, rampSize, describeValue, loadImage, tabRows, freshSettings, fromSemantic, meaningDiff, meaningSignature, metaFor, toSemantic, validate,
   type Fresh, type Loss, type TabId,
@@ -1303,6 +1303,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     add({ light: lightName(r, plan), serial, from: relShort(plan.from.release), to: toText(plan), status: 'updated',
       note: [plan.blank ? (plan.fromFallback ? 'The light had no saved settings: its database entry was written.' : 'The light had no saved settings: it starts on the defaults.') : 'Settings carried over.',
         fresh ? `${fresh} new setting${fresh === 1 ? '' : 's'} at the default.` : '',
+        plan.repaired.length ? `Out of range on the light, reset to the default: ${badText(plan.repaired)}.` : '',
         plan.losses.length ? `${plan.losses.length} could not be carried over as they were.` : '',
         stored ? 'Saved in the database.' : addDb && p.db && !serial ? 'Not added to the database: the light has no serial number.' : ''].filter(Boolean).join(' '),
       backup: backup.current ?? undefined });

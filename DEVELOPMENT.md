@@ -355,6 +355,22 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   (on his 0461 file: Loneoceans is "already on it"; edit the test copy's `dist/loneoceans/index.json` to
   another version to see a Loneoceans flash; a wrong SHA-256 is refused before flashing).
 
+## Stray values out of range (2.1.4)
+
+- A real KR4 on r2023-12-03 (2026-12-17) held 0x8A in `blink_channel` (offset 20), everything else in range.
+  The firmware can't write that (3C in Battery Check stores `(x + 1) % NUM_CHANNEL_MODES`), so it is a stray
+  byte. The widget then refuses every write (a build matched by default values is written only when every
+  saved value is in range: `write-check.ts`), and Reforge called the EEPROM "doesn't fit cleanly".
+- `identify()` now names such values (`bad`, at most `MAX_BAD_VALUES` = 2) when the build is otherwise
+  certain: the light's version string names the release, the flasher's layout agrees, the EEPROM fits the
+  map's size. The note names the field and value and points to a factory reset or Automatic Firmware Update.
+  `exact` stays false, so the editor still asks for the release.
+- `planUpdate()` / `planLoUpdate()` accept such a light: the stray values start from the light's own
+  defaults and are carried over with the rest (`repaired`, named in the log). Such a light is never
+  "up to date". The widget's flash checks the new settings against the new firmware, not the old EEPROM, so
+  the update goes through (checked with a fake light holding that EEPROM).
+- Tests: `tests/stray.test.ts` (that EEPROM).
+
 ## Firmware facts the UI relies on
 
 - **Marker:** the EEPROM starts with the 0xA5 marker at `eepStart` (always 0),

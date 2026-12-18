@@ -7,7 +7,7 @@ import {
   type Build, type MapFile, type Settings,
 } from './maps';
 import { freshSettings, fromSemantic, toSemantic, validate, type Fresh, type Loss } from './catalog';
-import { commitOf, identify, layoutAgrees, segmentHex, type LightRead } from './light';
+import { commitOf, identify, layoutAgrees, segmentHex, type BadValue, type LightRead } from './light';
 
 /** Which firmware the widget's catalog can flash: model numbers by release tag. */
 export interface FirmwareIndex { has(ref: string, model: string): boolean }
@@ -50,6 +50,7 @@ export type UpdatePlan =
       fresh: Record<string, Fresh>;     // settings that are new in `to`, or changed meaning, for the summary
       source: { build: string; model: string } | { file: string; model: string };   // flash()'s source: a catalog build, or a mirrored hex file (fetched before flashing)
       loneoceans?: LoFirmware;          // set when `to` is Loneoceans' published firmware
+      repaired: BadValue[];             // the light's saved values that were out of range, reset to their defaults
       eeprom: string;                   // Intel HEX of the marker and the settings block, flash()'s eeprom.bytes
       layoutMode: 'enforce' | 'advise';
     };
@@ -61,22 +62,26 @@ export type UpdatePlan =
  * else `to`'s defaults.
  */
 /** The light's firmware, as far as an update needs it: its map, read exactly, or why not. */
-export function lightBuild(maps: MapFile, r: LightRead): { ok: true; from: Build } | { ok: false; reason: string } {
+export function lightBuild(maps: MapFile, r: LightRead): { ok: true; from: Build; bad: BadValue[] } | { ok: false; reason: string } {
   const model = r.model;
   if (!model) return { ok: false, reason: 'The light reports no model number, so Reforge cannot tell which firmware it runs.' };
   const id = identify(maps, r);
   if (!id.release || !id.build) return { ok: false, reason: `${id.note} Reforge only updates lights whose firmware it knows.` };
   const from = id.build;
-  if (!id.exact) return { ok: false, reason: `${id.note} Reforge only updates a light whose settings it can read for certain; open it with Read from light instead.` };
+  // a light whose build is certain but holds a stray value out of range is updated with that value reset
+  if (!id.exact && !id.bad) return { ok: false, reason: `${id.note} Reforge only updates a light whose settings it can read for certain; open it with Read from light instead.` };
   if (r.layout && !layoutAgrees(from, r.layout))
     return { ok: false, reason: `The flasher's settings layout for this light (${model} ${r.build}) differs from Reforge's ${relShort(from.release)} map.` };
-  return { ok: true, from };
+  return { ok: true, from, bad: id.bad ?? [] };
 }
 
 /** The light's settings (or `fallback`, or the defaults) carried over to `to`, and the image to write. */
-function carry(r: LightRead, from: Build, to: Build, fallback?: { build: Build; settings: Settings }) {
+function carry(r: LightRead, from: Build, to: Build, fallback?: { build: Build; settings: Settings }, bad: BadValue[] = []) {
   const blank = r.eeprom[from.base - 1] !== 0xa5;
-  const src = blank && fallback ? fallback : blank ? null : { build: from, settings: decodeConfig(from, configFromImage(from, r.eeprom)) };
+  const own = blank ? null : decodeConfig(from, configFromImage(from, r.eeprom));
+  // stray values out of range start from the light's own defaults, then carry over like the rest
+  if (own) { const d = defaultSettings(from); for (const x of bad) own[x.key] = d[x.key]; }
+  const src = blank && fallback ? fallback : own ? { build: from, settings: own } : null;
   let settings = defaultSettings(to);
   let losses: Loss[] = [];
   let fresh: Record<string, Fresh> = {};
@@ -105,7 +110,7 @@ export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
                            fallback?: { build: Build; settings: Settings }): UpdatePlan {
   const lb = lightBuild(maps, r);
   if (!lb.ok) return lb;
-  const { from } = lb;
+  const { from, bad } = lb;
   const model = r.model!;
   const to = updateTarget(maps, model, fw);
   if (!to) return { ok: false, reason: `No official ToyKeeper release in Reforge's catalog has firmware for model ${model}.` };
@@ -122,11 +127,12 @@ export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
     confirm.push(`This light runs a ToyKeeper development build (${relShort(from.release)}), which can be newer than ${relShort(to.release)}. `
       + `The update replaces it with that official release.`);
 
-  const c = carry(r, from, to, fallback);
+  const c = carry(r, from, to, fallback, bad);
   if (!c.ok) return c;
   return {
     ok: true, from, to,
-    upToDate: from.release.ref === to.release.ref,
+    // a stray value is fixed by writing, so such a light is never "up to date"
+    upToDate: from.release.ref === to.release.ref && !bad.length, repaired: bad,
     blank: c.blank, fromFallback: c.fromFallback, confirm, settings: c.settings, losses: c.losses, fresh: c.fresh,
     source: { build: to.release.date, model },
     eeprom: c.eeprom,
@@ -169,7 +175,7 @@ export function planLoUpdate(maps: MapFile, r: LightRead, mirror: LoMirror,
                              fallback?: { build: Build; settings: Settings }): UpdatePlan {
   const lb = lightBuild(maps, r);
   if (!lb.ok) return lb;
-  const { from } = lb;
+  const { from, bad } = lb;
   if (!isLoneoceans(from)) return { ok: false, reason: 'The light does not run Loneoceans firmware.' };
   const f = mirror.firmware.find((x) => x.model === r.model);
   if (!f) return { ok: false, reason: `Loneoceans publishes no firmware for model ${r.model}.` };
@@ -177,7 +183,7 @@ export function planLoUpdate(maps: MapFile, r: LightRead, mirror: LoMirror,
   if (!to) return { ok: false, reason: `Reforge's maps have no ${f.release} layout for model ${f.model}.` };
   const mine = commitOf(r.build);
   const theirs = commitOf(f.version);
-  const upToDate = !!mine && !!theirs && (mine.startsWith(theirs) || theirs.startsWith(mine));
+  const upToDate = !!mine && !!theirs && (mine.startsWith(theirs) || theirs.startsWith(mine)) && !bad.length;
   if (!upToDate) {
     // never downgrade: a light built after the file was published runs something newer
     const date = mine ? mirror.commits[mine.slice(0, 7)] : undefined;
@@ -186,10 +192,10 @@ export function planLoUpdate(maps: MapFile, r: LightRead, mirror: LoMirror,
     if (date > f.published)
       return { ok: false, reason: `The light's build (${mine}, ${date}) is newer than Loneoceans' newest published firmware for it (${f.published}).` };
   }
-  const c = carry(r, from, to, fallback);
+  const c = carry(r, from, to, fallback, bad);
   if (!c.ok) return c;
   return {
-    ok: true, from, to, upToDate,
+    ok: true, from, to, upToDate, repaired: bad,
     blank: c.blank, fromFallback: c.fromFallback, confirm: [], settings: c.settings, losses: c.losses, fresh: c.fresh,
     source: { file: f.file, model: f.model },
     eeprom: c.eeprom,
