@@ -8,7 +8,7 @@ import type { Build } from './maps';
 import { rampSize, voltCorr } from './catalog';
 
 /** Shown under every config-menu item: how the menus take a number. */
-export const MENU_NOTE = 'In a config menu: hold to skip an item, release to enter it; then each click adds 1, each hold adds 10.';
+export const MENU_NOTE = 'In a config menu: hold to skip an item, release to enter it; then each click adds 1, each hold adds 10. No clicks (0C) enters 0.';
 
 type Part = 'floor' | 'ceiling' | 'steps';
 
@@ -19,7 +19,7 @@ export function rampHowTo(idx: number, part: Part, b: Build): string {
   if (part === 'floor') return `${where}, item 1.\nClick N times for level N (1C = lowest).`;
   if (part === 'ceiling') return `${where}, item 2.\nEach click is one level down from the top:\n1C = ${rs}, ${rs - 119}C = 120.`;
   if (idx === 0) return `${where}, item 3.\n1C = full speed (~2.5 s end to end), 2C = half (~5 s),\n3C = a third (~7.5 s), 4C = a quarter (~10 s).`;
-  return `${where}, item 3.\nClick N times for N steps (1–${rs}).\n1 = a single step halfway between floor and ceiling.`;
+  return `${where}, item 3.\nClick N times for N steps (1–${rs}).\n1 = a single step halfway between floor and ceiling, 2 = floor and ceiling.`;
 }
 
 /** The text for one setting, or null when the manual has no command for it. */
@@ -28,7 +28,7 @@ export function howTo(key: string, b: Build): string | null {
   switch (key) {
     // Ramp
     case 'ramp_style': return 'Ramp → 3C toggles smooth / stepped.\nOn multi-channel lights with more than one channel mode enabled: 6C.';
-    case 'ramp_2c_style': return 'Ramp → 10H, item 4.\nNo clicks = ceiling only (no turbo).\n1C = Anduril 1: 2C goes to full power.\n2C = Anduril 2: 2C goes to the ceiling, or full power if already there.';
+    case 'ramp_2c_style': return 'Ramp → 10H, item 4.\nNo clicks = ceiling only (no turbo).\n1C = in Ramp, a double-click goes to full power (turbo).\n2C = in Ramp, a double-click goes to the ceiling, or full power (turbo) if already at the ceiling.';
     case 'ramp_2c_style_simple': return 'From Advanced UI: Off → 10H, item 4.\nSame values as in Advanced UI (Ramp → 10H, item 4).';
     case 'simple_ui_active': return 'Off → 10C turns Simple UI on.\nIn Simple UI, Off → 10H turns it off.';
     case 'dont_ramp_after_moon': return 'Ramp → 10H, item 3.\nNo clicks = Off → 1H ramps up after moon.\n1C = it stays at the floor.';
