@@ -356,6 +356,17 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   (on his 0461 file: Loneoceans is "already on it"; edit the test copy's `dist/loneoceans/index.json` to
   another version to see a Loneoceans flash; a wrong SHA-256 is refused before flashing).
 
+## Anduril UI commands on hover (2.1.5)
+
+- `core/howto.ts`: for each setting, how to change it with the light's button, from ToyKeeper's manual
+  (r2026-12-11). Voltage correction uses the open release's clicks (`voltCorr`), tactical strobe numbers and
+  the ramp ceiling example the light's ramp size. Ramp floor / ceiling / speed or steps have one text per box.
+- `howtip.tsx`: the popup (rounded, under or above the controls, gone when the mouse leaves or clicks), after
+  2.5 s of rest on a setting's controls. A config-menu note is added under texts that go through a menu.
+- Left menu: "Show Anduril UI Commands", under "changed from default"; off at first, kept in localStorage
+  (`reforge.showUiCommands`). Hidden on narrow screens.
+- Tests: `tests/howto.test.ts` (every setting has a text; per-release voltage clicks).
+
 ## Interrupted updates (2.1.5)
 
 - The widget keeps a failed flash for `retry()` in memory only; any other operation (a new read, Stop, the

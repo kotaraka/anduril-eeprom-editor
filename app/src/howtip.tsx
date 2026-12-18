@@ -6,7 +6,7 @@ import { MENU_NOTE, usesMenu } from './core/howto';
 
 const DELAY = 2500;   // ms the mouse rests before the popup shows
 
-/** The left menu's "Show UI Commands" switch, kept between visits (off at first). */
+/** The left menu's "Show Anduril UI Commands" switch, kept between visits (off at first). */
 const KEY = 'reforge.showUiCommands';
 let enabled = (() => { try { return localStorage.getItem(KEY) === '1'; } catch { return false; } })();
 export const uiCommandsOn = () => enabled;
