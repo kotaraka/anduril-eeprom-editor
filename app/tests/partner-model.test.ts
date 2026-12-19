@@ -48,4 +48,15 @@ describe('Automatic Firmware Update: flashing a light as its partner model', () 
     const q = planUpdate(maps, light(findBuild(maps, newest.ref, '0135')!), allFw, undefined, undefined, undefined, '0136');
     expect(q.ok).toBe(false);
   });
+
+  it('goes only to the chosen release: refused where the partner model is missing', () => {
+    // 0282 and 0284 exist from r2026-10-26; a 0281 asked to go to an older release as 0282 is refused, not moved to another release
+    const older = official.find((r) => r.targets.some((t) => t.model === '0281') && !r.targets.some((t) => t.model === '0282'))!;
+    const b = findBuild(maps, older.ref, '0281')!;
+    const p = planUpdate(maps, light(b), allFw, undefined, undefined, older.ref, '0282');
+    expect(p.ok).toBe(false);
+    expect(!p.ok && p.reason).toMatch(/has no firmware for model 0282/);
+    // as its own model it goes there
+    expect(planUpdate(maps, light(b), allFw, undefined, undefined, older.ref).ok).toBe(true);
+  });
 });

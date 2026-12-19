@@ -155,6 +155,9 @@ export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
     return { ok: false, reason: `Reforge doesn't flash model ${model} firmware on a model ${own} light.` };
   // the chosen release, else (none chosen, or it has no firmware for this model) the newest
   const chosen = toRef ? updateTarget(maps, model, fw, toRef) : null;
+  // the partner model goes only to the chosen release, never to another one (0282 and 0284 exist from r2026-10-26)
+  if (model !== own && toRef && !chosen)
+    return { ok: false, reason: `${toRef} has no firmware for model ${model}, so this light can't be flashed as ${model} there. Choose another release, or flash it as its own model.` };
   const to = chosen ?? updateTarget(maps, model, fw);
   if (!to) return { ok: false, reason: `No official ToyKeeper release in Reforge's catalog has firmware for model ${model}.` };
   if (model !== own) {

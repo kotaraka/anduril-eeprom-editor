@@ -557,6 +557,9 @@ messages, no trailers.
   the model can damage the light, it's done at the user's own risk, and the author can't be held responsible. The planner refuses it unless the MCU and the
   layout match in that release. The widget gets hex mode `advise` for it, so it warns instead of refusing another
   model's firmware. The light then reports the new model, and so do its database entry and any interrupted update
-  (`toModel`). Write to light always writes the light's own model.
+  (`toModel`). Write to light always writes the light's own model. 0282 and 0284 exist only from r2026-10-26: with an
+  older release chosen, Flash as greys the partner out and the planner refuses it (no move to another release).
+  Compared on r2026-10-26 and r2026-12-11: each pair's firmware is the same size and differs only in the version
+  string and the ramp level tables (ToyKeeper's 32w/anduril.h replaces PWM1/PWM2_LEVELS_HIGH and nothing else).
 - Test builds: `VITE_TEST_CATALOG=<url>` points the page at a catalog that isn't live yet (the fork's
   `reforge-catalog-test` branch, served from raw.githubusercontent.com). Never set it for the live build.
