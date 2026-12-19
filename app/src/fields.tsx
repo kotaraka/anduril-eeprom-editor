@@ -112,7 +112,7 @@ export function FieldEditor(props: FieldProps): JSX.Element | null {
       );
     }
     case 'level':
-      return <Num value={v as number} min={1} max={rs} onInput={set} label={m.label} changed={changed} />;
+      return <Num value={v as number} min={m.min?.(b) ?? 1} max={m.max?.(b) ?? rs} onInput={set} label={m.label} changed={changed} />;
     case 'optlevel': {
       const on = (v as number) > 0;
       return (
@@ -360,7 +360,7 @@ export function FieldEditor(props: FieldProps): JSX.Element | null {
           {arr.map((x, i) => (
             <div key={i} class="argrow">
               <span class="sub" style={{ minWidth: '150px' }}>{names[i] ?? `#${i + 1}`}</span>
-              <Num value={x} min={8} max={254} label={`${names[i]} delay`} changed={x !== darr[i]}
+              <Num value={x} min={8} max={255} label={`${names[i]} delay`} changed={x !== darr[i]}
                 onInput={(n) => set(arr.map((y, j) => (j === i ? n : y)))} />
               <span class="unit">ms per cycle · ≈{(1000 / Math.max(x, 1)).toFixed(1)} Hz</span>
             </div>

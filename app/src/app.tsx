@@ -1601,7 +1601,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
               return <>
                 {gone.length > 0 && <p>Not in {toText(plan)}, so dropped: {gone.map((l) => name(l.key)).join(', ')}.</p>}
                 {rest.length > 0 && <>
-                  <p>These settings could not be carried over as they were; the new release's defaults are used for them:</p>
+                  <p>These settings could not be carried over as they were; the new release's defaults are used for them unless noted:</p>
                   <ul class="small">{rest.map((l) => <li key={l.key + l.message}>{name(l.key)}: {l.message}</li>)}</ul>
                 </>}
               </>;

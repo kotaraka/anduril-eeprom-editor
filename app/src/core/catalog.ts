@@ -294,7 +294,7 @@ export const FIELDS: FieldMeta[] = [
     kind: 'strobechans' },
   { key: 'strobe_delays', tab: 'strobes', label: 'Strobe speed', kind: 'strobedelays' },
   { key: 'bike_flasher_brightness', tab: 'strobes', label: 'Bike flasher brightness',
-    kind: 'level' },
+    kind: 'level', min: () => MIN_BIKING_LEVEL, max: (b) => bikeMax(b) },
   { key: 'beacon_seconds', tab: 'strobes', label: 'Beacon interval', kind: 'number',
     unit: 's', min: () => 1, max: () => 255 },
 
@@ -379,6 +379,21 @@ function oldVoltUnit40(b: Build) {
   return r.date < '2024-03-27';
 }
 
+/**
+ * Anduril's limits for the bike flasher level: its UI holds it between 2 and MAX_BIKING_LEVEL (120, the same in every
+ * release since r2023-05-30 and for every light; "should be 127 or less", as the flasher doubles it in a byte).
+ * Until ToyKeeper's "saner defaults for the default biking level" its factory default was MAX_1x7135, which on lights
+ * with a linear driver is 130-150 (the 2023 releases): a value such a build holds, so it's valid for that build.
+ */
+export const MIN_BIKING_LEVEL = 2;
+export const MAX_BIKING_LEVEL = 120;
+/** The highest bike flasher level a build holds: 120, or its own factory default when higher, at most the ramp's top. */
+export function bikeMax(b: Build): number {
+  const f = b.byKey.get('bike_flasher_brightness');
+  const d = f ? b.defaults[f.offset] : 0;
+  return Math.min(rampSize(b), Math.max(MAX_BIKING_LEVEL, d));
+}
+
 // ---------- validation (used to recognise dumps and before saving) ----------
 
 export interface Problem { key: string; message: string }
@@ -401,7 +416,8 @@ export function validate(b: Build, s: Settings): Problem[] {
   inRange('smooth_steps_style', 0, 1);
   inRange('manual_memory', 0, rs);
   inRange('jump_start_level', 0, rs);
-  inRange('bike_flasher_brightness', 1, rs);
+  // Anduril's own limits, or the build's own higher factory default (the 2023 releases on linear drivers)
+  inRange('bike_flasher_brightness', MIN_BIKING_LEVEL, bikeMax(b));
   const fl = arr('ramp_floors'), ce = arr('ramp_ceils');
   if (fl && ce) {
     for (let i = 0; i < fl.length; i++) {
@@ -423,7 +439,8 @@ export function validate(b: Build, s: Settings): Problem[] {
   if (sb.length) inRange('strobe_type', 0, sb.length - 1);
   const vc = voltCorr(b);
   inRange('voltage_correction', vc.min, vc.max);
-  inRange('therm_ceil', 20, b.traits.values.MAX_THERM_CEIL ?? 90);
+  // Anduril sets it as 30 + clicks - 1, at most MAX_THERM_CEIL (70 in fsm/adc.h)
+  inRange('therm_ceil', 30, b.traits.values.MAX_THERM_CEIL ?? 70);
   inRange('aux_while_on', 0, 3);
   const pats = auxPatterns(b).length, cols = auxColors(b);
   for (const k of ['auxrgb_off_mode', 'auxrgb_lockout_mode']) {

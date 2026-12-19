@@ -6,7 +6,7 @@ import {
   configFromImage, decodeConfig, defaultSettings, imageFromSettings, makeBuild, relShort,
   type Build, type MapFile, type Release, type Settings,
 } from './maps';
-import { freshSettings, fromSemantic, toSemantic, validate, type Fresh, type Loss } from './catalog';
+import { bikeMax, freshSettings, fromSemantic, toSemantic, validate, type Fresh, type Loss } from './catalog';
 import { commitOf, identify, layoutAgrees, mapChoices, segmentHex, type BadValue, type LightRead, type MapChoice } from './light';
 
 /** Which firmware the widget's catalog can flash: model numbers by release tag. */
@@ -127,6 +127,12 @@ function carry(r: LightRead, from: Build, to: Build, fallback?: { build: Build; 
     settings = conv.settings;
     losses = conv.losses;
     fresh = freshSettings(src.build, to, sem, losses);
+  }
+  // a bike flasher level above what the new release holds (a 2023 factory default of 130-150): its highest, 120
+  const bike = settings.bike_flasher_brightness, bmax = bikeMax(to);
+  if (typeof bike === 'number' && bike > bmax) {
+    settings = { ...settings, bike_flasher_brightness: bmax };
+    losses = [...losses, { key: 'bike_flasher_brightness', message: `level ${bike} is above ${relShort(to.release)}'s highest, ${bmax}; set to ${bmax}` }];
   }
   const problems = validate(to, settings);
   if (problems.length)

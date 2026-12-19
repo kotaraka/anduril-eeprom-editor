@@ -1211,7 +1211,7 @@ var gt = (...e) => ({
 		help: "Corrects the battery voltage the light measures, in 0.01 V steps; 20 clicks means no correction. On the light: battery check, 7H, item 1.",
 		kind: {
 			kind: "number",
-			min: 1,
+			min: 0,
 			max: 40,
 			unit: "V",
 			display: {
@@ -1515,7 +1515,7 @@ var gt = (...e) => ({
 		kind: {
 			kind: "number",
 			min: 8,
-			max: 254,
+			max: 255,
 			unit: "ms"
 		},
 		elements: [{ label: "party strobe" }, { label: "tactical strobe" }]
@@ -1526,8 +1526,7 @@ var gt = (...e) => ({
 		help: "Brightness of the bike flasher.",
 		kind: {
 			kind: "level",
-			min: 2,
-			max: 120
+			min: 2
 		}
 	},
 	beacon_seconds: {
