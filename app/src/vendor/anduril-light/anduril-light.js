@@ -4436,7 +4436,7 @@ var Ln = class {
 				warnings: i,
 				bytes: o
 			}
-		}), await this.reconnectSame();
+		});
 		let s = this.prog, c = this.s.device.mcu, l;
 		try {
 			await this.recheck(a), l = await _n(s, c, a, e, (e, t, n) => this.set({ phase: e === "write" ? {
@@ -5124,7 +5124,6 @@ var Ln = class {
 		};
 	}
 	async writeConfirmed(e, t, n) {
-		await this.reconnectSame();
 		let r = this.prog, i = this.s.device.mcu, a = this.s.eeprom, o;
 		try {
 			await this.recheck(a), o = await pn(r, i, e, a, t, (e, t, n) => this.set({ phase: e === "write" ? {
