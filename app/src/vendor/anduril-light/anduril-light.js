@@ -6738,18 +6738,54 @@ async function si(e, t) {
 		throw e.name === "NotFoundError" ? new G(`No USBasp was chosen. ${Zr(t.platform)}`, "info") : e;
 	}
 }
-// src/ui/dom.ts
+// src/workflow/adapter-box.ts
 var ci = {
+	"1a86:7523": "CH340",
+	"1a86:7522": "CH340K",
+	"1a86:5523": "CH341",
+	"1a86:55d4": "CH9102",
+	"1a86:55d3": "CH343",
+	"10c4:ea60": "CP2102",
+	"10c4:ea70": "CP2105",
+	"0403:6001": "FTDI FT232R",
+	"0403:6015": "FTDI FT231X",
+	"0403:6010": "FTDI FT2232",
+	"0403:6014": "FTDI FT232H",
+	"067b:2303": "PL2303",
+	"067b:23a3": "PL2303"
+}, li = (e) => e.toString(16).padStart(4, "0");
+function ui(e) {
+	return e.usbVendorId === void 0 || e.usbProductId === void 0 ? e.bluetoothServiceClassId === void 0 ? "serial port" : "Bluetooth serial port" : ci[`${li(e.usbVendorId)}:${li(e.usbProductId)}`] ?? "USB serial adapter";
+}
+function di(e, t) {
+	let n = (e) => e === t ? "connected" : "plugged in";
+	return [...e.ports.map((e) => ({
+		kind: "updi",
+		chip: ui(e.getInfo?.() ?? {}),
+		status: n(e),
+		handle: e
+	})), ...e.usbasps.map((e) => ({
+		kind: "usbasp",
+		chip: e.productName || "USBasp",
+		status: n(e),
+		handle: e
+	}))];
+}
+function fi(e) {
+	return `${e.kind === "updi" ? "UPDI adapter" : "ISP adapter"}: ${e.chip}, ${e.status}`;
+}
+// src/ui/dom.ts
+var pi = {
 	"&": "&amp;",
 	"<": "&lt;",
 	">": "&gt;",
 	"\"": "&quot;",
 	"'": "&#39;"
 };
-function li(e) {
-	return String(e ?? "").replace(/[&<>"']/g, (e) => ci[e]);
+function mi(e) {
+	return String(e ?? "").replace(/[&<>"']/g, (e) => pi[e]);
 }
-var ui = class {
+var hi = class {
 	html;
 	constructor(e) {
 		this.html = e;
@@ -6758,70 +6794,70 @@ var ui = class {
 function X(e, ...t) {
 	let n = e[0];
 	return t.forEach((t, r) => {
-		t instanceof ui ? n += t.html : n += Array.isArray(t) ? t.map((e) => e instanceof ui ? e.html : li(e)).join("") : t === !1 || t == null ? "" : li(t), n += e[r + 1];
-	}), new ui(n);
+		t instanceof hi ? n += t.html : n += Array.isArray(t) ? t.map((e) => e instanceof hi ? e.html : mi(e)).join("") : t === !1 || t == null ? "" : mi(t), n += e[r + 1];
+	}), new hi(n);
 }
-function di(e, t, n = "application/octet-stream") {
+function gi(e, t, n = "application/octet-stream") {
 	let r = new Blob([t], { type: n }), i = URL.createObjectURL(r), a = document.createElement("a");
 	a.href = i, a.download = e, document.body.append(a), a.click(), a.remove(), setTimeout(() => URL.revokeObjectURL(i), 1e4);
 }
 // src/ui/blink.ts
-function fi(e) {
+function _i(e) {
 	return [...e.toLowerCase()].map((e) => {
 		if (e >= "0" && e <= "9") return Number(e);
 		let t = "abcdef".indexOf(e);
 		return t >= 0 ? 10 + t : 0;
 	});
 }
-function pi(e, t) {
+function vi(e, t) {
 	return X`<span class="blink-digit"><span class="blink-char">${e}</span><span class="blink-dots" aria-hidden="true">${t === 0 ? X`<i class="dot zero"></i>` : Array.from({ length: t }, () => X`<i class="dot"></i>`)}</span></span>`;
 }
-function mi(e) {
-	let t = fi(e);
-	return X`${[...e].map((e, n) => pi(e, t[n]))}`;
+function yi(e) {
+	let t = _i(e);
+	return X`${[...e].map((e, n) => vi(e, t[n]))}`;
 }
-function hi(e) {
-	return X`<span class="blink" role="img" aria-label="Version Check blinks for ${e}">${mi(e)}</span>`;
+function bi(e) {
+	return X`<span class="blink" role="img" aria-label="Version Check blinks for ${e}">${yi(e)}</span>`;
 }
-function gi(e) {
-	if (p(e)) return X`<span class="blink small" role="img" aria-label="build date ${e}">${e.split("-").map((e, t) => X`<span class="blink-group">${t ? _i : ""}${mi(e)}</span>`)}</span>`;
+function xi(e) {
+	if (p(e)) return X`<span class="blink small" role="img" aria-label="build date ${e}">${e.split("-").map((e, t) => X`<span class="blink-group">${t ? Si : ""}${yi(e)}</span>`)}</span>`;
 	let t = /^0\.([0-9a-f]+)$/.exec(e)?.[1];
-	return t ? X`<span class="blink small" role="img" aria-label="build commit ${t}"><span class="blink-group">${mi("0")}</span><span class="blink-group hash">${_i}${[...t].map((e) => e >= "0" && e <= "9" ? pi(e, Number(e)) : vi(e))}</span></span>` : X`<span class="small">${e}</span>`;
+	return t ? X`<span class="blink small" role="img" aria-label="build commit ${t}"><span class="blink-group">${yi("0")}</span><span class="blink-group hash">${Si}${[...t].map((e) => e >= "0" && e <= "9" ? vi(e, Number(e)) : Ci(e))}</span></span>` : X`<span class="small">${e}</span>`;
 }
-var _i = X`<span class="blink-sep" aria-hidden="true">-</span>`;
-function vi(e) {
+var Si = X`<span class="blink-sep" aria-hidden="true">-</span>`;
+function Ci(e) {
 	return X`<span class="blink-digit"><span class="blink-char">${e}</span><span class="blink-dots" aria-hidden="true"><svg class="buzz" viewBox="0 0 20 6" preserveAspectRatio="none"><polyline points="0,5 2.5,1 5,5 7.5,1 10,5 12.5,1 15,5 17.5,1 20,5"/></svg></span></span>`;
 }
 // src/ui/panel.ts
 function Z(e, t, n = "plain", r = !1) {
 	return X`<button type="button" class="${n === "plain" ? "" : n}" data-action="${t}" ${r ? "disabled" : ""}>${e}</button>`;
 }
-function yi(e) {
+function wi(e) {
 	return e.match(/.{1,4}/g).join(" ");
 }
-var bi = " ";
-function xi(e) {
-	return e >= 1024 && e % 1024 == 0 ? `${e / 1024}${bi}KiB` : `${e}${bi}B`;
+var Ti = " ";
+function Ei(e) {
+	return e >= 1024 && e % 1024 == 0 ? `${e / 1024}${Ti}KiB` : `${e}${Ti}B`;
 }
-function Si(e, t) {
+function Di(e, t) {
 	let n = t && e.startsWith(`${t}-`) ? e.slice(t.length + 1) : null;
 	return n ? X`<span class="display-vendor">${t}</span> ${n}` : X`${e}`;
 }
-function Ci(e, t = "no device") {
+function Oi(e, t = "no device") {
 	return e ? X`<div class="display" role="group" aria-label="device readout">
     <div class="display-blinks">
       <p class="display-caption">model</p>
-      ${e.modelNumber ? hi(e.modelNumber) : X`<span class="display-model-none" aria-hidden="true">----</span><span class="visually-hidden">model not read yet</span>`}
-      ${e.buildDate ? X`<p class="display-caption">build</p>${gi(e.buildDate)}` : ""}
+      ${e.modelNumber ? bi(e.modelNumber) : X`<span class="display-model-none" aria-hidden="true">----</span><span class="visually-hidden">model not read yet</span>`}
+      ${e.buildDate ? X`<p class="display-caption">build</p>${xi(e.buildDate)}` : ""}
     </div>
     <dl class="readout">
       ${e.chipName ? X`<dt>name</dt><dd>${e.chipName}</dd>` : ""}
-      ${e.modelNumber ? X`<dt>model</dt><dd>${e.modelName ? Si(e.modelName, e.vendor) : "not in catalog"}</dd>` : ""}
+      ${e.modelNumber ? X`<dt>model</dt><dd>${e.modelName ? Di(e.modelName, e.vendor) : "not in catalog"}</dd>` : ""}
       <dt>mcu</dt><dd>${e.mcu}${e.experimental ? X` <span class="tag">experimental</span>` : ""}</dd>
       <dt>signature</dt><dd>${e.signature}</dd>
-      ${e.serial === void 0 ? "" : X`<dt>serial</dt><dd class="serial">${e.serial ? yi(e.serial) : "not identified"}</dd>`}
-      ${e.flashBytes ? X`<dt>flash</dt><dd>${xi(e.flashBytes)}</dd>` : ""}
-      ${e.buildDate ? X`<dt>build</dt><dd class="build">${e.buildStatus ? wi(e.buildStatus.lamp, e.buildStatus.word) : e.buildDate}${e.devSuffix ? X` <span class="tag">development build ${e.devSuffix}</span>` : ""}</dd>` : ""}
+      ${e.serial === void 0 ? "" : X`<dt>serial</dt><dd class="serial">${e.serial ? wi(e.serial) : "not identified"}</dd>`}
+      ${e.flashBytes ? X`<dt>flash</dt><dd>${Ei(e.flashBytes)}</dd>` : ""}
+      ${e.buildDate ? X`<dt>build</dt><dd class="build">${e.buildStatus ? ki(e.buildStatus.lamp, e.buildStatus.word) : e.buildDate}${e.devSuffix ? X` <span class="tag">development build ${e.devSuffix}</span>` : ""}</dd>` : ""}
     </dl></div>` : X`<div class="display" role="group" aria-label="device readout">
       <span class="display-model-none" aria-hidden="true">----</span>
       <span class="display-empty">${t}</span></div>`;
@@ -6829,10 +6865,10 @@ function Ci(e, t = "no device") {
 function Q(e, t) {
 	return X`<span class="lamp-word"><span class="lamp ${e === "off" ? "" : e}" aria-hidden="true"></span><span>${t}</span></span>`;
 }
-function wi(e, t) {
+function ki(e, t) {
 	return e === "up" ? X`<span class="lamp-word"><span class="up-arrow" aria-hidden="true"></span><span>${t}</span></span>` : Q(e, t);
 }
-var Ti = {
+var Ai = {
 	connecting: ["active", "connecting"],
 	connected: ["ok", "UPDI connected"],
 	lost: ["off", "connection lost"],
@@ -6840,8 +6876,8 @@ var Ti = {
 	unsupported: ["off", "chip not supported"],
 	locked: ["off", "light locked"]
 };
-function Ei(e) {
-	let [t, n] = Ti[e.link], r = e.link === "connected" && e.protocol === "isp" ? "USBasp connected" : n, i = e.backup;
+function ji(e) {
+	let [t, n] = Ai[e.link], r = e.link === "connected" && e.protocol === "isp" ? "USBasp connected" : n, i = e.backup;
 	return X`<div class="status-line" role="group" aria-label="status of this session">
     <p class="status-lamps">${Q(t, r)}
       ${i ? i.kept ? Q("ok", X`kept in this browser${i.byModel ? " by model" : ""}${i.unchanged ? " (unchanged)" : ""} <a href="#backups" class="status-link">${i.byModel ? "backups of this model" : "backups of this light"}</a>`) : Q("off", i.word) : ""}
@@ -6851,26 +6887,33 @@ function Ei(e) {
       ${Z("start over", "start-over", "plain", e.busy)}</p>
   </div>`;
 }
-function Di(e) {
+function Mi(e) {
 	if (e.level === "info") return X`<p class="notice info" role="status">${e.text}</p>`;
 	let t = /^Refused:\s*/.exec(e.text);
 	return X`<div class="notice fault" role="alert"><span class="lamp fault" aria-hidden="true"></span>
     <p><strong class="notice-word">${t ? "refused" : "error"}</strong> ${t ? e.text.slice(t[0].length) : e.text}</p></div>`;
 }
 // src/ui/advice.ts
-var Oi = [
+var Ni = [
 	"The adapter is not a serial UPDI adapter. A USBasp is for ISP lights (attiny85, attiny1634): use \"USBasp (ISP)\".",
 	"UPDI, GND or the series resistor is not connected; check the wiring.",
 	"The driver has no power: with the battery out, the adapter supplies it through the VCC pin. Check that VCC touches its pad.",
 	"The pogo pins do not touch the pads. Hold the adapter flat and steady.",
 	"Another program (Arduino IDE, avrdude, a serial monitor) still has the port open."
-], ki = [
+], Pi = [
 	"The pogo pins do not touch the pads. Press the adapter on flat and steady, then try again.",
 	"The battery is still in, or the light is switched on. Remove the battery: the USBasp powers the driver.",
 	"The cable does not sit firmly in the USBasp or in the pogo adapter.",
 	"The light is a UPDI light (attiny1616, avr32dd20): use a serial UPDI adapter instead."
-], Ai = "This browser cannot reach a light: it has neither Web Serial nor WebUSB. Use Chrome or Edge (UPDI and ISP lights) or a recent Firefox (UPDI lights only).", ji = "This browser cannot reach a light: on Android, flashing needs a browser with WebUSB. Use Chrome.";
-function Mi(e) {
+];
+// src/widget/view.ts
+function Fi(e) {
+	if (!e.apis.serial && !e.apis.usb) return X``;
+	let t = e.adapters ?? [];
+	return t.length ? X`<p class="adapters">${t.map((t, n) => X`<span class="adapter-box">${fi(t)}</span>${Z("forget", `forget-adapter-${n}`, "plain", e.busy || t.status === "connected")}`)}</p>` : X`<p class="adapters"><span class="adapter-box" aria-label="no adapter assigned"></span></p>`;
+}
+var Ii = "This browser cannot reach a light: it has neither Web Serial nor WebUSB. Use Chrome or Edge (UPDI and ISP lights) or a recent Firefox (UPDI lights only).", Li = "This browser cannot reach a light: on Android, flashing needs a browser with WebUSB. Use Chrome.";
+function Ri(e) {
 	let t = e.device;
 	if (!t) return null;
 	let n = {
@@ -6885,15 +6928,15 @@ function Mi(e) {
 	}
 	return e.flashed && (n.modelNumber = e.flashed.model ?? void 0, n.buildDate = e.flashed.build ?? void 0, n.devSuffix = void 0, n.modelName = e.flashed.name ?? void 0, e.flashed.name || (n.vendor = void 0)), n;
 }
-function Ni(e) {
+function zi(e) {
 	return e.phase.name === "connecting" ? "connecting" : e.notice?.code === "locked" ? "locked" : "no device";
 }
-function Pi(e, t, n) {
+function Bi(e, t, n) {
 	let r = n > 0 ? Math.round(t / n * 100) : 0;
 	return X`<div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${r}" aria-label="${e}">
     <div class="progress-fill" data-width="${r}"></div></div><p class="progress-text">${e}: ${r} %</p>`;
 }
-function Fi(e) {
+function Vi(e) {
 	let t = e.state;
 	if (!t.device && !t.backup && t.phase.name === "idle" && !t.adapter) return X``;
 	let n = t.phase, r = {
@@ -6907,46 +6950,46 @@ function Fi(e) {
 	} : {
 		lamp: "fault",
 		word: `not kept by the page: ${t.keep.message}`
-	})), Ei(r);
+	})), ji(r);
 }
-function Ii(e, t) {
+function Hi(e, t) {
 	return X`<p class="actions">${[e.apis.serial ? Z("UPDI adapter (serial)", "connect-updi", t ? "primary" : "plain") : "", e.apis.usb ? Z("USBasp (ISP)", "connect-usbasp") : ""]}${t ? Z("cancel", "connect-cancel") : ""}</p>`;
 }
-function Li(e) {
+function Ui(e) {
 	let t = e.state, n = t.phase;
-	if (!e.apis.serial && !e.apis.usb) return X`<p>${e.apis.android ? ji : Ai}</p>`;
-	if (e.waitingForConnect) return X`<h3>Connect the light</h3><p>Choose the adapter the light is connected to. The browser then asks which device to use.</p>${Ii(e, !0)}`;
-	if (t.retry && (n.name === "idle" || n.name === "ready" || n.name === "failed")) return Wi(t.retry, n.name === "failed" ? n.code : null, n.name === "ready", e.busy, e.flasherUrl);
+	if (!e.apis.serial && !e.apis.usb) return X`<p>${e.apis.android ? Li : Ii}</p>`;
+	if (e.waitingForConnect) return X`<h3>Connect the light</h3><p>Choose the adapter the light is connected to. The browser then asks which device to use.</p>${Hi(e, !0)}`;
+	if (t.retry && (n.name === "idle" || n.name === "ready" || n.name === "failed")) return Xi(t.retry, n.name === "failed" ? n.code : null, n.name === "ready", e.busy, e.flasherUrl);
 	switch (n.name) {
 		case "connecting": return X`<h3>Connecting…</h3><p>Choose the adapter in the browser dialog.</p>`;
-		case "reading": return n.section === "catalog" ? X`<h3>Identifying the build…</h3><p class="progress-text">Comparing the flash with the firmware catalog.</p>` : X`<h3>Reading the light…</h3>${Pi(`reading ${n.section}`, n.progress.done, n.progress.total)}`;
+		case "reading": return n.section === "catalog" ? X`<h3>Identifying the build…</h3><p class="progress-text">Comparing the flash with the firmware catalog.</p>` : X`<h3>Reading the light…</h3>${Bi(`reading ${n.section}`, n.progress.done, n.progress.total)}`;
 		case "confirming": {
-			let r = zi(e.host);
-			if (n.retry) return Gi(n.retry, e.armed !== !1);
-			if (n.flash) return Yi(n.flash, r, Xi(t, r), Bi(e.armed !== !1, "flash"));
-			let i = Bi(e.armed !== !1);
-			if (n.bytes) return na(n.bytes, n.version, r, Xi(t, r), i);
+			let r = Gi(e.host);
+			if (n.retry) return Zi(n.retry, e.armed !== !1);
+			if (n.flash) return ta(n.flash, r, na(t, r), Ki(e.armed !== !1, "flash"));
+			let i = Ki(e.armed !== !1);
+			if (n.bytes) return ca(n.bytes, n.version, r, na(t, r), i);
 			let a = `${n.changes.length} ${n.changes.length === 1 ? "setting" : "settings"}`;
 			return X`<div class="confirm" role="group" aria-label="confirm the settings write">
         <h3>${n.version ? `Write ${a} from ${r} to the light?` : `Write ${a} to the light?`}</h3>
-        ${n.version ? Qi(n.version, n.note ?? null, r) : ""}
+        ${n.version ? ia(n.version, n.note ?? null, r) : ""}
         <ul class="changes">${n.changes.map((e) => X`<li><strong>${e.text.label}</strong> ${e.text.from} → ${e.text.to}</li>`)}</ul>
-        ${Xi(t, r)}
+        ${na(t, r)}
         ${i}</div>`;
 		}
-		case "flashing": return X`<h3>Flashing…</h3>${Pi(Vi[n.stage], n.progress.done, n.progress.total)}<p class="hint">Do not remove the adapter.</p>`;
-		case "writing": return X`<h3>Writing settings…</h3>${Pi("writing settings", n.progress.done, n.progress.total)}<p class="hint">Do not remove the adapter.</p>`;
-		case "verifying": return X`<h3>Writing settings…</h3>${Pi("reading the EEPROM back to compare", n.progress.done, n.progress.total)}`;
+		case "flashing": return X`<h3>Flashing…</h3>${Bi(qi[n.stage], n.progress.done, n.progress.total)}<p class="hint">Do not remove the adapter.</p>`;
+		case "writing": return X`<h3>Writing settings…</h3>${Bi("writing settings", n.progress.done, n.progress.total)}<p class="hint">Do not remove the adapter.</p>`;
+		case "verifying": return X`<h3>Writing settings…</h3>${Bi("reading the EEPROM back to compare", n.progress.done, n.progress.total)}`;
 		case "failed": return X`<div class="result bad"><h3>${Q("fault", n.code === "verify" ? "settings not verified" : "connection lost")}</h3>
         <p class="hint">${t.backup ? "Save the backup taken before the write: it holds the previous settings." : "Reconnect the light and try again."}</p></div>`;
 		case "ready": return t.flashed ? X`<div class="result ok"><h3>${Q("ok", t.flashed.settings ? "firmware and settings written and verified" : "firmware written and verified")}</h3>
-          <p>${t.flashed.settings ? "The light starts with the new firmware and these settings after it is disconnected." : "The light starts with the new firmware and its default settings after it is disconnected."}</p></div>` : t.restoreHint ? Ui(e.flasherUrl) : t.written !== null && t.writtenBytes ? X`<div class="result ok"><h3>${Q("ok", `${t.written} ${t.written === 1 ? "byte" : "bytes"} written and verified`)}</h3>
-          <p>The light starts with them after it is disconnected.</p></div>` : t.written === null ? t.backup ? ra(t) : X`` : X`<div class="result ok"><h3>${Q("ok", "settings written and verified")}</h3>
+          <p>${t.flashed.settings ? "The light starts with the new firmware and these settings after it is disconnected." : "The light starts with the new firmware and its default settings after it is disconnected."}</p></div>` : t.restoreHint ? Yi(e.flasherUrl) : t.written !== null && t.writtenBytes ? X`<div class="result ok"><h3>${Q("ok", `${t.written} ${t.written === 1 ? "byte" : "bytes"} written and verified`)}</h3>
+          <p>The light starts with them after it is disconnected.</p></div>` : t.written === null ? t.backup ? la(t) : X`` : X`<div class="result ok"><h3>${Q("ok", "settings written and verified")}</h3>
           <p>${t.written} ${t.written === 1 ? "change" : "changes"}. The light starts with them after it is disconnected.</p></div>`;
-		case "idle": return X`${t.restoreHint ? Ui(e.flasherUrl) : ""}${Ii(e, !1)}${t.notice?.code === "no-light" ? ia(t) : ""}`;
+		case "idle": return X`${t.restoreHint ? Yi(e.flasherUrl) : ""}${Hi(e, !1)}${t.notice?.code === "no-light" ? ua(t) : ""}`;
 	}
 }
-function Ri(e) {
+function Wi(e) {
 	let t = (e) => `0x${e.toString(16).toUpperCase().padStart(2, "0")}`, n = [];
 	for (let r = 0; r < e.length;) {
 		let i = r;
@@ -6955,85 +6998,85 @@ function Ri(e) {
 	}
 	return n.join(", ");
 }
-function zi(e) {
+function Gi(e) {
 	return e?.trim() || "this page";
 }
-function Bi(e, t = "write") {
+function Ki(e, t = "write") {
 	return X`<p class="actions">${Z(t, "confirm-write", "primary", !e)}${Z("cancel", "confirm-cancel")}</p>`;
 }
-var Vi = {
+var qi = {
 	erase: "erasing the chip",
 	write: "writing the firmware",
 	verify: "reading the flash back to compare"
 };
-function Hi(e) {
+function Ji(e) {
 	return e ? X`<a href="${e}" target="_blank" rel="noopener">the flasher page</a>` : X`the flasher page`;
 }
-function Ui(e) {
-	return X`<p class="hint">A flash of this light did not finish. If it stays dark, restore the backup ZIP on ${Hi(e)}.</p>`;
+function Yi(e) {
+	return X`<p class="hint">A flash of this light did not finish. If it stays dark, restore the backup ZIP on ${Ji(e)}.</p>`;
 }
-function Wi(e, t, n, r, i) {
+function Xi(e, t, n, r, i) {
 	let a = e.stage === "settings", o = a ? "settings not written" : t === "verify" ? "firmware not verified" : "firmware not written", s = a ? "The firmware is flashed and verified; the light runs on its default settings." : "The light may not work until the firmware is flashed again.", c = t === "verify" || t === null && n ? "retry" : "reconnect and retry";
 	return X`<div class="result bad"><h3>${Q("fault", o)}</h3>
     <p>${s} Reconnect the same light and press "${c}". The flasher checks that it is the same light before it writes.</p>
     <p class="actions">${Z(c, "retry-flash", "primary", r)}</p>
-    ${a ? "" : X`<p class="hint">If the light stays dark, restore the backup ZIP on ${Hi(i)}.</p>`}</div>`;
+    ${a ? "" : X`<p class="hint">If the light stays dark, restore the backup ZIP on ${Ji(i)}.</p>`}</div>`;
 }
-function Gi(e, t) {
+function Zi(e, t) {
 	return X`<div class="confirm" role="group" aria-label="confirm the retry">
     <h3>${e.stage === "settings" ? "Write the settings again?" : "Flash the firmware again?"}</h3>
     <p>This is the light whose ${e.stage === "settings" ? "settings write" : "flash"} failed. The flasher writes what you confirmed before.</p>
     <p class="actions">${Z("retry", "confirm-write", "primary", !t)}${Z("cancel", "confirm-cancel")}</p></div>`;
 }
-function Ki(e) {
+function Qi(e) {
 	let t = e.model ? `${e.model}${e.name ? ` ${e.name}` : ""}` : `an ${e.mcu} that does not report its model`;
 	return e.build ? `${t}, build ${e.build}` : t;
 }
-function qi(e, t) {
-	let n = X`<p>Connected light: ${Ki(e.light)}.</p>`, r = e.firmware, i = X``;
+function $i(e, t) {
+	let n = X`<p>Connected light: ${Qi(e.light)}.</p>`, r = e.firmware, i = X``;
 	i = r?.source === "catalog" ? X`<p>Firmware: ${r.model} ${r.name}, build ${r.build} (${r.release}).</p>` : r?.source === "host" ? r.versionString ? X`<p>${t} gives firmware ${r.model} ${r.build} for the connected light.</p>` : X`<p>${t} gives firmware for the connected light. It has no version string.</p>` : X`<p>${t} gives firmware for the connected light.</p>`;
 	let a = e.hexWarnings.length ? X`<div class="warn"><ul class="warnings">${e.hexWarnings.map((e) => X`<li>${e}</li>`)}</ul><p>Flash only if you trust ${t}.</p></div>` : "";
 	return X`<section aria-label="firmware">${n}${i}${a}</section>`;
 }
-function Ji(e, t) {
+function ea(e, t) {
 	let n = e.settings;
 	if (!n) return X`<p>The light's settings are reset to the new firmware's defaults.</p>`;
-	let r = n.checkedAgainst ? X`<p class="hint">Checked against ${$i(n.checkedAgainst)}.</p>` : "", i = X``;
+	let r = n.checkedAgainst ? X`<p class="hint">Checked against ${aa(n.checkedAgainst)}.</p>` : "", i = X``;
 	return n.warnings.length === 1 && n.warnings[0] === "the flasher has no settings layout for this firmware" ? i = X`<p class="warn">The flasher does not know where this firmware keeps its settings, so it cannot check them. Write only if you trust ${t}.</p>` : n.warnings.length && (i = X`<div class="warn"><p>The flasher found problems with these settings:</p><ul class="warnings">${n.warnings.map((e) => X`<li>${e}</li>`)}</ul></div>`), X`<section aria-label="settings"><p>Then ${n.bytes} ${n.bytes === 1 ? "byte" : "bytes"} of settings from ${t} are written.</p>
     ${r}${i}<p class="hint">The light's current settings are erased; the backup holds them.</p></section>`;
 }
-function Yi(e, t, n, r) {
+function ta(e, t, n, r) {
 	return X`<div class="confirm" role="group" aria-label="confirm the flash">
     <h3>${e.settings ? `Flash firmware and settings from ${t}?` : `Flash firmware from ${t}?`}</h3>
-    ${qi(e, t)}
-    ${Ji(e, t)}
+    ${$i(e, t)}
+    ${ea(e, t)}
     ${n}
     ${r}</div>`;
 }
-function Xi(e, t) {
+function na(e, t) {
 	return e.zipSaved ? X`<p class="hint">Your current settings are in the backup ZIP you saved.</p>` : e.keep?.kind === "kept" ? X`<p class="hint">${t} kept a backup of your current settings (${e.keep.word}). Press "save ZIP" to keep your own copy.</p>` : X`<p class="hint">Press "save ZIP" first to keep your current settings: the backup read before this write is kept only while this page is open. Without it, the only way back is a factory reset, which restores the firmware's defaults, not your settings.</p>`;
 }
-function Zi(e) {
+function ra(e) {
 	return e.light ? `Your light runs different firmware: ${e.light.model} ${e.light.build}.` : "Your light does not report its firmware version, so the flasher cannot tell whether these settings fit.";
 }
-function Qi(e, t, n) {
+function ia(e, t, n) {
 	return X`<p>${n} says these settings are for firmware ${e.madeFor.model} ${e.madeFor.build}.</p>
-    ${e.outcome === "match" ? "" : X`<p class="warn">${Zi(e)}</p>`}
+    ${e.outcome === "match" ? "" : X`<p class="warn">${ra(e)}</p>`}
     ${t === null ? "" : X`<p class="hint">Note from ${n}:</p><blockquote class="note">${t}</blockquote>`}`;
 }
-function $i(e) {
+function aa(e) {
 	return `${e.model} ${e.name}${e.source ? `, ${e.source}` : ""}`;
 }
-function ea(e) {
+function oa(e) {
 	switch (e.kind) {
 		case "known":
-		case "no-layout": return `Identified as ${$i(e)}.`;
+		case "no-layout": return `Identified as ${aa(e)}.`;
 		case "version-only": return `Identified only by its version string ${e.versionString}.`;
 		case "no-version": return "The firmware could not be identified: the light does not report its version.";
 	}
 }
-function ta(e, t) {
-	let n = e.identified, r = X`<p class="hint">${ea(n)}</p>`;
+function sa(e, t) {
+	let n = e.identified, r = X`<p class="hint">${oa(n)}</p>`;
 	if (e.layoutMode === "skip" || !e.warnings.length) return r;
 	if (e.warnings.length === 1 && e.warnings[0] === "the flasher has no settings layout for this firmware") return X`<p class="warn">The flasher does not know where this firmware keeps its settings, so it cannot check what ${t} changes. Write only if you trust ${t}.</p>${r}`;
 	let i = n.kind === "known";
@@ -7041,7 +7084,7 @@ function ta(e, t) {
     <p>${i ? `Write only if ${t} told you to expect this.` : `Write only if you trust ${t}.`}</p></div>
     ${i ? "" : r}`;
 }
-function na(e, t, n, r, i) {
+function ca(e, t, n, r, i) {
 	let a = e.bytes.length, o = t ?? {
 		outcome: "match",
 		madeFor: e.madeFor,
@@ -7050,33 +7093,34 @@ function na(e, t, n, r, i) {
 	return X`<div class="confirm" role="group" aria-label="confirm the EEPROM write">
     <h3>Write ${a} ${a === 1 ? "byte" : "bytes"} of settings from ${n} to the light?</h3>
     <p>${n} says these settings are for firmware ${e.madeFor.model} ${e.madeFor.build}.</p>
-    ${o.outcome === "match" ? "" : X`<p class="warn">${Zi(o)}</p>`}
-    ${ta(e, n)}
+    ${o.outcome === "match" ? "" : X`<p class="warn">${ra(o)}</p>`}
+    ${sa(e, n)}
     ${e.note === null ? X`<p class="hint">${n} did not say what this changes.</p>` : X`<p class="hint">Note from ${n}:</p><blockquote class="note">${e.note}</blockquote>`}
-    <p class="hint small">${a === 1 ? "Byte" : "Bytes"} at <span class="num">${Ri(e.bytes.map((e) => e.offset))}</span></p>
+    <p class="hint small">${a === 1 ? "Byte" : "Bytes"} at <span class="num">${Wi(e.bytes.map((e) => e.offset))}</span></p>
     ${r}
     ${i}</div>`;
 }
-function ra(e) {
+function la(e) {
 	let n = e.match;
 	if (n?.kind !== "matched") return X`<p class="hint">The light is read. The flasher does not know where this firmware keeps its settings.</p>`;
 	if (n.evidence === "identical") return X`<p class="hint">The light is read.</p>`;
 	let r = X`matched by default values, not by an identical build: ${n.entry.modelNumber} ${n.entry.name} from ${t(n.manifest)}`, i = Zt(n.layout, e.eeprom ?? e.backup.sections.eeprom.data, n.evidence);
 	return i.writable ? X`<p class="hint">The light is read.</p><p class="hint"><span class="tag">experimental</span> Its firmware was ${r}. Keep the backup.</p>` : X`<p class="hint">The light is read. Its firmware was ${r}. Its settings cannot be written: ${Qt(i)}</p>`;
 }
-function ia(e) {
-	return X`<p>Likely causes:</p><ul>${(e.adapter === "isp" ? ki : Oi).map((e) => X`<li>${e}</li>`)}</ul>`;
+function ua(e) {
+	return X`<p>Likely causes:</p><ul>${(e.adapter === "isp" ? Pi : Ni).map((e) => X`<li>${e}</li>`)}</ul>`;
 }
-function aa(e) {
-	let t = e.state, n = t.notice && (t.phase.name !== "ready" || t.written === null && !t.flashed) ? Di(t.notice) : "";
+function da(e) {
+	let t = e.state, n = t.notice && (t.phase.name !== "ready" || t.written === null && !t.flashed) ? Mi(t.notice) : "";
 	return X`<div class="root" part="panel">
-    ${Ci(Mi(t), Ni(t))}
+    ${Oi(Ri(t), zi(t))}
+    ${Vi(e)}
     ${Fi(e)}
-    <div class="step" aria-live="polite">${Li(e)}</div>
+    <div class="step" aria-live="polite">${Ui(e)}</div>
     ${n}
   </div>`;
 }
-var oa = {
+var fa = {
 	vendorId: 6790,
 	productId: 29987
 }, $ = {
@@ -7099,24 +7143,24 @@ var oa = {
 	LCR_CS8: 3,
 	BIT_DTR: 32,
 	BIT_RTS: 64
-}, sa = $.LCR_ENABLE_RX | $.LCR_ENABLE_TX | $.LCR_CS8 | $.LCR_ENABLE_PAR | $.LCR_PAR_EVEN | $.LCR_STOP_BITS_2, ca = "The UPDI adapter could not be opened: it may be in use by another app or browser tab. Close it and try again.", la = 48e6, ua = (e, t) => 1 << 12 - 3 * e - t, da = (e) => Math.floor(la / (ua(e, 1) * 512)), fa = da(0), pa = Math.floor(la / (ua(3, 0) * 2));
-function ma(e) {
-	let t = Math.min(Math.max(Math.floor(e), fa), pa), n = 1, r = 3;
-	for (; r >= 0 && !(t > da(r));) r--;
+}, pa = $.LCR_ENABLE_RX | $.LCR_ENABLE_TX | $.LCR_CS8 | $.LCR_ENABLE_PAR | $.LCR_PAR_EVEN | $.LCR_STOP_BITS_2, ma = "The UPDI adapter could not be opened: it may be in use by another app or browser tab. Close it and try again.", ha = 48e6, ga = (e, t) => 1 << 12 - 3 * e - t, _a = (e) => Math.floor(ha / (ga(e, 1) * 512)), va = _a(0), ya = Math.floor(ha / (ga(3, 0) * 2));
+function ba(e) {
+	let t = Math.min(Math.max(Math.floor(e), va), ya), n = 1, r = 3;
+	for (; r >= 0 && !(t > _a(r));) r--;
 	if (r < 0) throw Error(`Baud rate ${e} is not supported by the CH340`);
-	let i = Math.floor(la / (ua(r, n) * t)), a = ua(r, n);
+	let i = Math.floor(ha / (ga(r, n) * t)), a = ga(r, n);
 	if ((i < 9 || i > 255) && (i = Math.floor(i / 2), a *= 2, n = 0), i < 2) throw Error(`Baud rate ${e} is not supported by the CH340`);
-	return Math.floor(16 * la / (a * i)) - 16 * t >= 16 * t - Math.floor(16 * la / (a * (i + 1))) && i++, n === 1 && i % 2 == 0 && (i /= 2, n = 0), 256 - i << 8 | n << 2 | r;
+	return Math.floor(16 * ha / (a * i)) - 16 * t >= 16 * t - Math.floor(16 * ha / (a * (i + 1))) && i++, n === 1 && i % 2 == 0 && (i /= 2, n = 0), 256 - i << 8 | n << 2 | r;
 }
-var ha = /* @__PURE__ */ new Set([
+var xa = /* @__PURE__ */ new Set([
 	"NetworkError",
 	"InvalidStateError",
 	"SecurityError"
 ]);
-function ga() {
+function Sa() {
 	return Object.assign(/* @__PURE__ */ Error("The device has been lost."), { name: "NetworkError" });
 }
-var _a = class {
+var Ca = class {
 	device;
 	events;
 	readable = null;
@@ -7130,7 +7174,7 @@ var _a = class {
 	readCtl = null;
 	writeCtl = null;
 	onDisconnect = (e) => {
-		e.device === this.device && this.fail(ga());
+		e.device === this.device && this.fail(Sa());
 	};
 	constructor(e, t = null) {
 		this.device = e, this.events = t;
@@ -7145,17 +7189,17 @@ var _a = class {
 		if (this.readable || this.writable) throw Object.assign(/* @__PURE__ */ Error("The port is already open."), { name: "InvalidStateError" });
 		let { baudRate: t, dataBits: n = 8, parity: r = "none", stopBits: i = 1 } = e;
 		if (n !== 8 || r !== "even" || i !== 2) throw Error(`The CH340 driver supports only 8 data bits, even parity and 2 stop bits (asked: ${n}${r[0].toUpperCase()}${i})`);
-		let a = ma(t), o = this.device;
+		let a = ba(t), o = this.device;
 		try {
 			o.opened || await o.open(), o.configuration === null && await o.selectConfiguration(1), await o.claimInterface(0);
 		} catch (e) {
-			throw await this.release(), ha.has(e.name) ? new G(ca) : e;
+			throw await this.release(), xa.has(e.name) ? new G(ma) : e;
 		}
 		try {
 			this.findEndpoints();
 			let e = (await this.controlIn($.REQ_READ_VERSION, 0, 0, 2))[0];
 			if (e < 48) throw Error(`CH340 version 0x${e.toString(16)} cannot be set to even parity and 2 stop bits`);
-			await this.controlOut($.REQ_SERIAL_INIT, 0, 0), await this.controlOut($.REQ_WRITE_REG, $.REG_DIVISOR << 8 | $.REG_PRESCALER, a | 128), await this.controlOut($.REQ_WRITE_REG, $.REG_LCR2 << 8 | $.REG_LCR, sa), await this.controlOut($.REQ_MODEM_CTRL, ~($.BIT_DTR | $.BIT_RTS) & 65535, 0);
+			await this.controlOut($.REQ_SERIAL_INIT, 0, 0), await this.controlOut($.REQ_WRITE_REG, $.REG_DIVISOR << 8 | $.REG_PRESCALER, a | 128), await this.controlOut($.REQ_WRITE_REG, $.REG_LCR2 << 8 | $.REG_LCR, pa), await this.controlOut($.REQ_MODEM_CTRL, ~($.BIT_DTR | $.BIT_RTS) & 65535, 0);
 		} catch (e) {
 			throw await this.release(), e;
 		}
@@ -7245,7 +7289,7 @@ var _a = class {
 			let i = await n.shift();
 			if (!t()) return;
 			if ("e" in i) {
-				this.fail(i.e.name === "NotFoundError" ? ga() : i.e);
+				this.fail(i.e.name === "NotFoundError" ? Sa() : i.e);
 				return;
 			}
 			let a = i.r;
@@ -7280,7 +7324,7 @@ var _a = class {
 					try {
 						r = await this.device.transferOut(this.epOut, n);
 					} catch (e) {
-						let t = e.name === "NotFoundError" ? ga() : e;
+						let t = e.name === "NotFoundError" ? Sa() : e;
 						throw this.fail(t), t;
 					}
 					if (r.status !== "ok") throw Error(`CH340 write failed (${r.status})`);
@@ -7290,41 +7334,41 @@ var _a = class {
 	}
 };
 // src/workflow/updi-serial.ts
-function va(e = globalThis.navigator) {
+function wa(e = globalThis.navigator) {
 	if (!e) return !1;
 	let t = e.userAgentData?.platform;
 	return t ? t === "Android" : /Android/i.test(e.userAgent ?? "");
 }
-var ya = /* @__PURE__ */ new WeakMap();
-function ba(e, t) {
-	let n = ya.get(e);
-	return n || (n = new _a(e, t), ya.set(e, n)), n;
+var Ta = /* @__PURE__ */ new WeakMap();
+function Ea(e, t) {
+	let n = Ta.get(e);
+	return n || (n = new Ca(e, t), Ta.set(e, n)), n;
 }
-var xa = (e) => {
+var Da = (e) => {
 	let t = e;
 	return t.vendorId === 6790 && t.productId === 29987;
 };
-function Sa(e) {
+function Oa(e) {
 	let t = typeof e.addEventListener == "function" ? e : null;
 	return {
 		async getPorts() {
-			return (await e.getDevices()).filter(xa).map((e) => ba(e, t));
+			return (await e.getDevices()).filter(Da).map((e) => Ea(e, t));
 		},
 		async requestPort() {
-			return ba(await e.requestDevice({ filters: [oa] }), t);
+			return Ea(await e.requestDevice({ filters: [fa] }), t);
 		}
 	};
 }
-function Ca(e = globalThis.navigator) {
-	return e ? va(e) ? e.usb ? Sa(e.usb) : null : e.serial ?? null : null;
+function ka(e = globalThis.navigator) {
+	return e ? wa(e) ? e.usb ? Oa(e.usb) : null : e.serial ?? null : null;
 }
 // src/widget/widget.css?inline
-var wa = ":host{--housing:light-dark(#e3e4e0,#26292b);--housing-ink:light-dark(#1e2226,#e6e7e3);--housing-muted:light-dark(#4f565b,#a3a9ac);--frame:light-dark(#a9ada6,#555b5e);--panel:light-dark(#ecedea,#2d3133);--key-hover:light-dark(#d4d6d1,#353a3d);--display-bg:light-dark(#15181a,#0b0d0e);--display-ink:#e9ece8;--display-muted:light-dark(#9aa2a6,#8f989c);--display-line:light-dark(#2f3539,#262b2e);--accent:light-dark(#1d5a9e,#7fb2ec);--accent-ink:light-dark(#fff,#0a1626);--bezel:light-dark(#16191b,#000);--lamp-off:light-dark(#454b4f,#2e3336);--lamp-ok:light-dark(#3a9a4f,#4cc468);--lamp-active:light-dark(#e09a0b,#f2b230);--lamp-fault:light-dark(#e0442f,#f05a4b);--ok-ink:light-dark(#22693a,#6fd18a);--fault-ink:light-dark(#a8261a,#ff8577);--caution-line:light-dark(#8a5a00,#f2b230)}@supports not (color:light-dark(#000, #fff)){:host{--housing:#e3e4e0;--housing-ink:#1e2226;--housing-muted:#4f565b;--frame:#a9ada6;--panel:#ecedea;--key-hover:#d4d6d1;--display-bg:#15181a;--display-ink:#e9ece8;--display-muted:#9aa2a6;--display-line:#2f3539;--accent:#1d5a9e;--accent-ink:#fff;--bezel:#16191b;--lamp-off:#454b4f;--lamp-ok:#3a9a4f;--lamp-active:#e09a0b;--lamp-fault:#e0442f;--ok-ink:#22693a;--fault-ink:#a8261a;--caution-line:#8a5a00}}:host{--key-radius:4px;--use-accent:var(--anduril-accent,var(--accent));display:block}:host([hidden]){display:none}.root{background:var(--anduril-background,var(--panel));color:var(--housing-ink);border:1px solid var(--frame);font-family:var(--anduril-font,\"Archivo Variable\", \"Archivo\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif);font-variant-numeric:tabular-nums;text-align:left;padding:1rem;font-size:1rem;line-height:1.5}.root *,.root :before,.root :after{box-sizing:border-box}.root :focus-visible{outline:3px solid var(--use-accent);outline-offset:2px}.root h3{margin:1rem 0 .5rem;font-size:1.0625rem;font-weight:640;line-height:1.2}.root p,.root ul{margin:0 0 .75em}.root a{color:var(--housing-ink);text-underline-offset:2px}.num{letter-spacing:.03em;font-weight:640}.hint{color:var(--housing-muted);font-size:.9375rem}.visually-hidden{clip-path:inset(50%);white-space:nowrap;width:1px;height:1px;position:absolute;overflow:hidden}.root button{font:inherit;color:var(--housing-ink);border:1.5px solid var(--housing-ink);border-radius:var(--key-radius);cursor:pointer;background:0 0;min-height:2.5rem;padding:.5rem 1rem;font-weight:600}.root button:hover:not(:disabled){background:var(--key-hover)}.root button.primary{background:var(--use-accent);border-color:var(--use-accent);color:var(--accent-ink)}.root button.primary:hover:not(:disabled){background:var(--use-accent);filter:brightness(1.08)}.root button.danger{border-color:var(--lamp-fault);color:var(--fault-ink)}.root button:disabled{opacity:.45;cursor:not-allowed}.actions{flex-wrap:wrap;gap:.6rem;margin-top:1rem;display:flex}.lamp{border:3px solid var(--bezel);background:var(--lamp-off);border-radius:50%;flex:none;width:.95rem;height:.95rem;display:inline-block}.lamp.ok{background:var(--lamp-ok)}.lamp.active{background:var(--lamp-active)}.lamp.fault{background:var(--lamp-fault)}.lamp-word{align-items:center;gap:.45rem;display:inline-flex}.status-line{border:1px solid var(--frame);background:var(--housing);border-top:0;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 1.5rem;padding:.55rem .9rem;display:flex}.status-line p{margin:0}.status-lamps{flex-wrap:wrap;gap:.3rem 1.4rem;font-size:.9375rem;font-weight:560;display:flex}.status-keys{flex-wrap:wrap;gap:.5rem;display:flex}.status-keys button{min-height:2.25rem;padding:.3rem .85rem}.notice{margin-top:1rem;padding:.6rem .8rem}.notice.info{border:1px solid var(--frame)}.notice.fault{border:2px solid var(--lamp-fault);align-items:flex-start;gap:.7rem;display:flex}.notice.fault .lamp{margin-top:.3rem}.notice.fault p{margin:0}.notice-word{color:var(--fault-ink);margin-right:.3rem}.confirm{border:2px solid var(--housing-ink);margin-top:.75rem;padding:.75rem .9rem}.confirm h3{margin-top:0}.changes{margin:.25rem 0 0;padding-left:1.1rem}.changes .was{color:var(--housing-muted)}.confirm .warn{border-left:4px solid var(--caution-line);padding-left:.6rem;font-weight:560}.confirm div.warn p{margin:0}.confirm .warnings{margin:.2rem 0 .75em;padding-left:1.1rem;font-weight:400}.confirm .small{font-size:.8125rem}.confirm .note{border:1px solid var(--frame);background:var(--housing);white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 .75em;padding:.4rem .6rem}.tag{border:1px solid;padding:0 .4rem;font-size:.8125rem;font-weight:600;display:inline-block}.result{border:2px solid var(--frame);margin:1rem 0 0;padding:.75rem .9rem}.result.ok{border-color:var(--lamp-ok)}.result.bad{border-color:var(--lamp-fault)}.result h3{align-items:center;gap:.6rem;margin-top:0;display:flex}.result.ok h3{color:var(--ok-ink)}.result.bad h3{color:var(--fault-ink)}.progress{border:1px solid var(--housing-ink);background:var(--display-bg);max-width:30rem;height:.85rem;position:relative}.progress-fill{background:var(--lamp-active);width:0;height:100%;transition:width .12s linear}.progress:after{content:\"\";background:repeating-linear-gradient(to right, transparent 0 calc(10% - 1px), var(--display-line) calc(10% - 1px) 10%);position:absolute;inset:0}.progress-text{color:var(--housing-muted);margin-top:.35rem;font-size:.9375rem}.display{background:var(--display-bg);color:var(--display-ink);border:1px solid var(--frame);outline:1px solid var(--display-line);outline-offset:-6px;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:.75rem 2rem;padding:1rem 1.25rem;display:grid}.display-empty{letter-spacing:.02em;color:var(--display-muted);align-self:center;font-size:1.125rem}.readout{grid-template-columns:auto auto;align-content:start;gap:.1rem .9rem;margin:0;font-size:.9375rem;display:grid}.readout dt{color:var(--display-muted)}.readout dd{letter-spacing:.02em;margin:0;font-weight:560}.readout dd.build{max-width:17rem}.display .tag{color:var(--display-muted)}.display-vendor{color:var(--display-muted);font-weight:400}.display-model-none{color:var(--display-muted);letter-spacing:.2em;font-size:3.25rem;font-stretch:75%;line-height:1}.display-blinks{--dot:.5rem;--dot-gap:3px}.display-caption{letter-spacing:.08em;color:var(--display-muted);margin:0 0 .3rem;font-size:.75rem}.display-caption:not(:first-child){margin-top:.75rem}.blink{--cell:calc(5 * var(--dot) + 4 * var(--dot-gap));flex-wrap:wrap;align-items:start;gap:.5rem 1rem;display:inline-flex}.blink-digit{width:var(--cell);flex-direction:column;align-items:center;gap:.35rem;display:inline-flex}.blink-char{font-variant-numeric:tabular-nums;font-size:3.25rem;font-weight:600;font-stretch:75%;line-height:1}.blink-dots{place-content:flex-start center;gap:var(--dot-gap);width:var(--cell);min-height:calc(2 * var(--dot) + var(--dot-gap));flex-wrap:wrap;display:flex}.dot{width:var(--dot);height:var(--dot);background:var(--lamp-active);border-radius:50%}.dot.zero{width:calc(1.4 * var(--dot));height:max(2px, calc(.4 * var(--dot)));margin-top:calc(.3 * var(--dot));border-radius:1px}.blink.small{--dot:.25rem;--dot-gap:2px;gap:.35rem .3rem}.blink.small .blink-char{font-size:1.25rem;font-stretch:85%}.blink.small .blink-digit{gap:.2rem}.blink-group{gap:.3rem;display:inline-flex}.blink-sep{color:var(--display-muted);font-size:1.25rem;line-height:1}.blink-group.hash{flex-wrap:wrap}.buzz{width:var(--cell);height:calc(2 * var(--dot));fill:none;stroke:var(--lamp-active);stroke-width:1.5px;vector-effect:non-scaling-stroke;stroke-linejoin:round}.display .lamp-word{gap:.4rem}@container (width<=34rem){.display{grid-template-columns:1fr;padding:.9rem 1rem}.blink-char{font-size:2.5rem}}.root{container-type:inline-size}@media (prefers-reduced-motion:reduce){.progress-fill{transition:none}}";
+var Aa = ":host{--housing:light-dark(#e3e4e0,#26292b);--housing-ink:light-dark(#1e2226,#e6e7e3);--housing-muted:light-dark(#4f565b,#a3a9ac);--frame:light-dark(#a9ada6,#555b5e);--panel:light-dark(#ecedea,#2d3133);--key-hover:light-dark(#d4d6d1,#353a3d);--display-bg:light-dark(#15181a,#0b0d0e);--display-ink:#e9ece8;--display-muted:light-dark(#9aa2a6,#8f989c);--display-line:light-dark(#2f3539,#262b2e);--accent:light-dark(#1d5a9e,#7fb2ec);--accent-ink:light-dark(#fff,#0a1626);--bezel:light-dark(#16191b,#000);--lamp-off:light-dark(#454b4f,#2e3336);--lamp-ok:light-dark(#3a9a4f,#4cc468);--lamp-active:light-dark(#e09a0b,#f2b230);--lamp-fault:light-dark(#e0442f,#f05a4b);--ok-ink:light-dark(#22693a,#6fd18a);--fault-ink:light-dark(#a8261a,#ff8577);--caution-line:light-dark(#8a5a00,#f2b230)}@supports not (color:light-dark(#000, #fff)){:host{--housing:#e3e4e0;--housing-ink:#1e2226;--housing-muted:#4f565b;--frame:#a9ada6;--panel:#ecedea;--key-hover:#d4d6d1;--display-bg:#15181a;--display-ink:#e9ece8;--display-muted:#9aa2a6;--display-line:#2f3539;--accent:#1d5a9e;--accent-ink:#fff;--bezel:#16191b;--lamp-off:#454b4f;--lamp-ok:#3a9a4f;--lamp-active:#e09a0b;--lamp-fault:#e0442f;--ok-ink:#22693a;--fault-ink:#a8261a;--caution-line:#8a5a00}}:host{--key-radius:4px;--use-accent:var(--anduril-accent,var(--accent));display:block}:host([hidden]){display:none}.root{background:var(--anduril-background,var(--panel));color:var(--housing-ink);border:1px solid var(--frame);font-family:var(--anduril-font,\"Archivo Variable\", \"Archivo\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif);font-variant-numeric:tabular-nums;text-align:left;padding:1rem;font-size:1rem;line-height:1.5}.root *,.root :before,.root :after{box-sizing:border-box}.root :focus-visible{outline:3px solid var(--use-accent);outline-offset:2px}.root h3{margin:1rem 0 .5rem;font-size:1.0625rem;font-weight:640;line-height:1.2}.root p,.root ul{margin:0 0 .75em}.root a{color:var(--housing-ink);text-underline-offset:2px}.num{letter-spacing:.03em;font-weight:640}.hint{color:var(--housing-muted);font-size:.9375rem}.visually-hidden{clip-path:inset(50%);white-space:nowrap;width:1px;height:1px;position:absolute;overflow:hidden}.root button{font:inherit;color:var(--housing-ink);border:1.5px solid var(--housing-ink);border-radius:var(--key-radius);cursor:pointer;background:0 0;min-height:2.5rem;padding:.5rem 1rem;font-weight:600}.root button:hover:not(:disabled){background:var(--key-hover)}.root button.primary{background:var(--use-accent);border-color:var(--use-accent);color:var(--accent-ink)}.root button.primary:hover:not(:disabled){background:var(--use-accent);filter:brightness(1.08)}.root button.danger{border-color:var(--lamp-fault);color:var(--fault-ink)}.root button:disabled{opacity:.45;cursor:not-allowed}.actions{flex-wrap:wrap;gap:.6rem;margin-top:1rem;display:flex}.adapters{flex-wrap:wrap;align-items:center;gap:.6rem;margin:.8rem 0 0;display:flex}.adapter-box{box-sizing:border-box;min-width:16rem;min-height:2.5rem;color:var(--housing-ink);border:1.5px solid var(--housing-ink);border-radius:var(--key-radius);cursor:default;align-items:center;padding:.5rem 1rem;font-weight:600;display:inline-flex}.lamp{border:3px solid var(--bezel);background:var(--lamp-off);border-radius:50%;flex:none;width:.95rem;height:.95rem;display:inline-block}.lamp.ok{background:var(--lamp-ok)}.lamp.active{background:var(--lamp-active)}.lamp.fault{background:var(--lamp-fault)}.lamp-word{align-items:center;gap:.45rem;display:inline-flex}.status-line{border:1px solid var(--frame);background:var(--housing);border-top:0;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 1.5rem;padding:.55rem .9rem;display:flex}.status-line p{margin:0}.status-lamps{flex-wrap:wrap;gap:.3rem 1.4rem;font-size:.9375rem;font-weight:560;display:flex}.status-keys{flex-wrap:wrap;gap:.5rem;display:flex}.status-keys button{min-height:2.25rem;padding:.3rem .85rem}.notice{margin-top:1rem;padding:.6rem .8rem}.notice.info{border:1px solid var(--frame)}.notice.fault{border:2px solid var(--lamp-fault);align-items:flex-start;gap:.7rem;display:flex}.notice.fault .lamp{margin-top:.3rem}.notice.fault p{margin:0}.notice-word{color:var(--fault-ink);margin-right:.3rem}.confirm{border:2px solid var(--housing-ink);margin-top:.75rem;padding:.75rem .9rem}.confirm h3{margin-top:0}.changes{margin:.25rem 0 0;padding-left:1.1rem}.changes .was{color:var(--housing-muted)}.confirm .warn{border-left:4px solid var(--caution-line);padding-left:.6rem;font-weight:560}.confirm div.warn p{margin:0}.confirm .warnings{margin:.2rem 0 .75em;padding-left:1.1rem;font-weight:400}.confirm .small{font-size:.8125rem}.confirm .note{border:1px solid var(--frame);background:var(--housing);white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 .75em;padding:.4rem .6rem}.tag{border:1px solid;padding:0 .4rem;font-size:.8125rem;font-weight:600;display:inline-block}.result{border:2px solid var(--frame);margin:1rem 0 0;padding:.75rem .9rem}.result.ok{border-color:var(--lamp-ok)}.result.bad{border-color:var(--lamp-fault)}.result h3{align-items:center;gap:.6rem;margin-top:0;display:flex}.result.ok h3{color:var(--ok-ink)}.result.bad h3{color:var(--fault-ink)}.progress{border:1px solid var(--housing-ink);background:var(--display-bg);max-width:30rem;height:.85rem;position:relative}.progress-fill{background:var(--lamp-active);width:0;height:100%;transition:width .12s linear}.progress:after{content:\"\";background:repeating-linear-gradient(to right, transparent 0 calc(10% - 1px), var(--display-line) calc(10% - 1px) 10%);position:absolute;inset:0}.progress-text{color:var(--housing-muted);margin-top:.35rem;font-size:.9375rem}.display{background:var(--display-bg);color:var(--display-ink);border:1px solid var(--frame);outline:1px solid var(--display-line);outline-offset:-6px;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:.75rem 2rem;padding:1rem 1.25rem;display:grid}.display-empty{letter-spacing:.02em;color:var(--display-muted);align-self:center;font-size:1.125rem}.readout{grid-template-columns:auto auto;align-content:start;gap:.1rem .9rem;margin:0;font-size:.9375rem;display:grid}.readout dt{color:var(--display-muted)}.readout dd{letter-spacing:.02em;margin:0;font-weight:560}.readout dd.build{max-width:17rem}.display .tag{color:var(--display-muted)}.display-vendor{color:var(--display-muted);font-weight:400}.display-model-none{color:var(--display-muted);letter-spacing:.2em;font-size:3.25rem;font-stretch:75%;line-height:1}.display-blinks{--dot:.5rem;--dot-gap:3px}.display-caption{letter-spacing:.08em;color:var(--display-muted);margin:0 0 .3rem;font-size:.75rem}.display-caption:not(:first-child){margin-top:.75rem}.blink{--cell:calc(5 * var(--dot) + 4 * var(--dot-gap));flex-wrap:wrap;align-items:start;gap:.5rem 1rem;display:inline-flex}.blink-digit{width:var(--cell);flex-direction:column;align-items:center;gap:.35rem;display:inline-flex}.blink-char{font-variant-numeric:tabular-nums;font-size:3.25rem;font-weight:600;font-stretch:75%;line-height:1}.blink-dots{place-content:flex-start center;gap:var(--dot-gap);width:var(--cell);min-height:calc(2 * var(--dot) + var(--dot-gap));flex-wrap:wrap;display:flex}.dot{width:var(--dot);height:var(--dot);background:var(--lamp-active);border-radius:50%}.dot.zero{width:calc(1.4 * var(--dot));height:max(2px, calc(.4 * var(--dot)));margin-top:calc(.3 * var(--dot));border-radius:1px}.blink.small{--dot:.25rem;--dot-gap:2px;gap:.35rem .3rem}.blink.small .blink-char{font-size:1.25rem;font-stretch:85%}.blink.small .blink-digit{gap:.2rem}.blink-group{gap:.3rem;display:inline-flex}.blink-sep{color:var(--display-muted);font-size:1.25rem;line-height:1}.blink-group.hash{flex-wrap:wrap}.buzz{width:var(--cell);height:calc(2 * var(--dot));fill:none;stroke:var(--lamp-active);stroke-width:1.5px;vector-effect:non-scaling-stroke;stroke-linejoin:round}.display .lamp-word{gap:.4rem}@container (width<=34rem){.display{grid-template-columns:1fr;padding:.9rem 1rem}.blink-char{font-size:2.5rem}}.root{container-type:inline-size}@media (prefers-reduced-motion:reduce){.progress-fill{transition:none}}";
 // src/widget/element.ts
-function Ta(e) {
+function ja(e) {
 	return new URL("../../", e).href;
 }
-var Ea = 700, Da = class extends HTMLElement {
+var Ma = 700, Na = class extends HTMLElement {
 	static observedAttributes = ["catalog"];
 	shadow;
 	session;
@@ -7338,6 +7382,12 @@ var Ea = 700, Da = class extends HTMLElement {
 	devFake;
 	lastPhase = null;
 	lastProgress = "";
+	adapters;
+	opened = null;
+	onPlug = () => {
+		this.refreshAdapters();
+	};
+	shownDevice = !1;
 	constructor() {
 		super(), this.shadow = this.attachShadow({ mode: "open" });
 		let e = {
@@ -7383,7 +7433,7 @@ var Ea = 700, Da = class extends HTMLElement {
 		return this.session.state;
 	}
 	base() {
-		return this.getAttribute("catalog")?.trim() || Ta(import.meta.url);
+		return this.getAttribute("catalog")?.trim() || ja(import.meta.url);
 	}
 	flasherUrl() {
 		try {
@@ -7402,9 +7452,9 @@ var Ea = 700, Da = class extends HTMLElement {
 	apis() {
 		let e = this.nav();
 		return {
-			serial: !!Ca(e),
+			serial: !!ka(e),
 			usb: !!e.usb,
-			android: va(e)
+			android: wa(e)
 		};
 	}
 	start(e, t) {
@@ -7413,25 +7463,44 @@ var Ea = 700, Da = class extends HTMLElement {
 	env() {
 		let e = this.nav();
 		return {
-			serial: Ca(e),
+			serial: ka(e),
 			usb: e.usb ?? null,
 			platform: e.platform
 		};
 	}
 	async open() {
-		let e = this.env(), t = va(this.nav());
-		if (!e.serial && !e.usb) throw new K("unsupported-browser", t ? ji : Ai);
+		let e = this.env(), t = wa(this.nav());
+		if (!e.serial && !e.usb) throw new K("unsupported-browser", t ? Li : Ii);
 		let n = this.activated, r = this.preferred, i = this.hint;
-		if (this.activated = !1, this.preferred = null, this.hint = null, r) return si(r, e);
+		if (this.activated = !1, this.preferred = null, this.hint = null, r) return this.track(si(r, e), e);
 		if (i && !(i === "updi" ? e.serial : e.usb)) throw new K("unsupported-browser", i === "usbasp" ? "This browser has no WebUSB, which a USBasp (ISP lights) needs. Use Chrome or Edge." : t ? "This browser has no WebUSB, which a UPDI adapter needs on Android. Use Chrome." : "This browser has no Web Serial, which a UPDI adapter needs. Use Chrome, Edge or a recent Firefox.");
-		if (ti(await ei(e))) return si("auto", e);
+		if (ti(await ei(e))) return this.track(si("auto", e), e);
 		let a = i ?? (e.serial && e.usb ? null : e.serial ? "updi" : "usbasp");
 		if (n && a) try {
-			return await si(a, e);
+			return await this.track(si(a, e), e);
 		} catch (e) {
 			if (e.name !== "SecurityError") throw e;
 		}
-		return si(await this.connectKey(), e);
+		return this.track(si(await this.connectKey(), e), e);
+	}
+	async track(e, t) {
+		let n = await e;
+		return this.opened = t.last?.port ?? t.last?.device ?? null, this.refreshAdapters(), n;
+	}
+	async refreshAdapters() {
+		let e = this.env();
+		if (!e.serial && !e.usb) return;
+		let t = await ei(e);
+		this.adapters = di(t, this.session.state.device ? this.opened : null), this.render();
+	}
+	async forgetAdapter(e) {
+		let t = this.adapters?.[e];
+		if (t && t.status !== "connected" && !this.session.busy) {
+			try {
+				await t.handle.forget?.();
+			} catch {}
+			this.opened === t.handle && (this.opened = null), await this.refreshAdapters();
+		}
 	}
 	connectKey() {
 		return new Promise((e, t) => {
@@ -7452,7 +7521,8 @@ var Ea = 700, Da = class extends HTMLElement {
 		let t = e.target?.closest?.("button[data-action]");
 		if (!t || t.disabled) return;
 		let n = t.dataset.action;
-		switch (n) {
+		if (n?.startsWith("forget-adapter-")) this.forgetAdapter(Number(n.slice(15)));
+		else switch (n) {
 			case "connect-updi":
 			case "connect-usbasp": {
 				let e = n === "connect-updi" ? "updi" : "usbasp";
@@ -7474,7 +7544,7 @@ var Ea = 700, Da = class extends HTMLElement {
 			case "download-backup": {
 				let e = this.session.handover();
 				if (!e) return;
-				di(e.zipName, e.zip(), "application/zip"), this.session.markZipSaved();
+				gi(e.zipName, e.zip(), "application/zip"), this.session.markZipSaved();
 				return;
 			}
 			case "start-over":
@@ -7486,15 +7556,15 @@ var Ea = 700, Da = class extends HTMLElement {
 		let e = globalThis.CSSStyleSheet;
 		try {
 			let t = new e();
-			t.replaceSync(wa), this.shadow.adoptedStyleSheets = [t];
+			t.replaceSync(Aa), this.shadow.adoptedStyleSheets = [t];
 			return;
 		} catch {}
-		this.styleEl = document.createElement("style"), this.styleEl.textContent = wa;
+		this.styleEl = document.createElement("style"), this.styleEl.textContent = Aa;
 	}
 	armed = !0;
 	armTimer = null;
 	onState(e) {
-		e.phase.name === "confirming" && this.lastPhase !== "confirming" ? this.arm() : e.phase.name !== "confirming" && this.armTimer && (clearTimeout(this.armTimer), this.armTimer = null), this.render();
+		!!e.device !== this.shownDevice && (this.shownDevice = !!e.device, this.refreshAdapters()), e.phase.name === "confirming" && this.lastPhase !== "confirming" ? this.arm() : e.phase.name !== "confirming" && this.armTimer && (clearTimeout(this.armTimer), this.armTimer = null), this.render();
 		let t = e.phase, n = "progress" in t ? t.progress : null, r = `${t.name}:${"section" in t ? t.section : ""}:${"stage" in t ? t.stage : ""}:${n ? `${n.done}/${n.total}` : ""}`;
 		(t.name !== this.lastPhase || r !== this.lastProgress) && (this.lastPhase = t.name, this.lastProgress = r, this.dispatchEvent(new CustomEvent("state", { detail: {
 			phase: t.name,
@@ -7511,18 +7581,19 @@ var Ea = 700, Da = class extends HTMLElement {
 		} })));
 	}
 	arm() {
-		let e = Ea;
+		let e = Ma;
 		this.armTimer && clearTimeout(this.armTimer), this.armed = !1, this.armTimer = setTimeout(() => {
 			this.armTimer = null, this.armed = !0, this.render();
 		}, e);
 	}
 	render() {
-		let e = aa({
+		let e = da({
 			state: this.session.state,
 			apis: this.apis(),
 			waitingForConnect: !!this.waiting,
 			busy: this.session.busy,
 			armed: this.armed,
+			adapters: this.adapters,
 			host: location.hostname,
 			flasherUrl: this.flasherUrl()
 		}).html;
@@ -7531,13 +7602,19 @@ var Ea = 700, Da = class extends HTMLElement {
 	}
 	connectedCallback() {
 		this.render();
+		let e = this.nav();
+		for (let t of [e.serial, e.usb]) for (let e of ["connect", "disconnect"]) t?.addEventListener?.(e, this.onPlug);
+		this.refreshAdapters();
 	}
 	disconnectedCallback() {
 		queueMicrotask(() => {
-			this.isConnected || (this.settleWaiting(null), this.session.startOver());
+			if (this.isConnected) return;
+			let e = this.nav();
+			for (let t of [e.serial, e.usb]) for (let e of ["connect", "disconnect"]) t?.removeEventListener?.(e, this.onPlug);
+			this.settleWaiting(null), this.session.startOver();
 		});
 	}
 };
 // src/widget/index.ts
-typeof customElements < "u" && !customElements.get("anduril-light") && customElements.define("anduril-light", Da);
-export { Da as AndurilLightElement, K as AndurilLightError, Tn as ERROR_CODES };
+typeof customElements < "u" && !customElements.get("anduril-light") && customElements.define("anduril-light", Na);
+export { Na as AndurilLightElement, K as AndurilLightError, Tn as ERROR_CODES };
