@@ -546,6 +546,10 @@ messages, no trailers.
   Update this light or its own keys), the list holds only the releases with firmware for its model. A release chosen
   before that read and missing the model stops the update with a message, and nothing is flashed; there is no
   silent fallback to the newest release.
+- A light on a build between releases, read with a chosen map (e.g. a KR1AA shipped on 2025-07-07 plus 3 commits,
+  whose model is official only from r2026-08-11): Update to lists the releases that have its model, and any of them
+  is a way forward. The planner compares by the light's own build date, not the map's release, and such a light is
+  never "up to date", so it can always leave the dirty build (2.2.3).
 - Partner models (2.2.3, `PARTNER_MODELS` in update.ts): 0281 hank-lume-x1 and 0282 hank-lume-x1-32w, and 0283
   hank-lume-x1-c and 0284 hank-lume-x1-c-32w, can be flashed as each other, both ways. Same driver, MCU and settings
   layout; only the power levels differ. A light with a partner always stops at the review, which has a **Flash as**

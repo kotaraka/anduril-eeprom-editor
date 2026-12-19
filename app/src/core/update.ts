@@ -165,13 +165,17 @@ export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
   }
 
   const official = !from.release.unofficial && !from.release.unreleased;
+  // a light read with a chosen map (a build between releases, e.g. a KR1AA shipped on 2025-07-07 plus 3 commits) runs
+  // its own build, not the map's release: compare by its build date, and it is never "up to date" (2.2.3)
+  const runs = lb.picked && /^\d{4}-\d\d-\d\d$/.test(r.build ?? '') ? r.build! : from.release.date;
+  const runsText = lb.picked ? `a ${runs} build` : relShort(from.release);
   const confirm: string[] = [];
   if (toRef && !chosen)
     confirm.push(`${toRef} has no firmware for model ${model}, so this light is updated to the newest release, ${relShort(to.release)}.`);
   // a downgrade only when the user chose the release; never by default (the catalog's firmware can lag behind the maps)
-  if (official && from.release.date > to.release.date) {
-    if (!chosen) return { ok: false, reason: `The light already runs ${relShort(from.release)}, newer than ${relShort(to.release)}, the newest official firmware in Reforge's catalog.` };
-    confirm.push(`This is a downgrade: the light runs ${relShort(from.release)}, newer than ${relShort(to.release)}. `
+  if (official && runs > to.release.date) {
+    if (!chosen) return { ok: false, reason: `The light already runs ${runsText}, newer than ${relShort(to.release)}, the newest official firmware in Reforge's catalog.` };
+    confirm.push(`This is a downgrade: the light runs ${runsText}, newer than ${relShort(to.release)}. `
       + `Its settings are carried back; any that ${relShort(to.release)} doesn't have are dropped.`);
   }
   if (model !== own)
@@ -193,7 +197,7 @@ export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
   return {
     ok: true, from, to,
     // a stray value is fixed by writing, so such a light is never "up to date"
-    upToDate: from.release.ref === to.release.ref && model === own && !bad.length, repaired: bad,
+    upToDate: !lb.picked && from.release.ref === to.release.ref && model === own && !bad.length, repaired: bad,
     blank: c.blank, fromFallback: c.fromFallback, confirm, settings: c.settings, losses: c.losses, fresh: c.fresh,
     source: { build: to.release.date, model },
     ...(model !== own ? { modelChange: { from: own, to: model } } : {}),

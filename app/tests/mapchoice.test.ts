@@ -72,3 +72,15 @@ describe('a light whose model has no release at its build date', () => {
     expect(planDefaultsUpdate(maps, light(), all).ok).toBe(false);
   });
 });
+
+describe('a light on a build between releases: a one-way ticket out (2.2.3)', () => {
+  const kr1aa = maps.releases.filter((r) => !r.unreleased && !r.unofficial && r.targets.some((t) => t.model === '0162'));
+  it.each(kr1aa.map((r) => r.ref))('can go to %s, any release that has its model, never as a downgrade', (ref) => {
+    const p = planUpdate(maps, light(), all, undefined, { ref: 'r2025-07-07', model: '0161' }, ref);
+    if (!p.ok) throw new Error(p.reason);
+    expect(p.to.release.ref).toBe(ref);
+    expect(p.to.target.model).toBe('0162');
+    expect(p.upToDate).toBe(false);
+    expect(p.confirm.some((c) => /downgrade/.test(c))).toBe(false);
+  });
+});
