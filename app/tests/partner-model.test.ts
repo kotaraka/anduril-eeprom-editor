@@ -31,9 +31,7 @@ describe('Automatic Firmware Update: flashing a light as its partner model', () 
     expect(p.upToDate).toBe(false);               // same release, but another model: it has to be flashed
     expect(p.settings.ramp_style).toBe(1);
     // one short warning, the same both ways
-    const w = p.confirm.find((c) => c.startsWith('Warning:'))!;
-    expect(w).toBe(`Warning: changing the model can damage the light. This light (${own}, ${b.target.name}) will be flashed `
-      + `as ${other} (${p.to.target.name}). You do this at your own risk; the author can't be held responsible for any damage.`);
+    expect(p.confirm).toContain('WARNING! Changing the model will change the power levels and current demand, stress volatile components such as the battery, and can result in irreversible damage and/or harm. You are doing this at your own risk and are taking full responsibility for this action!');
   });
 
   it('without a partner chosen nothing changes', () => {

@@ -1550,8 +1550,8 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
                   </select></label>);
             })()}
             {cur.asErr && <p class="error">{cur.asErr}</p>}
-            {choice === 'tk' && (!cur.lo || !!toRef || !!plan.modelChange) && plan.confirm.map((c) => c.startsWith('Warning: ')
-              ? <p key={c} class="danger"><b>Warning:</b> {c.slice('Warning: '.length)}</p>
+            {choice === 'tk' && (!cur.lo || !!toRef || !!plan.modelChange) && plan.confirm.map((c) => c.startsWith('WARNING! ')
+              ? <p key={c} class="danger"><b>WARNING!</b> {c.slice('WARNING! '.length)}</p>
               : <p key={c} class={/downgrade/i.test(c) ? 'warn' : undefined}>{c}</p>)}
             {cur.pick && (
               <label class="inline gap fwchoice">Read the light's settings with

@@ -170,8 +170,7 @@ export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
       + `Its settings are carried back; any that ${relShort(to.release)} doesn't have are dropped.`);
   }
   if (model !== own)
-    confirm.push(`Warning: changing the model can damage the light. This light (${own}, ${from.target.name}) will be flashed `
-      + `as ${model} (${to.target.name}). You do this at your own risk; the author can't be held responsible for any damage.`);
+    confirm.push('WARNING! Changing the model will change the power levels and current demand, stress volatile components such as the battery, and can result in irreversible damage and/or harm. You are doing this at your own risk and are taking full responsibility for this action!');
   if (lb.picked)
     confirm.push(`Reforge has no ${r.build ?? ''} release for model ${model}, so this light's settings are read with the `
       + `${relShort(from.release)} map of model ${from.target.model} (${from.target.name})`
