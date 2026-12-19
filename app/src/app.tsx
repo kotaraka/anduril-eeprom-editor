@@ -1599,7 +1599,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
                 </>}
               </>;
             })()}
-            <div class="inline gap">
+            <div class="actions fwbtns">
               <button class="btn primary" disabled={!!cur.pick?.err || !!cur.asErr} onClick={() => {
                 if (!plan.upToDate) { void flash(cur.r, plan); return; }
                 if (storeOk(cur.r)) p.onStore(entryFor(plan.to, plan.settings, lightSerial(cur.r)!, findLight(p.db, lightSerial(cur.r)!)?.nickname));
@@ -1624,7 +1624,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
               or write saved settings from the database.</p>
             <p class="small">The backup ZIP of this read keeps the old firmware and settings. Read from light can still open those
               settings with a build you choose.</p>
-            <div class="inline gap">
+            <div class="actions fwbtns">
               <button class="btn primary" onClick={flashDefaults}>Update with default settings</button>
               <button class="btn" onClick={cancelDefaults}>Cancel</button>
             </div>
@@ -1638,7 +1638,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
               Reforge kept them: press <b>Write settings</b> to write them now.</p>
             {!lightSerial(fin.r) && <p class="small">This light has no serial number, so Reforge can't be sure it is the same{' '}
               {fin.x.model} it was updating ({new Date(fin.x.at).toLocaleString()}). Write only if it is.</p>}
-            <div class="inline gap">
+            <div class="actions fwbtns">
               <button class="btn primary" onClick={finishInterrupted}>Write settings</button>
               <button class="btn" onClick={discardInterrupted}>Discard</button>
             </div>
@@ -1649,7 +1649,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
             <p>The update of {lightName(cur.r, cur.plan)} did not finish. Reconnect the same light if needed and press <b>Retry</b>.
               After <b>Stop</b>, Reforge keeps the settings: if the new firmware got flashed, the next update of this light writes them.
               If the light stays dark, restore its backup ZIP on the flasher page.</p>
-            <div class="inline gap">
+            <div class="actions fwbtns">
               <button class="btn primary" onClick={retry}>Retry</button>
               <button class="btn" onClick={giveUp}>Stop</button>
             </div>
