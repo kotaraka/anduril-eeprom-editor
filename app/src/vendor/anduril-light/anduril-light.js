@@ -7388,7 +7388,6 @@ var Ma = 700, Na = class extends HTMLElement {
 		this.refreshAdapters();
 	};
 	shownDevice = !1;
-	adapterPoll = null;
 	adapterSig = "";
 	constructor() {
 		super(), this.shadow = this.attachShadow({ mode: "open" });
@@ -7611,16 +7610,14 @@ var Ma = 700, Na = class extends HTMLElement {
 		this.render();
 		let e = this.nav();
 		for (let t of [e.serial, e.usb]) for (let e of ["connect", "disconnect"]) t?.addEventListener?.(e, this.onPlug);
-		this.refreshAdapters(), this.adapterPoll ??= setInterval(() => {
-			this.session.busy || this.refreshAdapters();
-		}, 2e3);
+		this.refreshAdapters();
 	}
 	disconnectedCallback() {
 		queueMicrotask(() => {
 			if (this.isConnected) return;
 			let e = this.nav();
 			for (let t of [e.serial, e.usb]) for (let e of ["connect", "disconnect"]) t?.removeEventListener?.(e, this.onPlug);
-			this.adapterPoll &&= (clearInterval(this.adapterPoll), null), this.settleWaiting(null), this.session.startOver();
+			this.settleWaiting(null), this.session.startOver();
 		});
 	}
 };
