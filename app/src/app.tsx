@@ -25,7 +25,7 @@ import { HowTip, setUiCommands, uiCommandsOn } from './howtip';
 import { howTo } from './core/howto';
 import { TabIcon } from './icons';
 import { forgetInterrupted, interruptedFor, interruptedTarget, loadInterrupted, rememberInterrupted, runsOld, runsTarget, type Interrupted } from './core/interrupted';
-import { firmwareIndex, isLoneoceans, lightBuild, planDefaultsUpdate, planLoUpdate, planUpdate, updateChoices, PARTNER_MODELS, type FirmwareIndex, type LoMirror, type UpdatePlan } from './core/update';
+import { firmwareIndex, isLoneoceans, lightBuild, planDefaultsUpdate, planLoUpdate, planUpdate, updateChoices, updateChoicesFor, PARTNER_MODELS, type FirmwareIndex, type LoMirror, type UpdatePlan } from './core/update';
 
 // Phone file pickers grey out files whose extension they have no type for
 // (.hex, .eep, .prst), with an accept list and with showOpenFilePicker (Chrome
@@ -1256,6 +1256,9 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   const [mirror, setMirror] = useState<{ base: string; mirror: LoMirror } | null>(null);
   // the ToyKeeper release every light of this session is updated to: '' = the newest (each light's newest with firmware)
   const [toRef, setToRef] = useState('');
+  // the model of the light the widget last read (by Update this light or its own keys): Update to then lists only
+  // the releases that have it, so a release without the light's model can't be chosen
+  const [seenModel, setSeenModel] = useState<string | null>(null);
   const [err, setErr] = useState('');
   const [log, setLog] = useState<UpdateRow[]>([]);
   const [addDb, setAddDb] = useState(true);
@@ -1271,14 +1274,17 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     // Set once the widget is defined: set before, it would sit on the element and hide the widget's own setter.
     const el = lightElement();
     let live = true;
+    let unsub: (() => void) | undefined;
     loadWidget().then(() => {
       if (!live) return;
+      const session = (el as unknown as { session?: { subscribe?: (fn: (st: { device: unknown; backup: { modelNumber: string | null } | null }) => void) => () => void } }).session;
+      unsub = session?.subscribe?.((st) => setSeenModel(st.device ? st.backup?.modelNumber ?? null : null));
       el.keepBackup = async ({ zip, zipName }) => {
         backup.current = { url: URL.createObjectURL(new Blob([zip() as Uint8Array<ArrayBuffer>], { type: 'application/zip' })), name: zipName };
         return 'kept by Reforge';
       };
     }, () => { /* the widget's own error shows */ });
-    return () => { live = false; el.keepBackup = null; };
+    return () => { live = false; el.keepBackup = null; unsub?.(); };
   }, []);
 
   // a light read with another model's map is named by its own model (the target's)
@@ -1307,6 +1313,13 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
       return;
     }
     const serial = lightSerial(r);
+    if (r.model) setSeenModel(r.model);
+    // a chosen release without this light's model: choose again (the list now shows only the releases that have it)
+    if (toRef && r.model && !updateChoicesFor(p.maps, fw, r.model).some((x) => x.ref === toRef)) {
+      setErr(`${toRef} has no firmware for model ${r.model}${r.name ? ` (${r.name})` : ''}. Choose a release under Update to: it now lists only the releases that have this light.`);
+      setStep('idle');
+      return;
+    }
     // an update of this light that failed after its firmware was flashed: only the settings are missing
     const x = interruptedFor(interrupted, r);
     if (x && runsTarget(p.maps, r, x) && interruptedTarget(p.maps, x)) {
@@ -1644,15 +1657,19 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
         )}
 
         {fw && (() => {
-          const rels = updateChoices(p.maps, fw);
-          return rels.length > 1 && (
+          const all = updateChoices(p.maps, fw);
+          const rels = seenModel ? updateChoicesFor(p.maps, fw, seenModel) : all;
+          const missing = !!toRef && !rels.some((r) => r.ref === toRef);
+          return all.length > 1 && rels.length > 0 && (
             <label class="inline gap fwchoice fwto">Update to
-              <select value={toRef} disabled={busy || step !== 'idle'} onChange={(e) => setToRef((e.target as HTMLSelectElement).value)}>
+              <select value={toRef} disabled={busy || step !== 'idle'} onChange={(e) => { setToRef((e.target as HTMLSelectElement).value); setErr(''); }}>
                 <option value="">Latest ({relShort(rels[0])})</option>
                 {rels.slice(1).map((r) => <option key={r.ref} value={r.ref}>{relShort(r)}</option>)}
+                {missing && <option value={toRef} disabled>{toRef} (no model {seenModel})</option>}
               </select>
-              {toRef && <span class="dim small fwtonote">Every light of this session goes to {toRef}, a downgrade for lights on a newer
-                release (each one asks first). A light whose model {toRef} doesn't have goes to its newest release.</span>}
+              {seenModel && <span class="dim small fwtonote">Releases with model {seenModel}, the light on the adapter.</span>}
+              {toRef && !missing && <span class="dim small fwtonote">Every light of this session goes to {toRef}, a downgrade for lights on a newer
+                release (each one asks first).</span>}
             </label>);
         })()}
         <div class="inline gap wrap fwactions">

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, imageFromSettings, type Build, type MapFile, type Settings } from '../src/core/maps';
 import { type LightRead } from '../src/core/light';
-import { OLDEST_CHOICE, planUpdate, updateChoices, updateTarget, type FirmwareIndex } from '../src/core/update';
+import { OLDEST_CHOICE, planUpdate, updateChoices, updateChoicesFor, updateTarget, type FirmwareIndex } from '../src/core/update';
 
 // Reforge 2.2: Automatic Firmware Update can go to any official ToyKeeper release since 2025 whose firmware it has,
 // downgrades included when the person chooses the release
@@ -70,5 +70,20 @@ describe('Automatic Firmware Update: choosing the release', () => {
     const p = planUpdate(maps, light(findBuild(maps, prev.ref, t.model)!), allFw, undefined, undefined, lack.ref);
     expect(p.ok && p.to.release.ref).toBe(newest.ref);
     expect(p.ok && p.confirm.some((c) => c.includes(`${lack.ref} has no firmware`))).toBe(true);
+  });
+});
+
+describe('Automatic Firmware Update: the release list for the light on the adapter (2.2.3)', () => {
+  it('lists only the releases that have the model, with its firmware', () => {
+    const fw: FirmwareIndex = { has: (ref) => official.some((r) => r.ref === ref) };
+    const all = updateChoices(maps, fw);
+    const kr1aa = updateChoicesFor(maps, fw, '0162');
+    expect(kr1aa.length).toBeGreaterThan(0);
+    expect(kr1aa.length).toBeLessThan(all.length);
+    expect(kr1aa.every((r) => r.targets.some((t) => t.model === '0162'))).toBe(true);
+    expect(all.filter((r) => r.targets.some((t) => t.model === '0162')).map((r) => r.ref)).toEqual(kr1aa.map((r) => r.ref));
+    // a release whose firmware for the model is missing from the catalog is left out
+    const noFw: FirmwareIndex = { has: (ref, model) => fw.has(ref, model) && !(ref === kr1aa[0].ref && model === '0162') };
+    expect(updateChoicesFor(maps, noFw, '0162').map((r) => r.ref)).not.toContain(kr1aa[0].ref);
   });
 });

@@ -542,6 +542,10 @@ messages, no trailers.
 - The service worker fetches the catalog's JSON (releases.json, manifests, layouts) from the network first and
   keeps a copy for offline use; firmware files stay stale-while-revalidate (2.2.1). Stale-first, the first visit after
   the 2.2.0 catalog update showed the old release list until the site's data was cleared.
+- Update to follows the light on the adapter (2.2.3, `updateChoicesFor`): once the widget has read a light (by
+  Update this light or its own keys), the list holds only the releases with firmware for its model. A release chosen
+  before that read and missing the model stops the update with a message, and nothing is flashed; there is no
+  silent fallback to the newest release.
 - Partner models (2.2.3, `PARTNER_MODELS` in update.ts): 0281 hank-lume-x1 and 0282 hank-lume-x1-32w, and 0283
   hank-lume-x1-c and 0284 hank-lume-x1-c-32w, can be flashed as each other, both ways. Same driver, MCU and settings
   layout; only the power levels differ. A light with a partner always stops at the review, which has a **Flash as**

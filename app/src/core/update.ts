@@ -58,6 +58,11 @@ export function updateChoices(maps: MapFile, fw: FirmwareIndex): Release[] {
     && r.targets.some((t) => fw.has(r.ref, t.model)));
 }
 
+/** updateChoices for one model: only the releases that have it, with its firmware in the catalog (2.2.3). */
+export function updateChoicesFor(maps: MapFile, fw: FirmwareIndex, model: string): Release[] {
+  return updateChoices(maps, fw).filter((r) => r.targets.some((t) => t.model === model) && fw.has(r.ref, model));
+}
+
 export type UpdatePlan =
   | { ok: false; reason: string }
   | {
