@@ -878,7 +878,9 @@ function NewDoc(p: { maps: MapFile; onCancel: () => void; onCreate: (b: Build) =
   const [flashable, setFlashable] = useState<Set<string>>(new Set());
   useEffect(() => {
     let live = true;
-    loadFirmwareIndex().then((fw) => { if (live) setFlashable(new Set(updateChoices(p.maps, fw).map((r) => r.ref))); }, () => {});
+    loadFirmwareIndex().then((fw) => { if (live) setFlashable((f) => new Set([...f, ...updateChoices(p.maps, fw).map((r) => r.ref)])); }, () => {});
+    // Loneoceans' newest published firmware, which Reforge mirrors: the 'loneoceans' release (his latest maps)
+    loadLoMirror().then((m) => { if (live && m?.mirror.firmware.length) setFlashable((f) => new Set([...f, 'loneoceans'])); });
     return () => { live = false; };
   }, []);
   return (
