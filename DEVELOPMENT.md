@@ -4,7 +4,7 @@ Working notes for picking the project up again: where things stand, how the
 pieces fit, the firmware details the UI depends on, and what is still open.
 
 Site: https://reforge.kotarak.net/ (custom domain; https://kotaraka.github.io/anduril-eeprom-editor/ redirects to it)  
-Version: 2.2.1 (`app/package.json`). The app shows it on the start screen.
+Version: 2.2.2 (`app/package.json`). The app shows it on the start screen.
 Tags with releases (portable HTML attached): `v1.1` (before presets), `v1.2` (presets), `v1.5` (read from light),
 `v1.6` (widget bundled from the fork, own catalog), `v1.7` (Reforge name, Android widget), `v1.7.1` (write converts
 by meaning when only meanings differ), `v2.0` (light database), `v2.0.1` (Update DB after switching release, New Read), `v2.1.0` (maps for the 2023 releases
@@ -13,7 +13,7 @@ before r2023-12-03, Hex Editor custom length, voltage correction steps per relea
 Kotarak's Anduril Config Reforge), `v2.1.3` (Automatic Firmware Update), `v2.1.4` (Loneoceans firmware choice, stray out-of-range values),
 `v2.1.5` (finishing interrupted updates), `v2.1.6` (adapter reconnects; branch `rel-v2.1.6`, the line without
 downgrades), `v2.2.0` (Automatic Firmware Update to any ToyKeeper release since 2025, downgrades included), `v2.2.1` (catalog lists from
-the network first).
+the network first), `v2.2.2` (Back in the lower right corner on the widget screens).
 1.x is the line without the database.
 
 ## Status (2026-12-12)
