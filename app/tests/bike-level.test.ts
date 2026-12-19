@@ -42,3 +42,26 @@ describe('bike flasher level above 120', () => {
     expect(p.ok && p.losses.some((l) => l.key === 'bike_flasher_brightness')).toBe(false);
   });
 });
+
+describe('strobe speed out of range (2.2.5)', () => {
+  const now = findBuild(maps, official[0].ref, '0115')!;
+  it('counts as a stray value and is repaired before an update, not refused by the widget', () => {
+    const s = defaultSettings(now);
+    const sd = [...(s.strobe_delays as number[])];
+    sd[0] = 3;
+    expect(validate(now, { ...s, strobe_delays: sd }).map((p) => p.key)).toEqual(['strobe_delays']);
+    const older = official.find((r) => r.ref !== official[0].ref && r.targets.some((t) => t.model === '0115'))!;
+    const from = findBuild(maps, older.ref, '0115')!;
+    const fs = defaultSettings(from), fsd = [...(fs.strobe_delays as number[])];
+    fsd[0] = 3;
+    const p = planUpdate(maps, light(from, { ...fs, strobe_delays: fsd, ramp_style: 1 }), allFw);
+    if (!p.ok) throw new Error(p.reason);
+    expect(p.repaired.map((x) => x.key)).toEqual(['strobe_delays']);
+    expect((p.settings.strobe_delays as number[]).every((x) => x >= 8)).toBe(true);
+    expect(p.settings.ramp_style).toBe(1);
+  });
+  it('255 is valid', () => {
+    const s = defaultSettings(now);
+    expect(validate(now, { ...s, strobe_delays: (s.strobe_delays as number[]).map(() => 255) })).toEqual([]);
+  });
+});

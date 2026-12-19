@@ -426,6 +426,9 @@ export function validate(b: Build, s: Settings): Problem[] {
       if (fl[i] > ce[i]) bad('ramp_floors', 'floor above ceiling');
     }
   }
+  // Anduril keeps strobe speeds between 8 and 255 (strobe-modes.c), and the flasher widget refuses others
+  const sd = arr('strobe_delays');
+  if (sd && sd.some((x) => x < 8 || x > 255)) bad('strobe_delays', 'out of range 8–255');
   const st = arr('ramp_stepss');
   if (st && st.some((x, i) => x < 1 || x > (i === 0 ? 16 : rs))) bad('ramp_stepss', 'out of range');
   const ch = channels(b);
