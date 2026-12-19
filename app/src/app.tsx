@@ -891,7 +891,7 @@ function NewDoc(p: { maps: MapFile; onCancel: () => void; onCreate: (b: Build) =
           <select value={ref} class={flashable.has(ref) ? 'fwrel' : undefined} onChange={(e) => setRef((e.target as HTMLSelectElement).value)}>
             {p.maps.releases.map((r) => <option key={r.ref} value={r.ref} class={flashable.has(r.ref) ? 'fwrel' : 'nofw'}>{relLabel(r)}</option>)}
           </select>
-          {flashable.size > 0 && <span class="dim small"><span class="fwswatch" /> Yellow: Automatic Firmware Update can also
+          {flashable.size > 0 && <span class="dim small"><span class="fwswatch" /> Automatic Firmware Update can also
             flash this release to a light.</span>}
           {rel.unofficial && <span class="dim small">Unofficial fork by loneoceans (commit {rel.commit}, {rel.date}): only the Hank and FireFlies lights with Lume drivers.</span>}
         </label>
@@ -940,6 +940,19 @@ function lightElement(): LightElement {
     document.body.appendChild(holder);
   }
   return lightEl;
+}
+
+/**
+ * Before a read: a new reading for every light. With a serial number (UPDI lights) the open connection stays:
+ * the widget checks the serial and reads again when another light is on the adapter, or after a flash. Only a light
+ * without one (ISP) is disconnected first, as the widget can't tell two of them apart. Closing and at once reopening
+ * a CH340 UPDI adapter failed on Windows ("No echo received for UPDI command: NetworkError: The device has been lost").
+ */
+async function freshRead(): Promise<void> {
+  const session = (lightElement() as unknown as { session?: { state?: { device?: { serial: string | null } | null }; startOver?: () => Promise<void> } }).session;
+  const device = session?.state?.device;
+  if (!device || device.serial) return;
+  try { await session?.startOver?.(); } catch { /* reads anyway */ }
 }
 
 function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | null; onOpenDb: () => void; onReopenDb: () => void;
@@ -1065,7 +1078,7 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
     setRes(null);
     // a fresh read: the widget would reuse its last reading for "the same light", and lights without a
     // serial (ISP) all look the same to it
-    try { await (lightElement() as unknown as { session?: { startOver?: () => Promise<void> } }).session?.startOver?.(); } catch { /* reads anyway */ }
+    await freshRead();
     await read();
   };
   const how = r?.evidence === 'identical' ? 'firmware identical to the official build'
@@ -1279,7 +1292,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     let r: LightRead;
     try {
       // a fresh read for every light: the widget reuses its last reading for "the same light"
-      try { await (lightElement() as unknown as { session?: { startOver?: () => Promise<void> } }).session?.startOver?.(); } catch { /* reads anyway */ }
+      await freshRead();
       backup.current = null;
       r = await lightElement().read();
     } catch (e) {
