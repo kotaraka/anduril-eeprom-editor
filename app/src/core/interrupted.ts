@@ -21,6 +21,7 @@ export interface Interrupted {
   fromRef?: string;        // that release in the maps
   to: string;              // where it was going, for the log ("r2026-12-11", "Loneoceans 2026-02-18")
   toRef: string;           // the target release in the maps
+  toModel?: string;        // the target's model, when the light was flashed as its partner model (PARTNER_MODELS)
   lo?: LoFirmware;         // the target, when it was Loneoceans' published firmware
   settings: Settings;      // the settings carried over, in the target's map
   at: string;              // when it failed (ISO time)
@@ -38,7 +39,7 @@ function save(list: Interrupted[]) {
 }
 
 const sameLight = (x: Interrupted, serial: string | null, model: string | null, mcu: string | null) =>
-  serial ? x.serial === serial : !x.serial && x.model === model && x.mcu === mcu;
+  serial ? x.serial === serial : !x.serial && (x.model === model || x.toModel === model) && x.mcu === mcu;
 
 /** The interrupted update of this light, if any (the newest one, for a light without a serial). */
 export function interruptedFor(list: Interrupted[], r: LightRead): Interrupted | null {
@@ -63,7 +64,7 @@ export function forgetInterrupted(list: Interrupted[], r: LightRead): Interrupte
 
 /** The map the settings were carried to. */
 export function interruptedTarget(maps: MapFile, x: Interrupted): Build | null {
-  return x.lo ? loBuild(maps, x.lo) : findBuild(maps, x.toRef, x.model);
+  return x.lo ? loBuild(maps, x.lo) : findBuild(maps, x.toRef, x.toModel ?? x.model);
 }
 
 /** Whether the light still runs the firmware it had before the interrupted update (the flash never happened). */
@@ -75,7 +76,7 @@ export function runsOld(maps: MapFile, r: LightRead, x: Interrupted): boolean {
 
 /** Whether the light now runs the firmware the interrupted update flashed (so only its settings are missing). */
 export function runsTarget(maps: MapFile, r: LightRead, x: Interrupted): boolean {
-  if (r.model !== x.model) return false;
+  if (r.model !== (x.toModel ?? x.model)) return false;
   const lb = lightBuild(maps, r);
   if (!lb.ok) return false;
   if (x.lo) {

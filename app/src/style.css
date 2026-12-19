@@ -464,6 +464,7 @@ table.hex td.cust.chg { background: var(--accent-bg); }
 .fwlog tr.updated b, .fwlog tr.current b { color: #15803D; }
 .fwcard .fwnet { font-size: inherit; color: var(--ink); }   /* the card's bold note, at body size */
 .fwchoice { margin: 0.4em 0; font-weight: 600; }
+.fwreview > b:first-child { display: block; }
 .fwchoice select { font-weight: normal; }
 .fwto { margin-top: 12px; flex-wrap: wrap; }
 .fwtonote { font-weight: normal; flex-basis: 100%; }

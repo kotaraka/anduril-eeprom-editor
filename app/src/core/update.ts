@@ -37,6 +37,14 @@ export function updateTarget(maps: MapFile, model: string, fw: FirmwareIndex, to
   return t ? makeBuild(maps, rel, t) : null;
 }
 
+/**
+ * Models whose firmware Automatic Firmware Update may flash on each other's lights (2.2.2): the same driver, MCU and
+ * settings layout, only the power levels differ (the 40 W Lume X1 shipped as 0281, later as the 32 W 0282 for the
+ * battery's CDR; the same for the X1-C, 0283 and 0284). Key: the light's model, value: the model it may be flashed as.
+ * Write to light always writes the light's own model.
+ */
+export const PARTNER_MODELS: Readonly<Record<string, string>> = { '0281': '0282', '0282': '0281', '0283': '0284', '0284': '0283' };
+
 /** The first release Automatic Firmware Update offers as a choice (older ones are not offered). */
 export const OLDEST_CHOICE = '2025-01-01';
 
@@ -63,7 +71,8 @@ export type UpdatePlan =
       settings: Settings;               // the settings to write, in `to`
       losses: Loss[];                   // what could not be carried over as it was
       fresh: Record<string, Fresh>;     // settings that are new in `to`, or changed meaning, for the summary
-      source: { build: string; model: string } | { file: string; model: string };   // flash()'s source: a catalog build, or a mirrored hex file (fetched before flashing)
+      source: { build: string; model: string } | { file: string; model: string };
+      modelChange?: { from: string; to: string };   // flashed as its partner model (PARTNER_MODELS)   // flash()'s source: a catalog build, or a mirrored hex file (fetched before flashing)
       loneoceans?: LoFirmware;          // set when `to` is Loneoceans' published firmware
       repaired: BadValue[];             // the light's saved values that were out of range, reset to their defaults
       eeprom: string;                   // Intel HEX of the marker and the settings block, flash()'s eeprom.bytes
@@ -130,15 +139,25 @@ function carry(r: LightRead, from: Build, to: Build, fallback?: { build: Build; 
  */
 export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
                            fallback?: { build: Build; settings: Settings }, pick?: { ref: string; model: string },
-                           toRef?: string): UpdatePlan {
+                           toRef?: string, asModel?: string): UpdatePlan {
   const lb = lightBuild(maps, r, pick);
   if (!lb.ok) return lb;
   const { from, bad } = lb;
-  const model = r.model!;
+  const own = r.model!;
+  // the firmware's model: the light's own, or its partner (PARTNER_MODELS) when asked for
+  const model = asModel ?? own;
+  if (model !== own && PARTNER_MODELS[own] !== model)
+    return { ok: false, reason: `Reforge doesn't flash model ${model} firmware on a model ${own} light.` };
   // the chosen release, else (none chosen, or it has no firmware for this model) the newest
   const chosen = toRef ? updateTarget(maps, model, fw, toRef) : null;
   const to = chosen ?? updateTarget(maps, model, fw);
   if (!to) return { ok: false, reason: `No official ToyKeeper release in Reforge's catalog has firmware for model ${model}.` };
+  if (model !== own) {
+    // only where the two really are interchangeable in that release: same MCU, same settings layout
+    const mine = to.release.targets.find((t) => t.model === own);
+    if (!mine || mine.mcu !== to.target.mcu || mine.layout !== to.target.layout || r.mcu !== to.target.mcu)
+      return { ok: false, reason: `In ${relShort(to.release)}, model ${model} (${to.target.name}) doesn't share its MCU and settings layout with model ${own}, so Reforge won't flash it on this light.` };
+  }
 
   const official = !from.release.unofficial && !from.release.unreleased;
   const confirm: string[] = [];
@@ -150,6 +169,11 @@ export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
     confirm.push(`This is a downgrade: the light runs ${relShort(from.release)}, newer than ${relShort(to.release)}. `
       + `Its settings are carried back; any that ${relShort(to.release)} doesn't have are dropped.`);
   }
+  if (model !== own)
+    confirm.push(`Warning: flashing firmware made for another model can damage the light. This light is model ${own} `
+      + `(${from.target.name}); it will be flashed with the firmware for model ${model} (${to.target.name}). The two `
+      + `differ in power levels and current draw, which the driver, the LEDs and the battery have to handle. Go on only `
+      + `if you know this light can take it. Afterwards the light reports model ${model}, and later updates keep it.`);
   if (lb.picked)
     confirm.push(`Reforge has no ${r.build ?? ''} release for model ${model}, so this light's settings are read with the `
       + `${relShort(from.release)} map of model ${from.target.model} (${from.target.name})`
@@ -167,9 +191,10 @@ export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
   return {
     ok: true, from, to,
     // a stray value is fixed by writing, so such a light is never "up to date"
-    upToDate: from.release.ref === to.release.ref && !bad.length, repaired: bad,
+    upToDate: from.release.ref === to.release.ref && model === own && !bad.length, repaired: bad,
     blank: c.blank, fromFallback: c.fromFallback, confirm, settings: c.settings, losses: c.losses, fresh: c.fresh,
     source: { build: to.release.date, model },
+    ...(model !== own ? { modelChange: { from: own, to: model } } : {}),
     eeprom: c.eeprom,
     layoutMode: 'enforce',
   };
