@@ -32,6 +32,7 @@ describe('Automatic Firmware Update: flashing a light as its partner model', () 
     expect(p.settings.ramp_style).toBe(1);
     // a warning both ways: to 40 W the damage risk on 32 W hardware, to 32 W the note to keep for going back
     const w = p.confirm.find((c) => c.startsWith('Warning:'))!;
+    expect(w).toMatch(/at your own risk\.$/);
     if (['0281', '0283'].includes(other)) {
       expect(w).toMatch(/can damage the driver, the LEDs or the battery/);
       expect(w).toMatch(/only if you know this light is 40 W hardware/);

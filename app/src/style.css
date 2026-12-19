@@ -465,6 +465,8 @@ table.hex td.cust.chg { background: var(--accent-bg); }
 .fwcard .fwnet { font-size: inherit; color: var(--ink); }   /* the card's bold note, at body size */
 .fwchoice { margin: 0.4em 0; font-weight: 600; }
 .fwreview > b:first-child { display: block; }
+/* a model change (partner models): done at the user's own risk */
+.danger { color: #B91C1C; background: #FEF2F2; border-left: 3px solid #B91C1C; border-radius: 4px; padding: 8px 10px; }
 .fwchoice select { font-weight: normal; }
 .fwto { margin-top: 12px; flex-wrap: wrap; }
 .fwtonote { font-weight: normal; flex-basis: 100%; }

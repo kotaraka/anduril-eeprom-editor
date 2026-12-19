@@ -180,11 +180,13 @@ export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
       ? `Warning: this flashes ${theirs} on a light that runs ${mine}. That is only safe if its driver is ${WATTS[model]} W `
         + `hardware, for example a light that shipped as ${model} and was later flashed with ${own}. On a light built as `
         + `${WATTS[own]} W, the higher power and current draw can damage the driver, the LEDs or the battery. Reforge can't `
-        + `tell the hardware from the firmware: go on only if you know this light is ${WATTS[model]} W hardware.`
+        + `tell the hardware from the firmware: go on only if you know this light is ${WATTS[model]} W hardware. `
+        + `You do this at your own risk.`
       : `Warning: this flashes ${theirs} on a light that runs ${mine}. That is safe on ${WATTS[own]} W and ${WATTS[model]} W `
         + `hardware: a little less output, longer runtime. But afterwards the light reports model ${model}, and Reforge can't `
         + `tell later that its driver may be ${WATTS[own]} W hardware. Keep a note of it (for example in its nickname in the `
-        + `database): going back to ${WATTS[own]} W firmware is only safe on ${WATTS[own]} W hardware.`);
+        + `database): going back to ${WATTS[own]} W firmware is only safe on ${WATTS[own]} W hardware. `
+        + `You do this at your own risk.`);
   }
   if (lb.picked)
     confirm.push(`Reforge has no ${r.build ?? ''} release for model ${model}, so this light's settings are read with the `
