@@ -571,7 +571,7 @@ messages, no trailers.
   voltage correction from 0 (−0.20 V, which the 0.04 V scale carries over to), strobe speed up to 255.
   2.2.5: strobe speed (8 to 255) is checked before an update too, so a value out of range is repaired as a stray value.
 - Adapter box in the widget (2.2.6; fork `reforge-2025-releases`, `src/workflow/adapter-box.ts`): each adapter this site
-  may use and that is plugged in, as "UPDI adapter: CH340, plugged in" or "connected", with a forget key (disabled
+  may use and that is plugged in, in the row of the connect keys, as "UPDI adapter: CH340, plugged in" or "connected", with a forget key (disabled
   while it's in use). The chip is named from the USB ids; a page can't learn the COM port name (Web Serial gives only
   the ids). Empty box when there's none; browsers list an allowed adapter only while it's plugged in. USBasp by its
   product name.
