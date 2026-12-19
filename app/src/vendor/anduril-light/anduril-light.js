@@ -6276,8 +6276,14 @@ var Dr = class {
 	opts;
 	protocol = "updi";
 	app = null;
+	onLost = () => {
+		this.app = null, this.closePort();
+	};
 	constructor(e, t = {}) {
 		this.port = e, this.opts = t;
+	}
+	get events() {
+		return typeof this.port.addEventListener == "function" ? this.port : null;
 	}
 	get a() {
 		if (!this.app) throw Error("Not connected");
@@ -6299,7 +6305,7 @@ var Dr = class {
 		} catch (e) {
 			throw await this.closePort(), e instanceof G ? e : Error(`Could not open the serial port: ${e.message}`);
 		}
-		this.app = t;
+		this.app = t, this.events?.addEventListener("disconnect", this.onLost);
 		let n;
 		try {
 			n = await t.readDeviceInfo();
@@ -6364,6 +6370,7 @@ var Dr = class {
 		this.app = null, await this.closePort();
 	}
 	async closePort() {
+		this.events?.removeEventListener("disconnect", this.onLost);
 		try {
 			await this.port.readable?.cancel();
 		} catch {}
@@ -6371,9 +6378,8 @@ var Dr = class {
 			await this.port.writable?.abort();
 		} catch {}
 		try {
-			await this.port.close();
+			await this.port.close(), Mr.set(this.port, Date.now());
 		} catch {}
-		Mr.set(this.port, Date.now());
 	}
 }, Fr = {
 	vendorId: 5824,
