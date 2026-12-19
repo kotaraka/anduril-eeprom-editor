@@ -38,7 +38,7 @@ export function updateTarget(maps: MapFile, model: string, fw: FirmwareIndex, to
 }
 
 /**
- * Models whose firmware Automatic Firmware Update may flash on each other's lights (2.2.2): the same driver, MCU and
+ * Models whose firmware Automatic Firmware Update may flash on each other's lights (2.2.3): the same driver, MCU and
  * settings layout, only the power levels differ (the 40 W Lume X1 shipped as 0281, later as the 32 W 0282 for the
  * battery's CDR; the same for the X1-C, 0283 and 0284). Key: the light's model, value: the model it may be flashed as.
  * Write to light always writes the light's own model.

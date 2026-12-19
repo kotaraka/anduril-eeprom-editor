@@ -4,7 +4,7 @@ import { defaultSettings, findBuild, imageFromSettings, type Build, type MapFile
 import { type LightRead } from '../src/core/light';
 import { PARTNER_MODELS, planUpdate, type FirmwareIndex } from '../src/core/update';
 
-// 2.2.2: a 0281 can be flashed as 0282 and back (0283/0284 likewise), with a warning
+// 2.2.3: a 0281 can be flashed as 0282 and back (0283/0284 likewise), with a warning
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
 const official = maps.releases.filter((r) => !r.unreleased && !r.unofficial);
 const newest = official[0];
