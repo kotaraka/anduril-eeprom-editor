@@ -4212,7 +4212,7 @@ var Ln = class {
 						warnings: d.warnings
 					}
 				}
-			}), await this.recheck(this.s.eeprom);
+			}), await this.reconnectSame(), await this.recheck(this.s.eeprom);
 			let m = this.s.device;
 			return this.runStages({
 				mcu: m.mcu,
@@ -4496,6 +4496,18 @@ var Ln = class {
 			kind: "version-only",
 			versionString: n
 		} : { kind: "no-version" };
+	}
+	async reconnectSame() {
+		if (await this.sameLight()) return;
+		let e = this.s.device;
+		if (!e.serial) throw new K("light-changed", "Refused: the connection to the light was lost while waiting, and a light without a serial number can't be told apart from another. Nothing was written; read the light again.");
+		await this.drop();
+		try {
+			await this.connect({ serial: e.serial });
+		} catch (e) {
+			throw e instanceof K && e.code === "mismatch" ? new K("light-changed", "Refused: another light is on the adapter than the one that was read. Nothing was written; read the light again.") : e;
+		}
+		if (this.s.device.signature !== e.signature) throw new K("light-changed", "Refused: another light is on the adapter than the one that was read. Nothing was written; read the light again.");
 	}
 	async recheck(e) {
 		this.set({ phase: {
