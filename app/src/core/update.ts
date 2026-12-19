@@ -44,6 +44,8 @@ export function updateTarget(maps: MapFile, model: string, fw: FirmwareIndex, to
  * Write to light always writes the light's own model.
  */
 export const PARTNER_MODELS: Readonly<Record<string, string>> = { '0281': '0282', '0282': '0281', '0283': '0284', '0284': '0283' };
+/** The power of each partner model's firmware, for the warnings. */
+const WATTS: Readonly<Record<string, number>> = { '0281': 40, '0282': 32, '0283': 40, '0284': 32 };
 
 /** The first release Automatic Firmware Update offers as a choice (older ones are not offered). */
 export const OLDEST_CHOICE = '2025-01-01';
@@ -169,11 +171,21 @@ export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
     confirm.push(`This is a downgrade: the light runs ${relShort(from.release)}, newer than ${relShort(to.release)}. `
       + `Its settings are carried back; any that ${relShort(to.release)} doesn't have are dropped.`);
   }
-  if (model !== own)
-    confirm.push(`Warning: flashing firmware made for another model can damage the light. This light is model ${own} `
-      + `(${from.target.name}); it will be flashed with the firmware for model ${model} (${to.target.name}). The two `
-      + `differ in power levels and current draw, which the driver, the LEDs and the battery have to handle. Go on only `
-      + `if you know this light can take it. Afterwards the light reports model ${model}, and later updates keep it.`);
+  if (model !== own) {
+    const hi = WATTS[model] > WATTS[own];
+    const fw = (m: string, n: string) => `${WATTS[m]} W firmware (${m}, ${n})`;
+    const mine = fw(own, from.target.name), theirs = fw(model, to.target.name);
+    confirm.push(hi
+      // the only risky way: 40 W firmware on a driver that may be 32 W hardware
+      ? `Warning: this flashes ${theirs} on a light that runs ${mine}. That is only safe if its driver is ${WATTS[model]} W `
+        + `hardware, for example a light that shipped as ${model} and was later flashed with ${own}. On a light built as `
+        + `${WATTS[own]} W, the higher power and current draw can damage the driver, the LEDs or the battery. Reforge can't `
+        + `tell the hardware from the firmware: go on only if you know this light is ${WATTS[model]} W hardware.`
+      : `Warning: this flashes ${theirs} on a light that runs ${mine}. That is safe on ${WATTS[own]} W and ${WATTS[model]} W `
+        + `hardware: a little less output, longer runtime. But afterwards the light reports model ${model}, and Reforge can't `
+        + `tell later that its driver may be ${WATTS[own]} W hardware. Keep a note of it (for example in its nickname in the `
+        + `database): going back to ${WATTS[own]} W firmware is only safe on ${WATTS[own]} W hardware.`);
+  }
   if (lb.picked)
     confirm.push(`Reforge has no ${r.build ?? ''} release for model ${model}, so this light's settings are read with the `
       + `${relShort(from.release)} map of model ${from.target.model} (${from.target.name})`
