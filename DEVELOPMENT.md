@@ -574,6 +574,7 @@ messages, no trailers.
   may use and that is plugged in, in the row of the connect keys, as "UPDI adapter: CH340, plugged in" or "connected", with a forget key (disabled
   while it's in use). The chip is named from the USB ids; a page can't learn the COM port name (Web Serial gives only
   the ids). Empty box when there's none; browsers list an allowed adapter only while it's plugged in. USBasp by its
-  product name.
+  product name. It shows after a read too (connected), and looks every 2 s while on the page: on Windows a USBasp's
+  plug-in event didn't reach the page.
 - Test builds: `VITE_TEST_CATALOG=<url>` points the page at a catalog that isn't live yet (the fork's
   `reforge-catalog-test` branch, served from raw.githubusercontent.com). Never set it for the live build.

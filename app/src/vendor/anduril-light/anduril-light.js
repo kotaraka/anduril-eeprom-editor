@@ -7116,6 +7116,7 @@ function da(e) {
     ${Oi(Ri(t), zi(t))}
     ${Vi(e)}
     <div class="step" aria-live="polite">${Ui(e)}</div>
+    ${t.phase.name === "ready" ? X`<p class="actions">${Fi(e)}</p>` : ""}
     ${n}
   </div>`;
 }
@@ -7387,6 +7388,8 @@ var Ma = 700, Na = class extends HTMLElement {
 		this.refreshAdapters();
 	};
 	shownDevice = !1;
+	adapterPoll = null;
+	adapterSig = "";
 	constructor() {
 		super(), this.shadow = this.attachShadow({ mode: "open" });
 		let e = {
@@ -7489,8 +7492,13 @@ var Ma = 700, Na = class extends HTMLElement {
 	async refreshAdapters() {
 		let e = this.env();
 		if (!e.serial && !e.usb) return;
-		let t = await ei(e);
-		this.adapters = di(t, this.session.state.device ? this.opened : null), this.render();
+		let t = await ei(e), n = this.session.state, r = di(t, n.device ? this.opened : null);
+		if (n.device && !r.some((e) => e.status === "connected")) {
+			let e = n.adapter === "isp" ? "usbasp" : "updi", t = r.filter((t) => t.kind === e);
+			t.length === 1 && (t[0].status = "connected");
+		}
+		let i = r.map((e) => `${e.kind}:${e.chip}:${e.status}`).join("|"), a = i !== this.adapterSig || this.adapters === void 0;
+		this.adapters = r, this.adapterSig = i, a && this.render();
 	}
 	async forgetAdapter(e) {
 		let t = this.adapters?.[e];
@@ -7603,14 +7611,16 @@ var Ma = 700, Na = class extends HTMLElement {
 		this.render();
 		let e = this.nav();
 		for (let t of [e.serial, e.usb]) for (let e of ["connect", "disconnect"]) t?.addEventListener?.(e, this.onPlug);
-		this.refreshAdapters();
+		this.refreshAdapters(), this.adapterPoll ??= setInterval(() => {
+			this.session.busy || this.refreshAdapters();
+		}, 2e3);
 	}
 	disconnectedCallback() {
 		queueMicrotask(() => {
 			if (this.isConnected) return;
 			let e = this.nav();
 			for (let t of [e.serial, e.usb]) for (let e of ["connect", "disconnect"]) t?.removeEventListener?.(e, this.onPlug);
-			this.settleWaiting(null), this.session.startOver();
+			this.adapterPoll &&= (clearInterval(this.adapterPoll), null), this.settleWaiting(null), this.session.startOver();
 		});
 	}
 };
