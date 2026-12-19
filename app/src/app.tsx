@@ -1145,7 +1145,6 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
           </div>
         )}
         <div class="actions">
-          <button class="btn" onClick={p.onCancel}>Back</button>
           <button class={'btn' + (r ? '' : ' primary')} disabled={!ready || busy} onClick={() => read()}>
             {busy ? 'Reading…' : r ? 'Read again' : 'Read light'}</button>
           {r && id && <button class="btn" disabled={busy} onClick={newRead}
@@ -1163,6 +1162,7 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
             <ol class="small">{log.map((x, i) => <li key={i} class={x.ok ? '' : 'error'}>{x.text}</li>)}</ol>
           </div>
         )}
+        <div class="actions backrow"><button class="btn" onClick={p.onCancel}>Back</button></div>
         <LightCredit />
       </div>
     </div>
@@ -1630,7 +1630,6 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
           <label class="check small"><input type="checkbox" checked={addDb && !!p.db} disabled={!p.db} onChange={(e) => setAddDb((e.target as HTMLInputElement).checked)} />
             {p.db ? `Keep each updated light in the database (${p.dbName ?? 'open database'})` : 'Open a database on the start page to keep updated lights in it'}</label>
           {p.db && p.dbDirty && <button class="btn primary" onClick={p.onSaveDb}>Save DB</button>}
-          <button class="btn" disabled={busy} onClick={p.onClose}>Back</button>
         </div>
 
         {log.length > 0 && (
@@ -1646,6 +1645,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
             </tbody>
           </table>
         )}
+        <div class="actions backrow"><button class="btn" disabled={busy} onClick={p.onClose}>Back</button></div>
         <LightCredit />
       </div>
     </div>
@@ -1804,10 +1804,10 @@ function DbWrite(p: { maps: MapFile; db: LightDb; onClose: () => void; onOpen: (
           </div>
         )}
         <div class="actions">
-          <button class="btn" onClick={p.onClose}>Back</button>
           {f && <button class="btn" onClick={openInEditor} title="Open the stored settings in the editor instead, to look at them or change them first">Open in editor</button>}
           <button class="btn primary" disabled={!ready || busy} onClick={go}>{busy ? 'Working…' : f ? 'Read and update again' : 'Read and update'}</button>
         </div>
+        <div class="actions backrow"><button class="btn" onClick={p.onClose}>Back</button></div>
         <LightCredit />
       </div>
     </div>
@@ -2021,11 +2021,11 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
         );
       })()}
       <div class="actions">
-        <button class="btn" onClick={p.onClose}>Close</button>
         <button class={'btn primary ' + (bad ? 'savebad' : 'savegood')} disabled={!ready || busy} onClick={write}
           title={bad ? 'Some checks failed: the flasher widget will refuse this image' : 'All checks passed'}>
           {busy ? 'Writing…' : done ? 'Write again' : 'Write to light'}</button>
       </div>
+      <div class="actions backrow"><button class="btn" onClick={p.onClose}>Close</button></div>
       <LightCredit />
     </Modal>
   );

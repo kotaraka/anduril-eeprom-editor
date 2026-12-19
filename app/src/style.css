@@ -72,6 +72,8 @@ input[type=radio] { accent-color: var(--accent); }
 .x { background: none; border: 0; font-size: 26px; line-height: 1; cursor: pointer; color: var(--ink2); padding: 4px 8px; }
 .actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
 .actions.left { justify-content: flex-start; }
+/* Back on the screens with the flasher widget: its own last row, in the lower right corner */
+.backrow { margin-top: 16px; }
 .summary { background: var(--ground); border-radius: 10px; padding: 12px 14px; font-size: 14px; margin: 0; }
 .summary.warn { background: #FFF7ED; color: #7C2D12; }
 .lightlist { border: 1px solid var(--line); border-radius: 10px; max-height: 320px; overflow: auto; }
