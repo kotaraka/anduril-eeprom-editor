@@ -545,9 +545,8 @@ messages, no trailers.
 - Partner models (2.2.2, `PARTNER_MODELS` in update.ts): 0281 hank-lume-x1 and 0282 hank-lume-x1-32w, and 0283
   hank-lume-x1-c and 0284 hank-lume-x1-c-32w, can be flashed as each other, both ways. Same driver, MCU and settings
   layout; only the power levels differ. A light with a partner always stops at the review, which has a **Flash as**
-  choice (its own model by default). Choosing the partner shows a warning both ways. 40 W firmware (0281, 0283) on a
-  light that runs 32 W firmware is only safe on 40 W hardware, and Reforge can't tell the hardware from the firmware. 32 W
-  firmware is safe on either, but afterwards the light reports 32 W, so note that its driver may be 40 W. The planner refuses it unless the MCU and the
+  choice (its own model by default). Choosing the partner shows one short warning in red, the same both ways: changing
+  the model can damage the light, it's done at the user's own risk, and the author can't be held responsible. The planner refuses it unless the MCU and the
   layout match in that release. The widget gets hex mode `advise` for it, so it warns instead of refusing another
   model's firmware. The light then reports the new model, and so do its database entry and any interrupted update
   (`toModel`). Write to light always writes the light's own model.

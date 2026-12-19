@@ -30,16 +30,10 @@ describe('Automatic Firmware Update: flashing a light as its partner model', () 
     expect(p.modelChange).toEqual({ from: own, to: other });
     expect(p.upToDate).toBe(false);               // same release, but another model: it has to be flashed
     expect(p.settings.ramp_style).toBe(1);
-    // a warning both ways: to 40 W the damage risk on 32 W hardware, to 32 W the note to keep for going back
+    // one short warning, the same both ways
     const w = p.confirm.find((c) => c.startsWith('Warning:'))!;
-    expect(w).toMatch(/at your own risk\.$/);
-    if (['0281', '0283'].includes(other)) {
-      expect(w).toMatch(/can damage the driver, the LEDs or the battery/);
-      expect(w).toMatch(/only if you know this light is 40 W hardware/);
-    } else {
-      expect(w).toMatch(/safe on 40 W and 32 W hardware/);
-      expect(w).toMatch(/going back to 40 W firmware is only safe on 40 W hardware/);
-    }
+    expect(w).toBe(`Warning: changing the model can damage the light. This light (${own}, ${b.target.name}) will be flashed `
+      + `as ${other} (${p.to.target.name}). You do this at your own risk; the author can't be held responsible for any damage.`);
   });
 
   it('without a partner chosen nothing changes', () => {
