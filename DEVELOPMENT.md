@@ -4,14 +4,15 @@ Working notes for picking the project up again: where things stand, how the
 pieces fit, the firmware details the UI depends on, and what is still open.
 
 Site: https://reforge.kotarak.net/ (custom domain; https://kotaraka.github.io/anduril-eeprom-editor/ redirects to it)  
-Version: 2.1.5 (`app/package.json`). The app shows it on the start screen.
+Version: 2.1.6 (`app/package.json`). The app shows it on the start screen.
 Tags with releases (portable HTML attached): `v1.1` (before presets), `v1.2` (presets), `v1.5` (read from light),
 `v1.6` (widget bundled from the fork, own catalog), `v1.7` (Reforge name, Android widget), `v1.7.1` (write converts
 by meaning when only meanings differ), `v2.0` (light database), `v2.0.1` (Update DB after switching release, New Read), `v2.1.0` (maps for the 2023 releases
 before r2023-12-03, Hex Editor custom length, voltage correction steps per release, visit counter), `v2.1.1`
 (start page icons and label, model-first Save names, firmware .hex files refused on open), `v2.1.2` (renamed
 Kotarak's Anduril Config Reforge), `v2.1.3` (Automatic Firmware Update), `v2.1.4` (Loneoceans firmware choice, stray out-of-range values),
-`v2.1.5` (finishing interrupted updates). 1.x is the line without the database.
+`v2.1.5` (finishing interrupted updates), `v2.1.6` (adapter reconnects; branch `rel-v2.1.6`, the line without
+downgrades). 1.x is the line without the database.
 
 ## Status (2026-12-12)
 
@@ -421,6 +422,19 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   "up to date". The widget's flash checks the new settings against the new firmware, not the old EEPROM, so
   the update goes through (checked with a fake light holding that EEPROM).
 - Tests: `tests/stray.test.ts` (that EEPROM).
+
+## Adapter connection between lights (2.1.6)
+
+Tested with a CH340 UPDI adapter on Windows (Chrome). Widget fixes on the fork (`reforge-2.1.6`, also in
+`reforge-2025-releases`), logged in its docs/hardware-log.md (2026-12-18):
+- Reforge no longer closes the connection before each read (`freshRead`): only for a light without a serial number
+  (ISP), which the widget can't tell apart from the next. A UPDI light keeps the open connection; the widget reads again
+  when the serial differs or after a flash. Closing and at once reopening the CH340 lost the device.
+- The widget waits 1.5 s before reopening a serial port it closed itself (`REOPEN_GAP_MS`).
+- The widget closes the port as soon as the adapter is unplugged (the port's `disconnect` event), so a replug starts clean.
+- Unplugged and plugged back while the flash confirmation waits: the widget reconnects after the press and goes on only
+  with the light that was read (signature, serial, EEPROM recheck).
+- Known limit: a replug while Write to light's confirmation waits fails at the press; read the light again.
 
 ## Firmware facts the UI relies on
 
