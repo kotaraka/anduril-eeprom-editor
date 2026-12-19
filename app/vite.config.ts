@@ -66,6 +66,14 @@ export default defineConfig(({ mode }) => {
               // the offline downloads are added after the build: never answer them with the app's page
               navigateFallbackDenylist: [/\/anduril[-_](eeprom|config)[-_][^/]*\.(html|zip)$/i],
               runtimeCaching: [{
+                // the catalog's lists (releases.json, manifests, layouts) change with each catalog update: from the
+                // network first, the kept copy only offline. Served stale-first, the first visit after an update
+                // showed the old release list (2.2.0: the 2025 firmware missing until a reload).
+                urlPattern: ({ url }) => url.pathname.includes('/catalog/') && url.pathname.endsWith('.json'),
+                handler: 'NetworkFirst',
+                options: { cacheName: 'flasher-catalog', networkTimeoutSeconds: 5, expiration: { maxEntries: 2000 } },
+              }, {
+                // firmware files never change for a release: the kept copy, refreshed in the background
                 urlPattern: ({ url }) => url.pathname.includes('/catalog/'),
                 handler: 'StaleWhileRevalidate',
                 options: { cacheName: 'flasher-catalog', expiration: { maxEntries: 2000 } },

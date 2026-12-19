@@ -4,7 +4,7 @@ Working notes for picking the project up again: where things stand, how the
 pieces fit, the firmware details the UI depends on, and what is still open.
 
 Site: https://reforge.kotarak.net/ (custom domain; https://kotaraka.github.io/anduril-eeprom-editor/ redirects to it)  
-Version: 2.2.0 (`app/package.json`). The app shows it on the start screen.
+Version: 2.2.1 (`app/package.json`). The app shows it on the start screen.
 Tags with releases (portable HTML attached): `v1.1` (before presets), `v1.2` (presets), `v1.5` (read from light),
 `v1.6` (widget bundled from the fork, own catalog), `v1.7` (Reforge name, Android widget), `v1.7.1` (write converts
 by meaning when only meanings differ), `v2.0` (light database), `v2.0.1` (Update DB after switching release, New Read), `v2.1.0` (maps for the 2023 releases
@@ -538,5 +538,8 @@ messages, no trailers.
   `reforge-2025-releases`, ingested with `--no-layouts`); `make-catalog.py` fills their layouts from our maps
   (`fill_layouts`), which rebuild upstream's layouts identically.
 - New from a release marks the releases Automatic Firmware Update can flash in pale yellow (needs the online catalog).
+- The service worker fetches the catalog's JSON (releases.json, manifests, layouts) from the network first and
+  keeps a copy for offline use; firmware files stay stale-while-revalidate (2.2.1). Stale-first, the first visit after
+  the 2.2.0 catalog update showed the old release list until the site's data was cleared.
 - Test builds: `VITE_TEST_CATALOG=<url>` points the page at a catalog that isn't live yet (the fork's
   `reforge-catalog-test` branch, served from raw.githubusercontent.com). Never set it for the live build.
