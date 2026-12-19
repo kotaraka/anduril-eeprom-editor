@@ -16,7 +16,7 @@ downgrades), `v2.2.0` (Automatic Firmware Update to any ToyKeeper release since 
 the network first), `v2.2.2` (Back in the lower right corner on the widget screens), `v2.2.3` (Flash as 0281/0282,
 0283/0284; Update to follows the light's model), `v2.2.4` (ranges that follow the firmware), `v2.2.5` (strobe speed
 checked before updates), `v2.2.6` (adapter box in the widget), `v2.2.7` (one adapter at a
-time, Not selected).
+time, Not selected, adapter keys only choose).
 1.x is the line without the database.
 
 ## Status (2026-12-12)
@@ -579,5 +579,8 @@ messages, no trailers.
   number (most USBasps) at unplug, so a replugged USBasp shows only once it's chosen again with the USBasp key.
   2.2.7: one adapter at a time. The one chosen in the chooser or newly plugged in stays, and the others this site may
   use are forgotten (never the one in use). "Not selected" instead of an empty box.
+  Reforge sets the widget's `select-only` attribute: its adapter keys only open the browser's chooser and keep the
+  adapter picked. Reading and writing start only with Reforge's own keys (Read light, Update this light, Read and
+  update, Write to light). The chooser's own button still says Connect: that's Chrome's, a page can't change it.
 - Test builds: `VITE_TEST_CATALOG=<url>` points the page at a catalog that isn't live yet (the fork's
   `reforge-catalog-test` branch, served from raw.githubusercontent.com). Never set it for the live build.

@@ -935,6 +935,8 @@ function lightElement(): LightElement {
   if (!lightEl) {
     lightEl = document.createElement('anduril-light') as LightElement;
     lightEl.setAttribute('catalog', catalogBase());
+    // the widget's adapter keys only choose the adapter: Reforge's own keys read and write (2.2.7)
+    lightEl.setAttribute('select-only', '');
     const holder = document.createElement('div');
     holder.id = 'light-holder';
     holder.hidden = true;
@@ -1091,7 +1093,7 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
       <div class="dialog wide">
         <h1>Read from light</h1>
         <p class="mobilenote">{PHONE ? 'On Android, use Chrome with a CH340-based UPDI adapter (USB ID 1A86:7523) on a USB OTG cable.' : 'Chrome for Android is supported.'}</p>
-        <p class="dim">Connect the light with a UPDI programmer (Web Serial) or a USBasp programmer (WebUSB), then press <b>Read light</b> (or the corresponding adapter button in the widget panel).
+        <p class="dim">Connect the light with a UPDI programmer (Web Serial) or a USBasp programmer (WebUSB), then press <b>Read light</b>. The adapter buttons in the widget panel only choose the adapter.
           The flasher widget reads the light and makes a full backup; nothing is written.
           The model and build date the light reports pick the map.</p>
         <p class="dim firstuse">When using the feature for the first time in a session, use the buttons inside the widget first, to select device and port.</p>

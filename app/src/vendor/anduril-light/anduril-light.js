@@ -7492,6 +7492,27 @@ var Ma = 700, Na = class extends HTMLElement {
 		let n = await e;
 		return this.opened = t.last?.port ?? t.last?.device ?? null, this.opened ? this.keepOnly(this.opened) : this.refreshAdapters(), n;
 	}
+	async selectAdapter(e) {
+		let t = this.env(), n;
+		try {
+			if (e === "updi") {
+				if (!t.serial) return;
+				n = await t.serial.requestPort();
+			} else {
+				if (!t.usb) return;
+				n = await t.usb.requestDevice({ filters: [Fr] });
+			}
+		} catch {
+			return;
+		}
+		if (this.session.state.device && n !== this.opened && !this.session.busy) {
+			try {
+				await this.session.startOver();
+			} catch {}
+			this.opened = null;
+		}
+		await this.keepOnly(n);
+	}
 	async keepOnly(e) {
 		let t = this.env();
 		if ((t.serial || t.usb) && !this.session.busy) {
@@ -7547,7 +7568,7 @@ var Ma = 700, Na = class extends HTMLElement {
 			case "connect-updi":
 			case "connect-usbasp": {
 				let e = n === "connect-updi" ? "updi" : "usbasp";
-				this.waiting ? this.settleWaiting(e) : this.session.busy || (this.activated = !0, this.preferred = e, this.session.read().catch(() => void 0));
+				this.waiting ? this.settleWaiting(e) : this.hasAttribute("select-only") ? this.session.busy || this.selectAdapter(e) : this.session.busy || (this.activated = !0, this.preferred = e, this.session.read().catch(() => void 0));
 				return;
 			}
 			case "connect-cancel":
