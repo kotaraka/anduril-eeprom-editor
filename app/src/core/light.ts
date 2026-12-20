@@ -445,9 +445,8 @@ export function planLightWrite(maps: MapFile, b: Build, s: Settings, r: LightRea
     if (from !== to) changes.push({ label: it.label, from, to });
   }
   const neverSaved = r.eeprom[t.base - 1] !== 0xa5;
-  let note = (neverSaved ? 'The light has never saved its settings; this adds the 0xA5 marker. ' : '')
-    + (changes.length ? changes.map((c) => `${c.label}: ${c.from} → ${c.to}`).join('; ') : 'No settings change.');
-  if (note.length > 500) note = note.slice(0, 480).replace(/;[^;]*$/, '') + `; and ${changes.length} changes in all.`;
+  const note = changeNote(neverSaved ? 'The light has never saved its settings; this adds the 0xA5 marker. ' : '',
+    changes.map((c) => `${c.label}: ${c.from} → ${c.to}`));
   return {
     ok: true, build: t, settings, convertedFrom, lost, kept, custom,
     // the flasher refuses bytes outside the settings it knows unless asked to advise (it then lists them for confirmation)
@@ -456,4 +455,27 @@ export function planLightWrite(maps: MapFile, b: Build, s: Settings, r: LightRea
     eeprom: segmentHex(img, t.base - 1, segEnd),
     changes, note, problems,
   };
+}
+
+/** The flasher widget refuses a write whose note is longer (`NOTE_MAX` in its session.ts). */
+export const NOTE_MAX = 500;
+
+/**
+ * The changes as one note for the widget's confirmation, at most NOTE_MAX characters: as many whole changes as fit,
+ * then "and N more (M changes in all)". Before 2.2.7 the cut could end a few characters over the limit, and the widget
+ * refused the write ("the note must be text of at most 500 characters").
+ */
+export function changeNote(prefix: string, items: string[], max = NOTE_MAX): string {
+  if (!items.length) return (prefix + 'No settings change.').slice(0, max);
+  const all = prefix + items.join('; ');
+  if (all.length <= max) return all;
+  let shown = 0, text = prefix;
+  const tail = (n: number) => `; and ${items.length - n} more (${items.length} changes in all).`;
+  while (shown < items.length) {
+    const next = text + (shown ? '; ' : '') + items[shown];
+    if (next.length + tail(shown + 1).length > max) break;
+    text = next; shown++;
+  }
+  const out = shown ? text + tail(shown) : `${prefix}${items.length} changes.`;
+  return out.length <= max ? out : out.slice(0, max - 1) + '…';
 }

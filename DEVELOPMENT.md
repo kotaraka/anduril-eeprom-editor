@@ -584,5 +584,8 @@ messages, no trailers.
   update, Write to light). The chooser's own button still says Connect: that's Chrome's, a page can't change it.
   A failed update retried with the widget's own key (reconnect and retry, then retry) and done: Automatic Firmware
   Update finishes it too (log row, database, interrupted record cleared), so its Retry/Stop doesn't stay up.
+  The note sent with each write (the changes, for the widget's confirmation) fits the widget's 500 characters: whole
+  changes, then "and N more (M changes in all)" (`changeNote`). The old cut could end up to a few characters over, and
+  the widget refused the write ("the note must be text of at most 500 characters"), seen on a D3AA.
 - Test builds: `VITE_TEST_CATALOG=<url>` points the page at a catalog that isn't live yet (the fork's
   `reforge-catalog-test` branch, served from raw.githubusercontent.com). Never set it for the live build.
