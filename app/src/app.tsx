@@ -728,7 +728,8 @@ function AboutDialog(p: { onClose: () => void }) {
       <p>Anduril Config Reforge is a management and configuration utility for flashlights running the Anduril UI. It reads,
         stores, edits and writes their EEPROM configurations. It offers an extensive set of tools: a database that keeps each
         light's configuration and carries it over to new firmware releases, presets and templates for existing configurations,
-        and new configurations from any release, all in a friendly, easy-to-use interface.</p>
+        and new configurations from any release, all in a friendly, easy-to-use interface.<br />
+        Reforge can automatically update the flashlight's firmware while preserving the existing configuration.</p>
       <p class="small aboutver">Version {__VERSION__}{__BUILD_TIME__ && ` · ${commitTime(__BUILD_TIME__)}`}{__BUILD__ && ` · commit ${__BUILD__}`}<br />
         Tested with Microsoft Edge and Google Chrome for mobile and desktop</p>
       <p>© 2026 Kotarak</p>
