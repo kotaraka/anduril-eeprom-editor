@@ -1250,6 +1250,10 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   const [cur, setCur] = useState<{ r: LightRead; plan: Planned; tk: Planned | null; tkNote: string; lo: Planned | null; loNote: string; pick?: Pick;
     fb?: { build: Build; settings: Settings }; as?: string; asErr?: string } | null>(null);
   const [choice, setChoice] = useState<'tk' | 'lo'>('tk');
+  // for the widget's state listener (set up once): the current step and light, and finish()
+  const stepRef = useRef(step); stepRef.current = step;
+  const curRef = useRef(cur); curRef.current = cur;
+  const finishRef = useRef<(r: LightRead, plan: Planned) => void>(() => {});
   // updates that failed part-way (kept across reloads), and the one being finished
   const [interrupted, setInterrupted] = useState<Interrupted[]>(loadInterrupted);
   const [fin, setFin] = useState<{ r: LightRead; x: Interrupted } | null>(null);
@@ -1279,8 +1283,17 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     let unsub: (() => void) | undefined;
     loadWidget().then(() => {
       if (!live) return;
-      const session = (el as unknown as { session?: { subscribe?: (fn: (st: { device: unknown; backup: { modelNumber: string | null } | null }) => void) => () => void } }).session;
-      unsub = session?.subscribe?.((st) => setSeenModel(st.device ? st.backup?.modelNumber ?? null : null));
+      type St = { device: unknown; backup: { modelNumber: string | null } | null; phase: { name: string }; flashed: unknown; retry: unknown };
+      const session = (el as unknown as { session?: { subscribe?: (fn: (st: St) => void) => () => void } }).session;
+      unsub = session?.subscribe?.((st) => {
+        setSeenModel(st.device ? st.backup?.modelNumber ?? null : null);
+        // a failed update retried with the widget's own key, and done: finish it here too (else Retry/Stop stays up)
+        const c = curRef.current;
+        if (stepRef.current === 'failed' && c && st.phase.name === 'ready' && st.flashed && !st.retry) {
+          setErr('');
+          finishRef.current(c.r, c.plan);
+        }
+      });
       el.keepBackup = async ({ zip, zipName }) => {
         backup.current = { url: URL.createObjectURL(new Blob([zip() as Uint8Array<ArrayBuffer>], { type: 'application/zip' })), name: zipName };
         return 'kept by Reforge';
@@ -1392,6 +1405,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   };
 
   const finish = (r: LightRead, plan: Planned) => {
+    stepRef.current = 'idle';   // at once: the widget's state may report the same success again before the render
     const serial = lightSerial(r);
     setInterrupted((l) => forgetInterrupted(l, r));
     const stored = storeOk(r);
@@ -1407,6 +1421,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     setCur(null);
     setStep('idle');
   };
+  finishRef.current = finish;
   const failed = (r: LightRead, plan: Planned, e: unknown) => {
     const x = e as { code?: string; message?: string; detail?: { retry?: boolean; stage?: string } };
     if (x.code === 'cancelled') {

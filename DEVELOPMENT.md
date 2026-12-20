@@ -582,5 +582,7 @@ messages, no trailers.
   Reforge sets the widget's `select-only` attribute: its adapter keys only open the browser's chooser and keep the
   adapter picked. Reading and writing start only with Reforge's own keys (Read light, Update this light, Read and
   update, Write to light). The chooser's own button still says Connect: that's Chrome's, a page can't change it.
+  A failed update retried with the widget's own key (reconnect and retry, then retry) and done: Automatic Firmware
+  Update finishes it too (log row, database, interrupted record cleared), so its Retry/Stop doesn't stay up.
 - Test builds: `VITE_TEST_CATALOG=<url>` points the page at a catalog that isn't live yet (the fork's
   `reforge-catalog-test` branch, served from raw.githubusercontent.com). Never set it for the live build.
