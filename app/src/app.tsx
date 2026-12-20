@@ -613,8 +613,8 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
         <button class="card fwcard" onClick={p.onFwUpdate}>
           <TabIcon id="flashup" cls="cardicon" />
           <b>Automatic Firmware Update</b>
-          <span>Reads the light, flashes ToyKeeper's newest official firmware and writes the light's settings back, carried over
-            to the new release. For one light or a whole batch, a couple of clicks each. Loneoceans' f/w update path is also available.
+          <span>Reads the light, flashes a firmware update (ToyKeeper's official or Loneoceans fork) and writes the light's settings
+            back, carried over to the new release. For one light or a whole batch, a couple of clicks each.
             <b class="fwnet"> Internet connection is required for this operation!</b></span>
         </button>
         {showDb && p.db && <DbList maps={p.maps} db={p.db} onClose={() => setShowDb(false)}
