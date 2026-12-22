@@ -16,7 +16,7 @@ downgrades), `v2.2.0` (Automatic Firmware Update to any ToyKeeper release since 
 the network first), `v2.2.2` (Back in the lower right corner on the widget screens), `v2.2.3` (Flash as 0281/0282,
 0283/0284; Update to follows the light's model), `v2.2.4` (ranges that follow the firmware), `v2.2.5` (strobe speed
 checked before updates), `v2.2.6` (adapter box in the widget), `v2.2.7` (one adapter at a
-time, Not selected, adapter keys only choose), `v2.2.8` (Automatic Firmware Update card text).
+time, Not selected, adapter keys only choose), `v2.2.8` (Automatic Firmware Update card text), `v2.2.9` (added Easter Egg for flashing custom firmware).
 1.x is the line without the database.
 
 ## Status (2026-12-12)
@@ -589,3 +589,4 @@ messages, no trailers.
   the widget refused the write ("the note must be text of at most 500 characters"), seen on a D3AA.
 - Test builds: `VITE_TEST_CATALOG=<url>` points the page at a catalog that isn't live yet (the fork's
   `reforge-catalog-test` branch, served from raw.githubusercontent.com). Never set it for the live build.
+- Added Easter Egg for flashing custom firmware (2.2.9).

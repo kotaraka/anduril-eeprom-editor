@@ -488,3 +488,9 @@ table.hex td.cust.chg { background: var(--accent-bg); }
 .uicmdbox { display: inline-flex; margin-left: 8px; margin-right: -3px; }
 .uicmds input { margin: 0; accent-color: var(--accent); }
 @media (max-width: 760px) { .uicmds { display: none; } }
+
+/* About: Flash firmware (2.2.9) */
+.aboutgem { position: absolute; right: 18px; bottom: 28px; padding: 0 2px; border: 0; background: none; cursor: pointer;
+  font-size: 11px; line-height: 1; color: #CFC9C0; }
+.aboutgem:hover, .aboutgem:focus-visible { color: var(--ink2); }
+.flashok { color: #15803D; }

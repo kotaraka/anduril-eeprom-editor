@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { parseHex, writeHex, HexError } from './core/hex';
+import { parseHex, writeHex, HexError, firmwareVersions } from './core/hex';
 import {
   candidatesFor, compatGroups, findBuild, configFromImage, decodeConfig, defaultSettings, describeReleases, makeBuild, relShort,
   imageFromSettings, readWearLevel, type Build, type MapFile,
@@ -159,6 +159,7 @@ type Screen =
   | { id: 'light' }
   | { id: 'dbwrite' }
   | { id: 'fwupdate' }
+  | { id: 'customflash' }
   | { id: 'edit' };
 
 export function App() {
@@ -463,6 +464,7 @@ export function App() {
         }}
         onDbWrite={() => setScreen({ id: 'dbwrite' })}
         onFwUpdate={() => setScreen({ id: 'fwupdate' })}
+        onCustomFlash={() => setScreen({ id: 'customflash' })}
         onNew={() => setScreen({ id: 'new' })}
         onLight={() => setScreen({ id: 'light' })}
         onRecent={(r) => openText(r.name, r.hex, r.sel ?? { model: r.model, ref: r.ref, into: r.ref, target: '' })} />}
@@ -494,6 +496,7 @@ export function App() {
         onOk={(name) => { const then = nameAsk.then; setNameAsk(null); if (then === 'new') startDb(name); else void saveDb(name); }} />}
       {screen.id === 'fwupdate' && <FirmwareUpdate maps={maps} db={db?.data ?? null} onClose={() => setScreen({ id: 'start' })}
         onStore={(e) => updateDb((x) => putLight(x, e))} dbDirty={!!db?.dirty} dbName={db?.name ?? null} onSaveDb={() => saveDb()} />}
+      {screen.id === 'customflash' && <CustomFlash onClose={() => setScreen({ id: 'start' })} />}
       {screen.id === 'dbwrite' && db && <DbWrite maps={maps} db={db.data} onClose={() => setScreen({ id: 'start' })}
         onOpen={(d) => openDoc(d)} onStore={(e) => updateDb((x) => putLight(x, e))}
         dbDirty={db.dirty} dbName={db.name} onSaveDb={() => saveDb()} />}
@@ -518,7 +521,7 @@ export function App() {
 function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew: () => void; onLight: () => void;
   onRecent: (r: Recent) => void; error: string;
   db: DbState | null; dbMsg: string; onOpenDb: () => void; onNewDb: () => void; onSaveDb: () => void; onDbWrite: () => void;
-  onFwUpdate: () => void;
+  onFwUpdate: () => void; onCustomFlash: () => void;
   onRenameLight: (serial: string, name: string) => void; onDeleteLight: (serial: string) => void; onLoadLight: (serial: string) => void;
   remembered: string | null; onReopenDb: () => void; onForgetDb: () => void }) {
   const input = useRef<HTMLInputElement>(null);
@@ -640,7 +643,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
               Clear recent</button>
           </section>
         )}
-        <StartFoot />
+        <StartFoot onCustomFlash={p.onCustomFlash} />
         <p class="dim small startcredit"><a href="https://zeroflow.github.io/anduril-webflasher/" target="_blank" rel="noopener noreferrer">Anduril Web Flasher</a> by Zeroflow<br />
           Includes zeroflow's anduril-webflasher widget (MIT licence); Anduril and the Loneoceans fork are GPL v3.<br />
           Files never leave this device. Maps are generated from
@@ -684,7 +687,7 @@ const OFFLINE_ZIP = `Anduril_Config_Reforge_v${__VERSION__.replace(/\D/g, '')}.z
  * The start page's last rows: About, then Download offline version under it (on the website only: the
  * portable file is the offline version), both on the left.
  */
-function StartFoot() {
+function StartFoot(p: { onCustomFlash: () => void }) {
   const [size, setSize] = useState('');
   const [about, setAbout] = useState(false);
   useEffect(() => {
@@ -706,7 +709,7 @@ function StartFoot() {
       </div>
       {!__SINGLE__ && <p class="dim">One HTML file with all the maps inside. Unzip it and open it in Chrome or Edge: it works without
         internet, reading and writing lights included.</p>}
-      {about && <AboutDialog onClose={() => setAbout(false)} />}
+      {about && <AboutDialog onClose={() => setAbout(false)} onCustomFlash={() => { setAbout(false); p.onCustomFlash(); }} />}
     </div>
   );
 }
@@ -722,7 +725,7 @@ function commitTime(iso: string): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}${tz ? ' ' + tz : ''}`;
 }
 
-function AboutDialog(p: { onClose: () => void }) {
+function AboutDialog(p: { onClose: () => void; onCustomFlash: () => void }) {
   return (
     <Modal title="About" cls="about" onClose={p.onClose}>
       <p>Anduril Config Reforge is a management and configuration utility for flashlights running the Anduril UI. It reads,
@@ -733,6 +736,7 @@ function AboutDialog(p: { onClose: () => void }) {
       <p class="small aboutver">Version {__VERSION__}{__BUILD_TIME__ && ` · ${commitTime(__BUILD_TIME__)}`}{__BUILD__ && ` · commit ${__BUILD__}`}<br />
         Tested with Microsoft Edge and Google Chrome for mobile and desktop</p>
       <p>© 2026 Kotarak</p>
+      {uiCommandsOn() && <button type="button" class="aboutgem" aria-label="Flash firmware" onClick={p.onCustomFlash}>◆</button>}
       <span class="memorial">In Memory of Spotty The Cat</span>
     </Modal>
   );
@@ -1893,6 +1897,111 @@ function DbWrite(p: { maps: MapFile; db: LightDb; onClose: () => void; onOpen: (
  * (Connect after a lost connection, or a read from its own buttons): the old message is stale then.
  * Phases of the editor's own read/write (busy) don't count, so their errors stay until the next attempt.
  */
+/** A firmware .hex to open is at most this much text: a 32 KB firmware in 16-byte records is about 90 KB. */
+const MAX_FIRMWARE_TEXT = 1 << 20;
+
+/** Flash firmware (2.2.9): a local .hex as firmware. The light starts on the firmware's defaults. */
+function CustomFlash(p: { onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const { ready, loadErr } = useLightWidget(box);
+  const input = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<{ name: string; text: string; size: number; versions: string[] } | null>(null);
+  const [step, setStep] = useState<'idle' | 'flashing' | 'failed'>('idle');
+  const [err, setErr] = useState('');
+  const [done, setDone] = useState('');
+  const backup = useRef<{ url: string; name: string } | null>(null);
+  const [kept, setKept] = useState<{ url: string; name: string } | null>(null);
+  const supported = 'serial' in navigator || 'usb' in navigator;
+  useClearOnReconnect(() => setErr(''), step === 'flashing');
+
+  useEffect(() => {
+    // the backup the flasher takes before erasing, offered as a ZIP (set once the widget is defined, as in FirmwareUpdate)
+    const el = lightElement();
+    let live = true;
+    loadWidget().then(() => {
+      if (!live) return;
+      el.keepBackup = async ({ zip, zipName }) => {
+        backup.current = { url: URL.createObjectURL(new Blob([zip() as Uint8Array<ArrayBuffer>], { type: 'application/zip' })), name: zipName };
+        return 'kept by Reforge';
+      };
+    }, () => { /* the widget's own error shows */ });
+    return () => { live = false; el.keepBackup = null; };
+  }, []);
+
+  const open = async (f: File | undefined) => {
+    setErr(''); setDone('');
+    if (!f) return;
+    if (f.size > MAX_FIRMWARE_TEXT) { setFile(null); setErr(`${f.name} is too big for a firmware .hex (${Math.round(f.size / 1024)} KB).`); return; }
+    const text = await f.text();
+    try {
+      const img = parseHex(text);
+      setFile({ name: f.name, text, size: img.bytes.length, versions: firmwareVersions(img.bytes) });
+    } catch (e) {
+      setFile(null);
+      setErr(`${f.name} is not an Intel HEX file${e instanceof HexError ? `: ${e.message}` : ''}.`);
+    }
+  };
+  const flashed = (r: FlashResult & { hexWarnings?: string[] }) => {
+    setStep('idle');
+    setKept(backup.current);
+    const what = r.model ? ` (model ${r.model}${r.build ? `, ${buildText(r.build)}` : ''})` : '';
+    setDone(`Flashed ${file?.name ?? 'the firmware'}${what}${r.flashVerified ? ' and verified it' : ''}. `
+      + 'The light starts on the firmware\'s default settings.'
+      + (r.hexWarnings?.length ? ` Warnings you confirmed: ${r.hexWarnings.join(' ')}` : ''));
+  };
+  const failed = (e: unknown) => {
+    const x = e as { code?: string; message?: string; detail?: { retry?: boolean } };
+    setKept(backup.current);
+    if (x.code === 'cancelled' || x.code === 'no-adapter') { setStep('idle'); return; }
+    setErr((x.message || String(e)) + (x.detail?.retry ? '' : ' If the light stays dark, restore its backup ZIP on the flasher page.'));
+    setStep(x.detail?.retry ? 'failed' : 'idle');
+  };
+  const flash = async () => {
+    if (!file) return;
+    setErr(''); setDone(''); setKept(null); backup.current = null; setStep('flashing');
+    try { flashed(await lightElement().flash({ source: { hex: file.text }, hexMode: 'advise' })); } catch (e) { failed(e); }
+  };
+  const retry = async () => {
+    setErr(''); setStep('flashing');
+    try { flashed(await lightElement().retry()); } catch (e) { failed(e); }
+  };
+
+  const busy = step === 'flashing';
+  return (
+    <div class="page center">
+      <div class="dialog wide">
+        <h1>Flash firmware</h1>
+        <p class="dim">This feature can be used to flash a custom firmware based on a local hex file. The light's settings are
+          not carried over: it starts on the new firmware's default settings.</p>
+        <p class="danger"><b>WARNING!</b> Anything done with this feature is at your own risk!</p>
+        <p class="dim firstuse">When using the feature for the first time in a session, use the buttons inside the widget first, to select device and port.</p>
+        {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge.</div>}
+        <div ref={box} class="lightbox">{!ready && !loadErr && <span class="dim small">Loading the flasher widget…</span>}</div>
+        <div class="inline gap wrap fwactions">
+          <button class="btn" disabled={busy} onClick={() => input.current?.click()}>Choose hex file…</button>
+          {file
+            ? <span class="small"><b class="mono">{file.name}</b>
+                <span class="dim"> · {file.versions.length === 1 ? `version ${file.versions[0]}`
+                  : file.versions.length ? `versions ${file.versions.join(', ')}` : 'no Anduril version string found'}</span></span>
+            : <span class="dim small">No file chosen</span>}
+        </div>
+        {(loadErr || err) && <p class="error">{loadErr || err}</p>}
+        {done && <p class="flashok">{done}</p>}
+        {kept && <p class="small"><a href={kept.url} download={kept.name}>Backup ZIP</a> of the light, taken before it was erased.</p>}
+        <div class="actions fwbtns">
+          {step === 'failed'
+            ? <button class="btn primary" onClick={retry}>Retry</button>
+            : <button class="btn primary" disabled={!file || !ready || busy} onClick={flash}>{busy ? 'Flashing…' : 'Flash Firmware'}</button>}
+        </div>
+        <input ref={input} type="file" accept={acceptFor('.hex')} hidden
+          onChange={(e) => { const el = e.target as HTMLInputElement; const f = el.files?.[0]; el.value = ''; void open(f); }} />
+        <div class="actions backrow"><button class="btn" disabled={busy} onClick={p.onClose}>Back</button></div>
+        <LightCredit />
+      </div>
+    </div>
+  );
+}
+
 function useClearOnReconnect(clear: () => void, busy: boolean) {
   const busyRef = useRef(busy);
   busyRef.current = busy;

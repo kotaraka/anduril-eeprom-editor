@@ -71,3 +71,12 @@ export function writeHex(bytes: Uint8Array, recordLength = 16): string {
   out.push(':00000001FF');
   return out.join('\n') + '\n';
 }
+
+/** The Anduril version strings ("0135.2026-12-11", "0461.0.7b19a51") stored in a firmware image. */
+export function firmwareVersions(bytes: Uint8Array): string[] {
+  let text = '';
+  for (const b of bytes) text += String.fromCharCode(b);
+  const out = new Set<string>();
+  for (const m of text.matchAll(/(?<![0-9A-Za-z])(\d{4}\.\d[0-9A-Za-z+#.-]{3,40})\0/g)) out.add(m[1]);
+  return [...out];
+}
