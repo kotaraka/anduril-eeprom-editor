@@ -50,14 +50,12 @@ function Sel(p: { value: number; options: { value: number; label: string }[];
 
 const ARR3 = ['Smooth', 'Stepped', 'Simple UI'];
 
-/** Picture of the ramp style: a diagonal for smooth, three steps for stepped. */
+/** Picture of the ramp style, drawn inside its drop-down: a diagonal for smooth, steps for stepped. */
 const RampIcon = ({ stepped }: { stepped: boolean }) => (
-  <span class="rampicon" title={stepped ? 'Stepped ramp' : 'Smooth ramp'} aria-hidden="true">
-    <svg viewBox="0 0 24 24" width="22" height="22">
-      <path d={stepped ? 'M3 20H7V15H12V10H17V5H21' : 'M4 20L20 4'} fill="none" stroke="currentColor"
-        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-    </svg>
-  </span>
+  <svg class="rampicon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+    <path d={stepped ? 'M3 20H7V15H12V10H17V5H21' : 'M4 20L20 4'} fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+  </svg>
 );
 
 export function FieldEditor(props: FieldProps): JSX.Element | null {
@@ -81,7 +79,7 @@ export function FieldEditor(props: FieldProps): JSX.Element | null {
     case 'select': {
       const sel = <Sel value={v as number} options={m.options!(b)} onChange={set} label={m.label} changed={changed} />;
       return m.key === 'ramp_style'
-        ? <span class="inline"><RampIcon stepped={v === 1} />{sel}</span>
+        ? <span class="rampsel"><RampIcon stepped={v === 1} />{sel}</span>
         : sel;
     }
     case 'number':

@@ -301,8 +301,11 @@ anduril-light { --anduril-accent: var(--accent); --anduril-font: inherit; displa
 .checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 .checks .ok { color: #15803D; }
 .checks .bad { color: #DC2626; }
-.rampicon { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px;
-  border: 1px solid var(--ctl); border-radius: 8px; background: #fff; color: var(--accent, #9A4A06); flex: none; }
+/* ramp style: its picture sits inside the drop-down, in front of the text */
+.rampsel { position: relative; display: inline-flex; align-items: center; }
+.rampsel .rampicon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); pointer-events: none;
+  color: var(--accent, #9A4A06); }
+.rampsel select { padding-left: 38px; }
 
 /* editor header buttons: one group; short labels on phones */
 .hdractions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
