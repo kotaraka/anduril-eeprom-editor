@@ -2530,7 +2530,8 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
           <button class={'btn primary hwrite' + (!markerOk(doc) || problems.length ? ' savebad' : '')} onClick={() => setDialog('write')}
             title={!markerOk(doc) || problems.length ? 'Some checks failed (marker or values out of range): the light will refuse this image'
               : 'Write these settings to a light over UPDI or USBasp'}>Write To Light</button>
-          <button class="btn primary hsave" onClick={() => setDialog('export')}>Save…</button>
+          <button class="btn primary hsave" onClick={() => setDialog('export')}
+            title="Save these settings as an EEPROM .hex, a .bin or a settings profile (.json)">Save…</button>
           <span class={'presetbox' + (preset ? '' : ' none')} title={preset?.name}>
             {preset ? preset.name.replace(/\.prst$/i, '') : 'No Preset Loaded'}</span>
           <button class="btn applybtn" disabled={!preset} onClick={() => setApplying('again')}
