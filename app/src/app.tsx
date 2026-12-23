@@ -2006,12 +2006,11 @@ function CustomFlash(p: { onClose: () => void }) {
         {done && <p class="flashok">{done}</p>}
         {kept && !analyzed && <p class="small"><a href={kept.url} download={kept.name}>Backup ZIP</a> of the light, taken before it was erased.</p>}
         <div class="actions fwbtns">
-          <button class="btn" disabled={!ready || busy} onClick={analyze}>{step === 'reading' ? 'Reading…' : 'Analyze and Backup'}</button>
-        </div>
-        <div class="actions fwbtns">
           {step === 'failed'
             ? <button class="btn primary" onClick={retry}>Retry</button>
             : <button class="btn primary" disabled={!file || !ready || busy} onClick={flash}>{step === 'flashing' ? 'Flashing…' : 'Flash Firmware'}</button>}
+          {/* .fwbtns is row-reverse: this sits to the left of Flash Firmware */}
+          <button class="btn" disabled={!ready || busy} onClick={analyze}>{step === 'reading' ? 'Reading…' : 'Analyze and Backup'}</button>
         </div>
         <input ref={input} type="file" accept={acceptFor('.hex')} hidden
           onChange={(e) => { const el = e.target as HTMLInputElement; const f = el.files?.[0]; el.value = ''; void open(f); }} />
