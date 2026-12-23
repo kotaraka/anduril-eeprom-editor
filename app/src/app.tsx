@@ -604,7 +604,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
             {p.db && <button class={'btn' + (p.db.dirty ? ' primary' : '')} onClick={p.onSaveDb}
               title={p.db.dirty ? 'Save the database to its file' : 'No changes since the last save'}>Save DB</button>}
             <button class="btn" disabled={!p.db} onClick={() => setShowDb(true)}
-              title={p.db ? 'List the lights in the database' : 'Open or create a database first'}>Show DB</button>
+              title={p.db ? 'List the lights in the database' : 'Open or create a database first'}>Show / Edit DB</button>
             <button class="btn dbwritebtn" disabled={!p.db?.data.lights.length} onClick={p.onDbWrite}
               title={p.db?.data.lights.length ? 'Read a light, find it in the database and write its stored settings to it'
                 : 'Open a database with at least one light first'}>Update EEPROM from DB</button>

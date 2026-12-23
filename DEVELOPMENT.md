@@ -211,7 +211,7 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
   list ignore it). Load it and Write To Light to apply it to any light of that model; that light keeps its own
   calibration (`doc.serial` differs), and the write result offers to store it for that light. The strip's buttons
   are right-aligned (also when they wrap on a phone), so Update DB and Save DB don't move when Load from DB appears.
-- Show DB: numbered by entry order; rename in place, × delete, Load into the editor; search; sort by entry,
+- Show / Edit DB: numbered by entry order; rename in place, × delete, Load into the editor; search; sort by entry,
   name, release date, model; draws 200 rows at a time (measured: 10 000 lights open in about 0.1 s; a light
   is about 2.5 KB of file).
 
