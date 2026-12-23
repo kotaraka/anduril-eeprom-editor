@@ -1906,13 +1906,14 @@ function CustomFlash(p: { onClose: () => void }) {
   const { ready, loadErr } = useLightWidget(box);
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<{ name: string; text: string; size: number; versions: string[] } | null>(null);
-  const [step, setStep] = useState<'idle' | 'flashing' | 'failed'>('idle');
+  const [step, setStep] = useState<'idle' | 'reading' | 'flashing' | 'failed'>('idle');
   const [err, setErr] = useState('');
   const [done, setDone] = useState('');
+  const [analyzed, setAnalyzed] = useState(false);
   const backup = useRef<{ url: string; name: string } | null>(null);
   const [kept, setKept] = useState<{ url: string; name: string } | null>(null);
   const supported = 'serial' in navigator || 'usb' in navigator;
-  useClearOnReconnect(() => setErr(''), step === 'flashing');
+  useClearOnReconnect(() => setErr(''), step === 'flashing' || step === 'reading');
 
   useEffect(() => {
     // the backup the flasher takes before erasing, offered as a ZIP (set once the widget is defined, as in FirmwareUpdate)
@@ -1956,8 +1957,22 @@ function CustomFlash(p: { onClose: () => void }) {
     setErr((x.message || String(e)) + (x.detail?.retry ? '' : ' If the light stays dark, restore its backup ZIP on the flasher page.'));
     setStep(x.detail?.retry ? 'failed' : 'idle');
   };
+  // Analyze and Backup: the widget reads the light (nothing is written) and shows what it found, with its save ZIP key
+  const analyze = async () => {
+    setErr(''); setDone(''); setAnalyzed(false); setKept(null); backup.current = null; setStep('reading');
+    try {
+      await freshRead();
+      await lightElement().read();
+      setAnalyzed(true);
+      setKept(backup.current);
+    } catch (e) {
+      const x = e as { code?: string; message?: string };
+      if (x.code !== 'cancelled' && x.code !== 'no-adapter') setErr(x.message || String(e));
+    } finally { setStep('idle'); }
+  };
   const flash = async () => {
     if (!file) return;
+    setAnalyzed(false);
     setErr(''); setDone(''); setKept(null); backup.current = null; setStep('flashing');
     try { flashed(await lightElement().flash({ source: { hex: file.text }, hexMode: 'advise' })); } catch (e) { failed(e); }
   };
@@ -1966,7 +1981,7 @@ function CustomFlash(p: { onClose: () => void }) {
     try { flashed(await lightElement().retry()); } catch (e) { failed(e); }
   };
 
-  const busy = step === 'flashing';
+  const busy = step === 'flashing' || step === 'reading';
   return (
     <div class="page center">
       <div class="dialog wide">
@@ -1986,12 +2001,17 @@ function CustomFlash(p: { onClose: () => void }) {
             : <span class="dim small">No file chosen</span>}
         </div>
         {(loadErr || err) && <p class="error">{loadErr || err}</p>}
+        {analyzed && <p class="small">The widget shows the light it read. Keep its backup with <b>save ZIP</b> in the widget{kept
+          ? <>, or download the <a href={kept.url} download={kept.name}>Backup ZIP</a> here</> : ''}.</p>}
         {done && <p class="flashok">{done}</p>}
-        {kept && <p class="small"><a href={kept.url} download={kept.name}>Backup ZIP</a> of the light, taken before it was erased.</p>}
+        {kept && !analyzed && <p class="small"><a href={kept.url} download={kept.name}>Backup ZIP</a> of the light, taken before it was erased.</p>}
+        <div class="actions fwbtns">
+          <button class="btn" disabled={!ready || busy} onClick={analyze}>{step === 'reading' ? 'Reading…' : 'Analyze and Backup'}</button>
+        </div>
         <div class="actions fwbtns">
           {step === 'failed'
             ? <button class="btn primary" onClick={retry}>Retry</button>
-            : <button class="btn primary" disabled={!file || !ready || busy} onClick={flash}>{busy ? 'Flashing…' : 'Flash Firmware'}</button>}
+            : <button class="btn primary" disabled={!file || !ready || busy} onClick={flash}>{step === 'flashing' ? 'Flashing…' : 'Flash Firmware'}</button>}
         </div>
         <input ref={input} type="file" accept={acceptFor('.hex')} hidden
           onChange={(e) => { const el = e.target as HTMLInputElement; const f = el.files?.[0]; el.value = ''; void open(f); }} />
