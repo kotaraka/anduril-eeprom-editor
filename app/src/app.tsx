@@ -25,7 +25,7 @@ import { HowTip, setUiCommands, uiCommandsOn } from './howtip';
 import { howTo } from './core/howto';
 import { TabIcon } from './icons';
 import { forgetInterrupted, interruptedFor, interruptedTarget, loadInterrupted, rememberInterrupted, runsOld, runsTarget, type Interrupted } from './core/interrupted';
-import { firmwareIndex, isLoneoceans, lightBuild, planDefaultsUpdate, planLoUpdate, planUpdate, updateChoices, updateChoicesFor, updateTarget, PARTNER_MODELS, type FirmwareIndex, type LoMirror, type UpdatePlan } from './core/update';
+import { KEEP_MODEL_NOTE, firmwareIndex, isLoneoceans, lightBuild, planDefaultsUpdate, planLoUpdate, planUpdate, updateChoices, updateChoicesFor, updateTarget, PARTNER_MODELS, type FirmwareIndex, type LoMirror, type UpdatePlan } from './core/update';
 
 // Phone file pickers grey out files whose extension they have no type for
 // (.hex, .eep, .prst), with an accept list and with showOpenFilePicker (Chrome
@@ -1653,7 +1653,8 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
             })()}
             {cur.asErr && <p class="error">{cur.asErr}</p>}
             {choice === 'tk' && (!cur.lo || !!toRef || !!plan.modelChange) && plan.confirm.map((c) => c.startsWith('WARNING! ')
-              ? <p key={c} class="danger"><b>WARNING!</b> {c.slice('WARNING! '.length)}</p>
+              ? <p key={c} class="danger"><b>WARNING!</b> {c.endsWith(KEEP_MODEL_NOTE)
+                  ? <>{c.slice('WARNING! '.length, -KEEP_MODEL_NOTE.length)}<b>{KEEP_MODEL_NOTE}</b></> : c.slice('WARNING! '.length)}</p>
               : <p key={c} class={/downgrade/i.test(c) ? 'warn' : undefined}>{c}</p>)}
             {cur.pick && (
               <label class="inline gap fwchoice">Read the light's settings with

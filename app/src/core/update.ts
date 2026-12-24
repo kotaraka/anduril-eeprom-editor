@@ -55,7 +55,9 @@ export const PARTNER_MODELS: Readonly<Record<string, readonly string[]>> = Objec
 export const CURRENT_RATING: Readonly<Record<string, number>> = {
   '0206': 6, '0205': 7.5, '0204': 9, '0203': 11, '0202': 16, '0207': 20, '0201': 24, '0200': 32,
 };
-export const MODEL_CHANGE_WARNING = 'WARNING! Changing the model will change the power levels and current demand, stress volatile components such as the battery, and can result in irreversible damage and/or harm. You are doing this at your own risk and are taking full responsibility for this action!';
+/** The model change warning's last sentence, shown in bold. */
+export const KEEP_MODEL_NOTE = 'Keep track of your original model number!';
+export const MODEL_CHANGE_WARNING = 'WARNING! Changing the model will change the power levels and current demand, stress volatile components such as the battery, and can result in irreversible damage and/or harm. You are doing this at your own risk and are taking full responsibility for this action! ' + KEEP_MODEL_NOTE;
 export const OVER_RATING_WARNING = 'WARNING! You are exceeding the current rating of the current driver! Proceed with extreme caution!';
 
 /** The first release Automatic Firmware Update offers as a choice (older ones are not offered). */
