@@ -16,7 +16,7 @@ downgrades), `v2.2.0` (Automatic Firmware Update to any ToyKeeper release since 
 the network first), `v2.2.2` (Back in the lower right corner on the widget screens), `v2.2.3` (Flash as 0281/0282,
 0283/0284; Update to follows the light's model), `v2.2.4` (ranges that follow the firmware), `v2.2.5` (strobe speed
 checked before updates), `v2.2.6` (adapter box in the widget), `v2.2.7` (one adapter at a
-time, Not selected, adapter keys only choose), `v2.2.8` (Automatic Firmware Update card text), `v2.2.9` (added Easter Egg for flashing custom firmware), `v2.2.10` (updated Easter Egg for flashing custom firmware), `v2.2.11` (updated Easter Egg for flashing custom firmware).
+time, Not selected, adapter keys only choose), `v2.2.8` (Automatic Firmware Update card text), `v2.2.9` (added Easter Egg for flashing custom firmware), `v2.2.10` (updated Easter Egg for flashing custom firmware), `v2.2.11` (updated Easter Egg for flashing custom firmware), `v2.2.12` (Lume N1 model change).
 1.x is the line without the database.
 
 ## Status (2026-12-12)
@@ -595,3 +595,7 @@ messages, no trailers.
   without a read (`openWritten` in App; the write was already read back by the widget). The Easter Egg reads the light
   again (`useLoadInEditor`) and opens it through New Read's path (`openRead`), since only the read finds the map.
   Both link the editor to the light's database entry when it has one.
+- Lume N1 model change (2.2.12): `MODEL_GROUPS` in core/update.ts replaces the 0281/0282 and 0283/0284 pairs with
+  groups; the eight Lume N1 ratings, 0200 to 0207, may be flashed as each other in Automatic Firmware Update (Flash as,
+  the light's own model by default), with the same warning. `CURRENT_RATING` adds a second warning when the chosen
+  firmware is for a higher current than the light's own model.

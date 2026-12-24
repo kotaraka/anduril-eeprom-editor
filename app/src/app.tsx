@@ -1618,7 +1618,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
                 </select></label>
             )}
             {choice === 'tk' && cur.r.model && PARTNER_MODELS[cur.r.model] && !cur.pick && (() => {
-              const mine = cur.r.model!, other = PARTNER_MODELS[mine];
+              const mine = cur.r.model!, others = PARTNER_MODELS[mine];
               // the model's name from the target release, else from any release that has it
               const name = (m: string) => (cur.plan.to.release.targets.find((t) => t.model === m)
                 ?? p.maps.releases.flatMap((r) => r.targets).find((t) => t.model === m) ?? cur.plan.from.target).name;
@@ -1630,12 +1630,12 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
                     setCur(pp.ok ? { ...cur, plan: pp, tk: pp, as: v, asErr: '' } : { ...cur, as: v, asErr: pp.reason });
                   }}>
                     <option value="">{mine} {name(mine)} (this light's model)</option>
-                    {(() => {
-                      // greyed out where the chosen release has no firmware for the partner model
+                    {others.map((other) => {
+                      // greyed out where the chosen release has no firmware for that model
                       const there = updateTarget(p.maps, other, fw!, toRef || undefined);
                       const ok = !!there && (!toRef || there.release.ref === toRef);
-                      return <option value={other} disabled={!ok}>{other} {name(other)}{ok ? '' : ` (not in ${toRef})`}</option>;
-                    })()}
+                      return <option key={other} value={other} disabled={!ok}>{other} {name(other)}{ok ? '' : ` (not in ${toRef})`}</option>;
+                    })}
                   </select></label>);
             })()}
             {cur.asErr && <p class="error">{cur.asErr}</p>}

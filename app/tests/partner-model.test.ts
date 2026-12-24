@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, imageFromSettings, type Build, type MapFile, type Settings } from '../src/core/maps';
 import { type LightRead } from '../src/core/light';
-import { PARTNER_MODELS, planUpdate, type FirmwareIndex } from '../src/core/update';
+import { MODEL_CHANGE_WARNING, OVER_RATING_WARNING, PARTNER_MODELS, planUpdate, type FirmwareIndex } from '../src/core/update';
 
-// 2.2.3: a 0281 can be flashed as 0282 and back (0283/0284 likewise), with a warning
+// 2.2.3: a 0281 can be flashed as 0282 and back (0283/0284 likewise), with a warning; 2.2.12: the eight Lume N1 ratings
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
 const official = maps.releases.filter((r) => !r.unreleased && !r.unofficial);
 const newest = official[0];
@@ -19,7 +19,8 @@ const light = (b: Build, s?: Settings): LightRead => ({
 const allFw: FirmwareIndex = { has: (ref) => official.some((r) => r.ref === ref) };
 
 describe('Automatic Firmware Update: flashing a light as its partner model', () => {
-  it.each(Object.entries(PARTNER_MODELS))('flashes a %s as %s, settings carried, with a warning', (own, other) => {
+  const pairs = Object.entries(PARTNER_MODELS).flatMap(([own, others]) => others.map((o) => [own, o] as const));
+  it.each(pairs)('flashes a %s as %s, settings carried, with a warning', (own, other) => {
     const b = findBuild(maps, newest.ref, own)!;
     const s = { ...defaultSettings(b), ramp_style: 1 };
     const p = planUpdate(maps, light(b, s), allFw, undefined, undefined, undefined, other);
@@ -31,7 +32,7 @@ describe('Automatic Firmware Update: flashing a light as its partner model', () 
     expect(p.upToDate).toBe(false);               // same release, but another model: it has to be flashed
     expect(p.settings.ramp_style).toBe(1);
     // one short warning, the same both ways
-    expect(p.confirm).toContain('WARNING! Changing the model will change the power levels and current demand, stress volatile components such as the battery, and can result in irreversible damage and/or harm. You are doing this at your own risk and are taking full responsibility for this action!');
+    expect(p.confirm).toContain(MODEL_CHANGE_WARNING);
   });
 
   it('without a partner chosen nothing changes', () => {
@@ -59,4 +60,25 @@ describe('Automatic Firmware Update: flashing a light as its partner model', () 
     // as its own model it goes there
     expect(planUpdate(maps, light(b), allFw, undefined, undefined, older.ref).ok).toBe(true);
   });
+
+  it('Lume N1: every rating can be flashed as every other', () => {
+    const n1 = ['0206', '0205', '0204', '0203', '0202', '0207', '0201', '0200'];
+    for (const m of n1) expect([...PARTNER_MODELS[m]].sort()).toEqual(n1.filter((x) => x !== m).sort());
+  });
+
+  it('Lume N1: a higher current rating gets the extra warning, a lower one does not', () => {
+    const at = (own: string, as: string) => {
+      const p = planUpdate(maps, light(findBuild(maps, newest.ref, own)!), allFw, undefined, undefined, undefined, as);
+      expect(p.ok).toBe(true);
+      return p.ok ? p.confirm : [];
+    };
+    for (const as of ['0207', '0200', '0204', '0205']) expect(at('0206', as)).toEqual(expect.arrayContaining([MODEL_CHANGE_WARNING, OVER_RATING_WARNING]));
+    expect(at('0207', '0206')).toContain(MODEL_CHANGE_WARNING);
+    expect(at('0207', '0206')).not.toContain(OVER_RATING_WARNING);
+    expect(at('0200', '0201')).not.toContain(OVER_RATING_WARNING);
+    expect(at('0201', '0200')).toContain(OVER_RATING_WARNING);
+    // the Lume X1 pairs keep only the general warning
+    expect(at('0282', '0281')).not.toContain(OVER_RATING_WARNING);
+  });
 });
+

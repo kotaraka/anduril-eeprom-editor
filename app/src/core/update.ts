@@ -38,12 +38,25 @@ export function updateTarget(maps: MapFile, model: string, fw: FirmwareIndex, to
 }
 
 /**
- * Models whose firmware Automatic Firmware Update may flash on each other's lights (2.2.3): the same driver, MCU and
- * settings layout, only the power levels differ (the 40 W Lume X1 shipped as 0281, later as the 32 W 0282 for the
- * battery's CDR; the same for the X1-C, 0283 and 0284). Key: the light's model, value: the model it may be flashed as.
+ * Models whose firmware Automatic Firmware Update may flash on each other's lights: the same driver, MCU and settings
+ * layout, only the power levels differ. The 40 W Lume X1 shipped as 0281, later as the 32 W 0282 for the battery's CDR;
+ * the same for the X1-C, 0283 and 0284 (2.2.3). The Lume N1 comes in eight current ratings, 0200 to 0207 (2.2.12).
  * Write to light always writes the light's own model.
  */
-export const PARTNER_MODELS: Readonly<Record<string, string>> = { '0281': '0282', '0282': '0281', '0283': '0284', '0284': '0283' };
+export const MODEL_GROUPS: readonly (readonly string[])[] = [
+  ['0281', '0282'],
+  ['0283', '0284'],
+  ['0206', '0205', '0204', '0203', '0202', '0207', '0201', '0200'],   // Lume N1 6A, 7.5A, 9A, 11A, 16A, 20A, 24A, 32A
+];
+/** Key: a light's model, value: the other models it may be flashed as (MODEL_GROUPS), in the group's order. */
+export const PARTNER_MODELS: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
+  MODEL_GROUPS.flatMap((g) => g.map((m) => [m, g.filter((x) => x !== m)])));
+/** The driver's current rating (A), where a group has more than two: flashing a higher one gets an extra warning. */
+export const CURRENT_RATING: Readonly<Record<string, number>> = {
+  '0206': 6, '0205': 7.5, '0204': 9, '0203': 11, '0202': 16, '0207': 20, '0201': 24, '0200': 32,
+};
+export const MODEL_CHANGE_WARNING = 'WARNING! Changing the model will change the power levels and current demand, stress volatile components such as the battery, and can result in irreversible damage and/or harm. You are doing this at your own risk and are taking full responsibility for this action!';
+export const OVER_RATING_WARNING = 'WARNING! You are exceeding the current rating of the current driver! Proceed with extreme caution!';
 
 /** The first release Automatic Firmware Update offers as a choice (older ones are not offered). */
 export const OLDEST_CHOICE = '2025-01-01';
@@ -157,11 +170,11 @@ export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
   const own = r.model!;
   // the firmware's model: the light's own, or its partner (PARTNER_MODELS) when asked for
   const model = asModel ?? own;
-  if (model !== own && PARTNER_MODELS[own] !== model)
+  if (model !== own && !(PARTNER_MODELS[own] ?? []).includes(model))
     return { ok: false, reason: `Reforge doesn't flash model ${model} firmware on a model ${own} light.` };
   // the chosen release, else (none chosen, or it has no firmware for this model) the newest
   const chosen = toRef ? updateTarget(maps, model, fw, toRef) : null;
-  // the partner model goes only to the chosen release, never to another one (0282 and 0284 exist from r2026-10-26)
+  // the partner model goes only to the chosen release, never to another one (e.g. 0282 and 0284 exist from r2026-10-26)
   if (model !== own && toRef && !chosen)
     return { ok: false, reason: `${toRef} has no firmware for model ${model}, so this light can't be flashed as ${model} there. Choose another release, or flash it as its own model.` };
   const to = chosen ?? updateTarget(maps, model, fw);
@@ -187,8 +200,10 @@ export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
     confirm.push(`This is a downgrade: the light runs ${runsText}, newer than ${relShort(to.release)}. `
       + `Its settings are carried back; any that ${relShort(to.release)} doesn't have are dropped.`);
   }
-  if (model !== own)
-    confirm.push('WARNING! Changing the model will change the power levels and current demand, stress volatile components such as the battery, and can result in irreversible damage and/or harm. You are doing this at your own risk and are taking full responsibility for this action!');
+  if (model !== own) {
+    confirm.push(MODEL_CHANGE_WARNING);
+    if (CURRENT_RATING[model] > CURRENT_RATING[own]) confirm.push(OVER_RATING_WARNING);
+  }
   if (lb.picked)
     confirm.push(`Reforge has no ${r.build ?? ''} release for model ${model}, so this light's settings are read with the `
       + `${relShort(from.release)} map of model ${from.target.model} (${from.target.name})`
