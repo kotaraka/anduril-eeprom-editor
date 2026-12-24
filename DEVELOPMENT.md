@@ -590,3 +590,6 @@ messages, no trailers.
 - Test builds: `VITE_TEST_CATALOG=<url>` points the page at a catalog that isn't live yet (the fork's
   `reforge-catalog-test` branch, served from raw.githubusercontent.com). Never set it for the live build.
 - Added Easter Egg for flashing custom firmware (2.2.9).
+- Load in Editor (2.2.11): to the left of Back on Automatic Firmware Update and on the custom firmware Easter Egg.
+  Enabled once the last light was updated (or flashed); it reads the light again (`useLoadInEditor`) and opens it
+  through New Read's path (`openRead` in App), linked to its database entry when it has one.

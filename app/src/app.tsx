@@ -425,6 +425,20 @@ export function App() {
       marker: img[b.base - 1] !== 0xa5 ? img[b.base - 1] : undefined },
       { hex: writeHex(img, recordLength), sel }, light);
   };
+  /** A light just read: open it in the editor, or let the person pick the release when the map isn't certain. */
+  const openRead = (r: LightRead, id: Identified, light?: LightOpen) => {
+    const fileName = [r.model ?? 'light', r.name, commitOf(r.build) ?? r.build].filter(Boolean).join('-') + '.eep.hex';
+    const b = id.build;
+    if (id.exact && b && id.preset && id.neverSaved) {
+      // a light that never saved runs on its build's defaults: show those, with the marker set
+      openDoc({ build: b, settings: lightDefaults(b, r), image: r.eeprom, fileName, recordLength: 32,
+        note: `This light has never saved its settings (no 0xA5 marker), so it runs on the ${relShort(b.release)} defaults shown here. Saving or writing adds the marker.`,
+        blankLight: true },
+        { hex: writeHex(r.eeprom, 32), sel: id.preset }, light);
+    }
+    else if (id.exact && b && id.preset) openPicked(b, null, true, id.preset, r.eeprom, fileName, 32, light);
+    else setScreen({ id: 'pick', img: r.eeprom, fileName, recordLength: 32, preset: id.preset, light });
+  };
   const openDoc = (d: Doc, file?: { hex: string; sel: PickSel }, light?: LightOpen) => {
     if (light) d = withLight(d, light);
     setDoc(d);
@@ -477,26 +491,14 @@ export function App() {
       {screen.id === 'light' && <ReadLight maps={maps} db={db?.data ?? null} onCancel={() => setScreen({ id: 'start' })}
         remembered={db ? null : remembered?.name ?? null} onOpenDb={openDb} onReopenDb={reopenDb}
         onStore={storeRead} dbDirty={!!db?.dirty} dbName={db?.name ?? null} onSaveDb={() => saveDb()}
-        onOpen={(r, id, light) => {
-          const fileName = [r.model ?? 'light', r.name, commitOf(r.build) ?? r.build].filter(Boolean).join('-') + '.eep.hex';
-          const b = id.build;
-          if (id.exact && b && id.preset && id.neverSaved) {
-            // a light that never saved runs on its build's defaults: show those, with the marker set
-            openDoc({ build: b, settings: lightDefaults(b, r), image: r.eeprom, fileName, recordLength: 32,
-              note: `This light has never saved its settings (no 0xA5 marker), so it runs on the ${relShort(b.release)} defaults shown here. Saving or writing adds the marker.`,
-              blankLight: true },
-              { hex: writeHex(r.eeprom, 32), sel: id.preset }, light);
-          }
-          else if (id.exact && b && id.preset) openPicked(b, null, true, id.preset, r.eeprom, fileName, 32, light);
-          else setScreen({ id: 'pick', img: r.eeprom, fileName, recordLength: 32, preset: id.preset, light });
-        }} />}
+        onOpen={openRead} />}
       {nameAsk && <DbNameDialog initial={nameAsk.initial} saving={nameAsk.then === 'save'}
         taken={[db?.origin === 'file' ? db.name : null, remembered?.name ?? null].filter((x): x is string => !!x)}
         onCancel={() => setNameAsk(null)}
         onOk={(name) => { const then = nameAsk.then; setNameAsk(null); if (then === 'new') startDb(name); else void saveDb(name); }} />}
-      {screen.id === 'fwupdate' && <FirmwareUpdate maps={maps} db={db?.data ?? null} onClose={() => setScreen({ id: 'start' })}
+      {screen.id === 'fwupdate' && <FirmwareUpdate maps={maps} db={db?.data ?? null} onClose={() => setScreen({ id: 'start' })} onEdit={openRead}
         onStore={(e) => updateDb((x) => putLight(x, e))} dbDirty={!!db?.dirty} dbName={db?.name ?? null} onSaveDb={() => saveDb()} />}
-      {screen.id === 'customflash' && <CustomFlash onClose={() => setScreen({ id: 'start' })} />}
+      {screen.id === 'customflash' && <CustomFlash maps={maps} db={db?.data ?? null} onClose={() => setScreen({ id: 'start' })} onEdit={openRead} />}
       {screen.id === 'dbwrite' && db && <DbWrite maps={maps} db={db.data} onClose={() => setScreen({ id: 'start' })}
         onOpen={(d) => openDoc(d)} onStore={(e) => updateDb((x) => putLight(x, e))}
         dbDirty={db.dirty} dbName={db.name} onSaveDb={() => saveDb()} />}
@@ -1241,7 +1243,33 @@ type UpdateRow = { light: string; serial: string | null; from: string; to: strin
   status: 'updated' | 'current' | 'skipped' | 'cancelled' | 'failed'; note: string; backup?: { url: string; name: string } };
 type Planned = Extract<UpdatePlan, { ok: true }>;
 
+/**
+ * Load in Editor (2.2.11): after a firmware update, read the light again and open it in the editor, linked to its
+ * database entry when it has one. The read goes through New Read's path (openRead), so an uncertain map is picked first.
+ */
+function useLoadInEditor(maps: MapFile, db: LightDb | null, onEdit: (r: LightRead, id: Identified, light?: LightOpen) => void,
+                         setErr: (s: string) => void) {
+  const [loading, setLoading] = useState(false);
+  const load = async () => {
+    setErr(''); setLoading(true);
+    try {
+      await freshRead();
+      const r = await lightElement().read();
+      const serial = lightSerial(r);
+      const e = serial ? findLight(db, serial) : null;
+      setLoading(false);
+      onEdit(r, identify(maps, r), e ? { serial: e.serial, save: false, nickname: e.nickname ?? '' } : undefined);
+    } catch (e) {
+      setLoading(false);
+      const x = e as { code?: string; message?: string };
+      if (x.code !== 'cancelled' && x.code !== 'no-adapter') setErr(x.message || String(e));
+    }
+  };
+  return { loading, load };
+}
+
 function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => void; onStore: (e: DbLight) => void;
+  onEdit: (r: LightRead, id: Identified, light?: LightOpen) => void;
   dbDirty: boolean; dbName: string | null; onSaveDb: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const { ready, loadErr } = useLightWidget(box);
@@ -1276,6 +1304,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   const backup = useRef<{ url: string; name: string } | null>(null);
   const supported = 'serial' in navigator || 'usb' in navigator;
   useClearOnReconnect(() => setErr(''), step === 'reading' || step === 'flashing');
+  const editor = useLoadInEditor(p.maps, p.db, p.onEdit, setErr);
 
   useEffect(() => {
     loadLoMirror().then(setMirror);
@@ -1536,7 +1565,9 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     setCur(null); setErr(''); setStep('idle');
   };
 
-  const busy = step === 'reading' || step === 'flashing';
+  const busy = step === 'reading' || step === 'flashing' || editor.loading;
+  // Load in Editor: once the last light in the log was updated, and nothing else is going on
+  const canEdit = step === 'idle' && log.length > 0 && log[log.length - 1].status === 'updated';
   const plan = cur?.plan;
   const STATUS: Record<UpdateRow['status'], string> = { updated: '✓ updated', current: '✓ up to date', skipped: '– skipped', cancelled: '– cancelled', failed: '✗ failed' };
   return (
@@ -1722,7 +1753,11 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
             </tbody>
           </table>
         )}
-        <div class="actions backrow"><button class="btn" disabled={busy} onClick={p.onClose}>Back</button></div>
+        <div class="actions backrow">
+          <button class="btn" disabled={!canEdit || busy} onClick={editor.load}
+            title="Read the light just updated and open its settings in the editor">{editor.loading ? 'Reading…' : 'Load in Editor'}</button>
+          <button class="btn" disabled={busy} onClick={p.onClose}>Back</button>
+        </div>
         <LightCredit />
       </div>
     </div>
@@ -1901,7 +1936,7 @@ function DbWrite(p: { maps: MapFile; db: LightDb; onClose: () => void; onOpen: (
 const MAX_FIRMWARE_TEXT = 1 << 20;
 
 /** Flash firmware (2.2.9): a local .hex as firmware. The light starts on the firmware's defaults. */
-function CustomFlash(p: { onClose: () => void }) {
+function CustomFlash(p: { maps: MapFile; db: LightDb | null; onClose: () => void; onEdit: (r: LightRead, id: Identified, light?: LightOpen) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const { ready, loadErr } = useLightWidget(box);
   const input = useRef<HTMLInputElement>(null);
@@ -1910,10 +1945,12 @@ function CustomFlash(p: { onClose: () => void }) {
   const [err, setErr] = useState('');
   const [done, setDone] = useState('');
   const [analyzed, setAnalyzed] = useState(false);
+  const [flashedOk, setFlashedOk] = useState(false);
   const backup = useRef<{ url: string; name: string } | null>(null);
   const [kept, setKept] = useState<{ url: string; name: string } | null>(null);
   const supported = 'serial' in navigator || 'usb' in navigator;
   useClearOnReconnect(() => setErr(''), step === 'flashing' || step === 'reading');
+  const editor = useLoadInEditor(p.maps, p.db, p.onEdit, setErr);
 
   useEffect(() => {
     // the backup the flasher takes before erasing, offered as a ZIP (set once the widget is defined, as in FirmwareUpdate)
@@ -1943,7 +1980,7 @@ function CustomFlash(p: { onClose: () => void }) {
     }
   };
   const flashed = (r: FlashResult & { hexWarnings?: string[] }) => {
-    setStep('idle');
+    setStep('idle'); setFlashedOk(true);
     setKept(backup.current);
     const what = r.model ? ` (model ${r.model}${r.build ? `, ${buildText(r.build)}` : ''})` : '';
     setDone(`Flashed ${file?.name ?? 'the firmware'}${what}${r.flashVerified ? ' and verified it' : ''}. `
@@ -1959,7 +1996,7 @@ function CustomFlash(p: { onClose: () => void }) {
   };
   // Analyze and Backup: the widget reads the light (nothing is written) and shows what it found, with its save ZIP key
   const analyze = async () => {
-    setErr(''); setDone(''); setAnalyzed(false); setKept(null); backup.current = null; setStep('reading');
+    setErr(''); setDone(''); setAnalyzed(false); setFlashedOk(false); setKept(null); backup.current = null; setStep('reading');
     try {
       await freshRead();
       await lightElement().read();
@@ -1972,7 +2009,7 @@ function CustomFlash(p: { onClose: () => void }) {
   };
   const flash = async () => {
     if (!file) return;
-    setAnalyzed(false);
+    setAnalyzed(false); setFlashedOk(false);
     setErr(''); setDone(''); setKept(null); backup.current = null; setStep('flashing');
     try { flashed(await lightElement().flash({ source: { hex: file.text }, hexMode: 'advise' })); } catch (e) { failed(e); }
   };
@@ -1981,7 +2018,7 @@ function CustomFlash(p: { onClose: () => void }) {
     try { flashed(await lightElement().retry()); } catch (e) { failed(e); }
   };
 
-  const busy = step === 'flashing' || step === 'reading';
+  const busy = step === 'flashing' || step === 'reading' || editor.loading;
   return (
     <div class="page center">
       <div class="dialog wide">
@@ -2014,7 +2051,11 @@ function CustomFlash(p: { onClose: () => void }) {
         </div>
         <input ref={input} type="file" accept={acceptFor('.hex')} hidden
           onChange={(e) => { const el = e.target as HTMLInputElement; const f = el.files?.[0]; el.value = ''; void open(f); }} />
-        <div class="actions backrow"><button class="btn" disabled={busy} onClick={p.onClose}>Back</button></div>
+        <div class="actions backrow">
+          <button class="btn" disabled={!flashedOk || busy} onClick={editor.load}
+            title="Read the light just flashed and open its settings in the editor">{editor.loading ? 'Reading…' : 'Load in Editor'}</button>
+          <button class="btn" disabled={busy} onClick={p.onClose}>Back</button>
+        </div>
         <LightCredit />
       </div>
     </div>
