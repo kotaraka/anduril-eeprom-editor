@@ -70,7 +70,8 @@ interface FileHandle { name: string; getFile(): Promise<File>; createWritable():
 // stamp: the file's last-modified time when it was last opened or saved here, to notice changes made elsewhere
 // named: the person chose the file name (New DB, or a file opened or saved); a database started by reading
 // a light with none open is not, so its first Save DB asks for a name instead of reusing "lights"
-interface DbState { data: LightDb; name: string; handle: FileHandle | null; dirty: boolean; origin: 'new' | 'file'; stamp?: number; named?: boolean }
+// known: the file's content as it was opened or saved here, to tell a real change elsewhere from a new timestamp only
+interface DbState { data: LightDb; name: string; handle: FileHandle | null; dirty: boolean; origin: 'new' | 'file'; stamp?: number; named?: boolean; known?: LightDb }
 /** What Read from light asks of the database for the light it read. replace: a known light's stored settings become the light's own. */
 interface LightOpen { serial: string; save: boolean; nickname: string; replace?: boolean }
 /** What Automatic Firmware Update last put on a light, for Load in Editor. blank: the light was left on the defaults. */
@@ -218,7 +219,7 @@ export function App() {
   const adoptDb = (data: LightDb, name: string, handle: FileHandle | null, stamp?: number) => {
     const cur = dbRef.current;
     const { db: merged, added } = cur?.origin === 'new' ? mergeLights(data, cur.data) : { db: data, added: 0 };
-    setDb({ data: merged, name, handle, dirty: added > 0, origin: 'file', stamp, named: true });
+    setDb({ data: merged, name, handle, dirty: added > 0, origin: 'file', stamp, named: true, known: data });
     setRemembered(null);
     setDbMsg(added ? `Added ${added} light${added === 1 ? '' : 's'} read before ${name} was opened. Save DB to keep ${added === 1 ? 'it' : 'them'} in the file.` : '');
   };
@@ -257,8 +258,10 @@ export function App() {
   };
   const reopenDb = async () => {
     const h = remembered;
-    if (!h || !okToReplace()) return;
+    if (!h) return;
+    // the browser's permission prompt and file chooser need the click itself: ask about unsaved changes after them
     if (!await askFilePermission(h)) { setDbMsg(`Access to ${h.name} wasn't allowed. Use Open DB to pick it.`); return; }
+    if (!okToReplace()) return;
     await loadRemembered(h, false);
   };
   const forgetDb = async () => { await forgetFile(); setRemembered(null); setDbMsg(''); };
@@ -266,14 +269,17 @@ export function App() {
     try { adoptDb(parseDb(text), name, handle, stamp); return true; }
     catch (e) { setDbMsg(`${name}: ${e instanceof DbError ? e.message : 'could not read the file'}`); return false; }
   };
+  // the file chooser first: it only opens on the click itself, and a question before it (confirm) uses that up, so
+  // nothing would open. Unsaved changes are asked about once a file is chosen.
   const openDb = async () => {
-    if (!okToReplace()) return;
     const w = window as unknown as FsWindow;
     if (!w.showOpenFilePicker || PHONE) return dbInput.current?.click();
     try {
       const [h] = await w.showOpenFilePicker({ id: 'anduril-db', types: DB_TYPES });
       const file = await h.getFile();
-      if (openDbText(h.name, await file.text(), h, file.lastModified)) await rememberFile(h);
+      const text = await file.text();
+      if (!okToReplace()) return;
+      if (openDbText(h.name, text, h, file.lastModified)) await rememberFile(h);
     } catch (e) { if ((e as Error).name !== 'AbortError') dbInput.current?.click(); }
   };
   const createDb = () => {
@@ -309,8 +315,15 @@ export function App() {
       if (h) {
         // changed since it was opened or saved here (another tab, or another computer through a synced folder)?
         if (h === cur.handle && cur.stamp !== undefined) {
-          const now = await h.getFile().then((f) => f.lastModified, () => cur.stamp);
-          if (now !== cur.stamp && !confirm(`${cur.name} was changed somewhere else after it was opened here (another tab, or another computer `
+          const file = await h.getFile().catch(() => null);
+          const now = file?.lastModified ?? cur.stamp;
+          // a new timestamp alone (a sync app touching the file) is no change: only different content is
+          let changed = now !== cur.stamp;
+          if (changed && file && cur.known) {
+            const there = await file.text().then((t) => dbText(parseDb(t)), () => null);
+            changed = there !== null && there !== dbText(cur.known) && there !== text;
+          }
+          if (changed && !confirm(`${cur.name} was changed somewhere else after it was opened here (another tab, or another computer `
               + 'through a synced folder). Saving replaces those changes with this version.\n\nOK: save this version.\nCancel: don\'t save. '
               + 'To keep both, use Open DB in another tab to look at the file first.')) {
             setDbMsg(`Not saved: ${cur.name} was changed somewhere else.`);
@@ -321,7 +334,7 @@ export function App() {
         await out.write(text);
         await out.close();
         const stamp = await h.getFile().then((f) => f.lastModified, () => undefined);
-        setDb((d) => d && { ...d, name: h!.name, handle: h, dirty: d.data !== cur.data, origin: 'file', stamp });
+        setDb((d) => d && { ...d, name: h!.name, handle: h, dirty: d.data !== cur.data, origin: 'file', stamp, known: cur.data });
         await rememberFile(h); setRemembered(null);
       } else {
         download(cur.name, text, 'application/json');
@@ -466,7 +479,7 @@ export function App() {
           const el = e.target as HTMLInputElement;
           const f = el.files?.[0];
           el.value = '';
-          if (f) openDbText(f.name, await f.text(), null);
+          if (f && okToReplace()) openDbText(f.name, await f.text(), null);
         }} />
       {screen.id === 'start' && <Start maps={maps} onText={openText} error={error}
         db={db} dbMsg={dbMsg} onOpenDb={openDb} onNewDb={createDb} onSaveDb={() => saveDb()}
