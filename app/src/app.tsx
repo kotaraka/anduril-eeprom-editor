@@ -73,6 +73,8 @@ interface FileHandle { name: string; getFile(): Promise<File>; createWritable():
 interface DbState { data: LightDb; name: string; handle: FileHandle | null; dirty: boolean; origin: 'new' | 'file'; stamp?: number; named?: boolean }
 /** What Read from light asks of the database for the light it read. replace: a known light's stored settings become the light's own. */
 interface LightOpen { serial: string; save: boolean; nickname: string; replace?: boolean }
+/** What Automatic Firmware Update last put on a light, for Load in Editor. blank: the light was left on the defaults. */
+interface Written { build: Build; settings: Settings; name: string; serial: string | null; blank: boolean }
 type FsWindow = { showOpenFilePicker?: (o: unknown) => Promise<FileHandle[]>; showSaveFilePicker?: (o: unknown) => Promise<FileHandle> };
 const DB_TYPES = [{ description: 'Light database (*.ardb)', accept: { 'application/json': [DB_EXT] } }];
 
@@ -439,6 +441,15 @@ export function App() {
     else if (id.exact && b && id.preset) openPicked(b, null, true, id.preset, r.eeprom, fileName, 32, light);
     else setScreen({ id: 'pick', img: r.eeprom, fileName, recordLength: 32, preset: id.preset, light });
   };
+  /** Settings Automatic Firmware Update just wrote to a light (Load in Editor): opened as they are, without reading it again. */
+  const openWritten = (w: Written) => {
+    const e = w.serial ? findLight(db?.data, w.serial) : null;
+    setUpgrade(null);
+    openDoc({ build: w.build, settings: w.settings, image: null, recordLength: 32, ...(w.blank ? { blankLight: true } : {}),
+      fileName: [w.build.target.model, w.build.target.name, w.build.release.ref.replace(/^r/, '')].join('-') + '.eep.hex',
+      note: `The settings Automatic Firmware Update just put on ${w.name} (${relShort(w.build.release)}). Write To Light puts your changes on it.` },
+      undefined, e ? { serial: e.serial, save: false, nickname: e.nickname ?? '' } : undefined);
+  };
   const openDoc = (d: Doc, file?: { hex: string; sel: PickSel }, light?: LightOpen) => {
     if (light) d = withLight(d, light);
     setDoc(d);
@@ -496,7 +507,7 @@ export function App() {
         taken={[db?.origin === 'file' ? db.name : null, remembered?.name ?? null].filter((x): x is string => !!x)}
         onCancel={() => setNameAsk(null)}
         onOk={(name) => { const then = nameAsk.then; setNameAsk(null); if (then === 'new') startDb(name); else void saveDb(name); }} />}
-      {screen.id === 'fwupdate' && <FirmwareUpdate maps={maps} db={db?.data ?? null} onClose={() => setScreen({ id: 'start' })} onEdit={openRead}
+      {screen.id === 'fwupdate' && <FirmwareUpdate maps={maps} db={db?.data ?? null} onClose={() => setScreen({ id: 'start' })} onEdit={openWritten}
         onStore={(e) => updateDb((x) => putLight(x, e))} dbDirty={!!db?.dirty} dbName={db?.name ?? null} onSaveDb={() => saveDb()} />}
       {screen.id === 'customflash' && <CustomFlash maps={maps} db={db?.data ?? null} onClose={() => setScreen({ id: 'start' })} onEdit={openRead} />}
       {screen.id === 'dbwrite' && db && <DbWrite maps={maps} db={db.data} onClose={() => setScreen({ id: 'start' })}
@@ -1244,8 +1255,9 @@ type UpdateRow = { light: string; serial: string | null; from: string; to: strin
 type Planned = Extract<UpdatePlan, { ok: true }>;
 
 /**
- * Load in Editor (2.2.11): after a firmware update, read the light again and open it in the editor, linked to its
+ * Load in Editor on the custom firmware page (2.2.11): read the light again and open it in the editor, linked to its
  * database entry when it has one. The read goes through New Read's path (openRead), so an uncertain map is picked first.
+ * (Automatic Firmware Update opens the settings it just wrote instead: openWritten.)
  */
 function useLoadInEditor(maps: MapFile, db: LightDb | null, onEdit: (r: LightRead, id: Identified, light?: LightOpen) => void,
                          setErr: (s: string) => void) {
@@ -1269,7 +1281,7 @@ function useLoadInEditor(maps: MapFile, db: LightDb | null, onEdit: (r: LightRea
 }
 
 function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => void; onStore: (e: DbLight) => void;
-  onEdit: (r: LightRead, id: Identified, light?: LightOpen) => void;
+  onEdit: (w: Written) => void;
   dbDirty: boolean; dbName: string | null; onSaveDb: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const { ready, loadErr } = useLightWidget(box);
@@ -1304,7 +1316,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   const backup = useRef<{ url: string; name: string } | null>(null);
   const supported = 'serial' in navigator || 'usb' in navigator;
   useClearOnReconnect(() => setErr(''), step === 'reading' || step === 'flashing');
-  const editor = useLoadInEditor(p.maps, p.db, p.onEdit, setErr);
+  const [written, setWritten] = useState<Written | null>(null);   // for Load in Editor
 
   useEffect(() => {
     loadLoMirror().then(setMirror);
@@ -1444,6 +1456,8 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     setInterrupted((l) => forgetInterrupted(l, r));
     const stored = storeOk(r);
     if (stored) p.onStore(entryFor(plan.to, plan.settings, serial!, findLight(p.db, serial!)?.nickname));
+    setWritten({ build: plan.to, settings: plan.settings, name: lightName(r, plan), serial: serial ?? null,
+      blank: plan.blank && !plan.fromFallback });
     const fresh = Object.values(plan.fresh).filter((f) => f.kind === 'new').length;
     add({ light: lightName(r, plan), serial, from: relShort(plan.from.release), to: toText(plan), status: 'updated',
       note: [plan.blank ? (plan.fromFallback ? 'The light had no saved settings: its database entry was written.' : 'The light had no saved settings: it starts on the defaults.') : 'Settings carried over.',
@@ -1505,6 +1519,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
       await lightElement().flash({ source, hexMode: 'enforce', ...(serial ? { require: { serial } } : {}) });
       const stored = storeOk(r);
       if (stored) p.onStore(entryFor(to, defaultSettings(to), serial!, findLight(p.db, serial!)?.nickname));
+      setWritten({ build: to, settings: defaultSettings(to), name, serial: serial ?? null, blank: true });
       add({ light: name, serial, from: buildText(r.build), to: relShort(to.release), status: 'updated',
         note: 'Firmware only: its settings fit no map, so the light starts on the new firmware\'s defaults.'
           + (stored ? ' Saved in the database.' : ''), backup: backup.current ?? undefined });
@@ -1538,6 +1553,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
       setInterrupted((l) => forgetInterrupted(l, r));
       const stored = storeOk(r);
       if (stored) p.onStore(entryFor(pl.build, pl.settings, serial!, findLight(p.db, serial!)?.nickname));
+      setWritten({ build: pl.build, settings: pl.settings, name: x.name, serial: serial ?? null, blank: false });
       add({ light: x.name, serial, from: x.from, to: x.to, status: 'updated',
         note: (res.bytes.length ? 'Finished the interrupted update: the settings were written.'
           : 'Finished the interrupted update: the light already had the settings.') + (stored ? ' Saved in the database.' : ''),
@@ -1565,9 +1581,9 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     setCur(null); setErr(''); setStep('idle');
   };
 
-  const busy = step === 'reading' || step === 'flashing' || editor.loading;
+  const busy = step === 'reading' || step === 'flashing';
   // Load in Editor: once the last light in the log was updated, and nothing else is going on
-  const canEdit = step === 'idle' && log.length > 0 && log[log.length - 1].status === 'updated';
+  const canEdit = !!written && step === 'idle' && log.length > 0 && log[log.length - 1].status === 'updated';
   const plan = cur?.plan;
   const STATUS: Record<UpdateRow['status'], string> = { updated: '✓ updated', current: '✓ up to date', skipped: '– skipped', cancelled: '– cancelled', failed: '✗ failed' };
   return (
@@ -1754,8 +1770,8 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
           </table>
         )}
         <div class="actions backrow">
-          <button class="btn" disabled={!canEdit || busy} onClick={editor.load}
-            title="Read the light just updated and open its settings in the editor">{editor.loading ? 'Reading…' : 'Load in Editor'}</button>
+          <button class="btn" disabled={!canEdit || busy} onClick={() => written && p.onEdit(written)}
+            title="Open the settings just written to the light in the editor">Load in Editor</button>
           <button class="btn" disabled={busy} onClick={p.onClose}>Back</button>
         </div>
         <LightCredit />

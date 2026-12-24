@@ -591,5 +591,7 @@ messages, no trailers.
   `reforge-catalog-test` branch, served from raw.githubusercontent.com). Never set it for the live build.
 - Added Easter Egg for flashing custom firmware (2.2.9).
 - Load in Editor (2.2.11): to the left of Back on Automatic Firmware Update and on the custom firmware Easter Egg.
-  Enabled once the last light was updated (or flashed); it reads the light again (`useLoadInEditor`) and opens it
-  through New Read's path (`openRead` in App), linked to its database entry when it has one.
+  Enabled once the last light was updated (or flashed). Automatic Firmware Update opens the settings it just wrote,
+  without a read (`openWritten` in App; the write was already read back by the widget). The Easter Egg reads the light
+  again (`useLoadInEditor`) and opens it through New Read's path (`openRead`), since only the read finds the map.
+  Both link the editor to the light's database entry when it has one.
