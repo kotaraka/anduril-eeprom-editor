@@ -599,3 +599,6 @@ messages, no trailers.
   groups; the eight Lume N1 ratings, 0200 to 0207, may be flashed as each other in Automatic Firmware Update (Flash as,
   the light's own model by default), with the same warning. `CURRENT_RATING` adds a second warning when the chosen
   firmware is for a higher current than the light's own model.
+- K9.3 / DM1.12 model change (under 2.2.12): 0261 and 0264 may be flashed as each other (`MODEL_GROUPS`). Same power
+  levels, so `MODEL_CHANGE_CAUTION` shows instead of the red warning. Settings are carried over as for the others, so the
+  channel settings stay the light's own; the new model's channel defaults come with a factory reset.

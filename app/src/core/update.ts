@@ -39,13 +39,14 @@ export function updateTarget(maps: MapFile, model: string, fw: FirmwareIndex, to
 
 /**
  * Models whose firmware Automatic Firmware Update may flash on each other's lights: the same driver, MCU and settings
- * layout, only the power levels differ. The 40 W Lume X1 shipped as 0281, later as the 32 W 0282 for the battery's CDR;
+ * layout, only the power levels differ (0261/0264: only the channel defaults and the police strobe's channels). The 40 W Lume X1 shipped as 0281, later as the 32 W 0282 for the battery's CDR;
  * the same for the X1-C, 0283 and 0284 (2.2.3). The Lume N1 comes in eight current ratings, 0200 to 0207 (2.2.12).
  * Write to light always writes the light's own model.
  */
 export const MODEL_GROUPS: readonly (readonly string[])[] = [
   ['0281', '0282'],
   ['0283', '0284'],
+  ['0261', '0264'],   // Noctigon K9.3, DM1.12: same power levels
   ['0206', '0205', '0204', '0203', '0202', '0207', '0201', '0200'],   // Lume N1 6A, 7.5A, 9A, 11A, 16A, 20A, 24A, 32A
 ];
 /** Key: a light's model, value: the other models it may be flashed as (MODEL_GROUPS), in the group's order. */
@@ -58,6 +59,9 @@ export const CURRENT_RATING: Readonly<Record<string, number>> = {
 /** The model change warning's last sentence, shown in bold. */
 export const KEEP_MODEL_NOTE = 'Keep track of your original model number!';
 export const MODEL_CHANGE_WARNING = 'WARNING! Changing the model will change the power levels and current demand, stress volatile components such as the battery, and can result in irreversible damage and/or harm. You are doing this at your own risk and are taking full responsibility for this action! ' + KEEP_MODEL_NOTE;
+/** Instead of MODEL_CHANGE_WARNING for models with the same power levels (SAME_POWER). */
+export const MODEL_CHANGE_CAUTION = 'Caution: You are changing the driver model. Keep track of the original model number.';
+const SAME_POWER: ReadonlySet<string> = new Set(['0261', '0264']);
 export const OVER_RATING_WARNING = 'WARNING! You are exceeding the current rating of the current driver! Proceed with extreme caution!';
 
 /** The first release Automatic Firmware Update offers as a choice (older ones are not offered). */
@@ -203,7 +207,7 @@ export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
       + `Its settings are carried back; any that ${relShort(to.release)} doesn't have are dropped.`);
   }
   if (model !== own) {
-    confirm.push(MODEL_CHANGE_WARNING);
+    confirm.push(SAME_POWER.has(own) ? MODEL_CHANGE_CAUTION : MODEL_CHANGE_WARNING);
     if (CURRENT_RATING[model] > CURRENT_RATING[own]) confirm.push(OVER_RATING_WARNING);
   }
   if (lb.picked)

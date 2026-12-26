@@ -1655,7 +1655,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
             {choice === 'tk' && (!cur.lo || !!toRef || !!plan.modelChange) && plan.confirm.map((c) => c.startsWith('WARNING! ')
               ? <p key={c} class="danger"><b>WARNING!</b> {c.endsWith(KEEP_MODEL_NOTE)
                   ? <>{c.slice('WARNING! '.length, -KEEP_MODEL_NOTE.length)}<b>{KEEP_MODEL_NOTE}</b></> : c.slice('WARNING! '.length)}</p>
-              : <p key={c} class={/downgrade/i.test(c) ? 'warn' : undefined}>{c}</p>)}
+              : <p key={c} class={/downgrade|^Caution: /i.test(c) ? 'warn' : undefined}>{c}</p>)}
             {cur.pick && (
               <label class="inline gap fwchoice">Read the light's settings with
                 <select value={cur.pick.i} onChange={(e) => {

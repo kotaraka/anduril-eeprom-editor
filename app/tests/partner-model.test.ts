@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, imageFromSettings, type Build, type MapFile, type Settings } from '../src/core/maps';
 import { type LightRead } from '../src/core/light';
-import { MODEL_CHANGE_WARNING, OVER_RATING_WARNING, PARTNER_MODELS, planUpdate, type FirmwareIndex } from '../src/core/update';
+import { MODEL_CHANGE_CAUTION, MODEL_CHANGE_WARNING, OVER_RATING_WARNING, PARTNER_MODELS, planUpdate, type FirmwareIndex } from '../src/core/update';
 
 // 2.2.3: a 0281 can be flashed as 0282 and back (0283/0284 likewise), with a warning; 2.2.12: the eight Lume N1 ratings
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
@@ -32,7 +32,7 @@ describe('Automatic Firmware Update: flashing a light as its partner model', () 
     expect(p.upToDate).toBe(false);               // same release, but another model: it has to be flashed
     expect(p.settings.ramp_style).toBe(1);
     // one short warning, the same both ways
-    expect(p.confirm).toContain(MODEL_CHANGE_WARNING);
+    expect(p.confirm).toContain(own === '0261' || own === '0264' ? MODEL_CHANGE_CAUTION : MODEL_CHANGE_WARNING);
   });
 
   it('without a partner chosen nothing changes', () => {
@@ -80,5 +80,9 @@ describe('Automatic Firmware Update: flashing a light as its partner model', () 
     // the Lume X1 pairs keep only the general warning
     expect(at('0282', '0281')).not.toContain(OVER_RATING_WARNING);
   });
-});
 
+  it.each([['0261', '0264'], ['0264', '0261']])('%s as %s: only the caution, no warning', (own, as) => {
+    const p = planUpdate(maps, light(findBuild(maps, newest.ref, own)!), allFw, undefined, undefined, undefined, as);
+    expect(p.ok && p.confirm).toEqual([MODEL_CHANGE_CAUTION]);
+  });
+});
