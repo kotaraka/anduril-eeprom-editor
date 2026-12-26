@@ -79,12 +79,12 @@ input[type=radio] { accent-color: var(--accent); }
 .lightlist { border: 1px solid var(--line); border-radius: 10px; max-height: 320px; overflow: auto; }
 .lightrow { display: grid; grid-template-columns: 24px 56px 1fr auto auto; gap: 10px; align-items: center; padding: 9px 12px; border-bottom: 1px solid var(--line2); cursor: pointer; }
 .lightrow:last-child { border-bottom: 0; }
-.lightrow.hank { background: #EEF7EC; }
-.lightrow.ffl { background: #EBF3FC; }
-/* releases Automatic Firmware Update can flash: pale yellow, same lightness as the light list's green and blue */
-select.fwrel, option.fwrel { background: #FBF5DD; }
+.lightrow.hank { background: #EAE9C8; }
+.lightrow.ffl { background: #F3DDD8; }
+/* releases Automatic Firmware Update can flash: apricot, with the light list's olive (Hank) and clay (Fireflies) */
+select.fwrel, option.fwrel { background: #FBDDBD; }
 option.nofw { background: #fff; }
-.fwswatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: #FBF5DD; border: 1px solid #E6DCAF; vertical-align: -1px; }
+.fwswatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: #FBDDBD; border: 1px solid #DDB48A; vertical-align: -1px; }
 .lightrow.on { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
 .lname { font-weight: 500; overflow-wrap: anywhere; }
 .pad { padding: 12px; }

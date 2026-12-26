@@ -499,8 +499,8 @@ Tested with a CH340 UPDI adapter on Windows (Chrome). Widget fixes on the fork (
   Tab badges use the same colors, and a legend sits below the panel.
 - Header row 1: the home button (army-green frame), one "light - release"
   button, Reset all, Save. Row 2: file name, status pills, and "Model: XXXX".
-- Light list tints: Hank 0111–0284 pale green (#EEF7EC), FireFlies 0411–0463
-  pale blue (#EBF3FC).
+- Light list tints: Hank 0111–0284 olive (#EAE9C8), FireFlies 0411–0463
+  clay (#F3DDD8).
 - Save dialog:
   - bytes per line defaults to 32, which is what avrdude writes;
   - the button is green when every check passes and red when any check fails,
@@ -541,7 +541,7 @@ messages, no trailers.
 - The catalog now has firmware for r2025-04-29, r2025-07-07, r2026-08-11 and r2026-08-12 (fork branch
   `reforge-2025-releases`, ingested with `--no-layouts`); `make-catalog.py` fills their layouts from our maps
   (`fill_layouts`), which rebuild upstream's layouts identically.
-- New from a release marks the releases Automatic Firmware Update can flash in pale yellow (needs the online catalog).
+- New from a release marks the releases Automatic Firmware Update can flash in apricot (#FBDDBD) (needs the online catalog).
 - The service worker fetches the catalog's JSON (releases.json, manifests, layouts) from the network first and
   keeps a copy for offline use; firmware files stay stale-while-revalidate (2.2.1). Stale-first, the first visit after
   the 2.2.0 catalog update showed the old release list until the site's data was cleared.
