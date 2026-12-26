@@ -602,3 +602,6 @@ messages, no trailers.
 - K9.3 / DM1.12 model change (under 2.2.12): 0261 and 0264 may be flashed as each other (`MODEL_GROUPS`). Same power
   levels, so `MODEL_CHANGE_CAUTION` shows instead of the red warning. Settings are carried over as for the others, so the
   channel settings stay the light's own; the new model's channel defaults come with a factory reset.
+- Refreshing a release's files without a new version: run the Release workflow by hand with the current version. It
+  rebuilds the HTML and ZIP from main, replaces them on the existing release and names the commit in its notes. The tag
+  stays. An older version is refused.

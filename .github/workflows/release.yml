@@ -2,6 +2,8 @@ name: Release
 
 # Push a tag like v1.0 (or run this workflow by hand with a version) to
 # publish a GitHub Release with the portable single-file build attached.
+# Run by hand with the current version again to refresh that release's files
+# from main; its tag stays where it is.
 
 on:
   push:
@@ -9,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version tag to create, e.g. v1.1'
+        description: 'Version tag to create, e.g. v1.1 (the current version again: refresh its files)'
         required: true
 
 permissions:
@@ -23,6 +25,16 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v6
+      - name: New release or refresh
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # only the current version: main's build must not end up in an older release
+            CUR="v$(python3 -c "import json; print(json.load(open('app/package.json'))['version'])")"
+            if [ "$TAG" != "$CUR" ]; then
+              echo "::error::$TAG is already released and main is $CUR: only the current version can be refreshed."; exit 1
+            fi
+            echo "REFRESH=1" >> "$GITHUB_ENV"
+          fi
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -57,9 +69,18 @@ jobs:
               print(f"Unofficial: {f['label']}, commit {f['commit']} ({f['date']}), {len(f['targets'])} lights.")
           print(f"Lights: {sum(len(r['targets']) for r in d['releases'])} builds.\n")
           print("Hosted version: https://reforge.kotarak.net/")
+          if os.environ.get('REFRESH'):
+              import subprocess
+              c = subprocess.check_output(['git', 'log', '-1', '--format=%h (%cs)'], text=True).strip()
+              print(f"\nThe files were rebuilt from commit {c}, newer than this release's tag.")
           PY
       - name: Publish
         run: |
+          if [ -n "$REFRESH" ]; then
+            gh release upload "$TAG" "anduril-config-reforge-$TAG.html" "$ZIP" --clobber
+            gh release edit "$TAG" --notes-file notes.md
+            exit 0
+          fi
           if ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
             git tag "$TAG" && git push origin "$TAG"
           fi
