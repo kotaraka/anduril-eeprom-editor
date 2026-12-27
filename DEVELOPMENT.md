@@ -607,4 +607,4 @@ messages, no trailers.
   stays. An older version is refused.
 - The open section in the editor menu has a soft tan outline (#D9A878) around its cream highlight (2.2.13).
 - The release list in New from a release is drawn by the page (`.relsel`, `appearance: base-select`) where the browser
-  allows it, so the hovered release is dark gray with white text; elsewhere the browser's own list and highlight stay.
+  allows it, so the hovered release is gray (#767167) with white text; elsewhere the browser's own list and highlight stay.

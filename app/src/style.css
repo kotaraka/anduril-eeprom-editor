@@ -85,7 +85,7 @@ input[type=radio] { accent-color: var(--accent); }
 select.fwrel, option.fwrel { background: #FBDDBD; }
 option.nofw { background: #fff; }
 /* the release list, drawn by the page where the browser allows it (Chrome and Edge 135+), so the hovered release is the
-   same dark gray everywhere; other browsers keep their own list */
+   same gray everywhere; other browsers keep their own list */
 @supports (appearance: base-select) {
   .relsel, .relsel::picker(select) { appearance: base-select; }
   .relsel { align-items: center; }
@@ -94,7 +94,7 @@ option.nofw { background: #fff; }
   .relsel option { padding: 6px 12px; min-height: 0; }
   .relsel option::checkmark { display: none; }
   .relsel option:checked { font-weight: 600; }
-  .relsel option:hover, .relsel option:focus-visible { background: var(--ink2); color: #fff; outline: none; }
+  .relsel option:hover, .relsel option:focus-visible { background: #767167; color: #fff; outline: none; }
 }
 .fwswatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: #FBDDBD; border: 1px solid #DDB48A; vertical-align: -1px; }
 .lightrow.on { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
