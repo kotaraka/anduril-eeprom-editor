@@ -142,7 +142,7 @@ function carry(r: LightRead, from: Build, to: Build, fallback?: { build: Build; 
   let fresh: Record<string, Fresh> = {};
   if (src) {
     const sem = toSemantic(src.build, src.settings);
-    const conv = fromSemantic(to, sem, defaultSettings(to));
+    const conv = fromSemantic(to, sem, defaultSettings(to), src.build);
     settings = conv.settings;
     losses = conv.losses;
     fresh = freshSettings(src.build, to, sem, losses);
@@ -151,7 +151,7 @@ function carry(r: LightRead, from: Build, to: Build, fallback?: { build: Build; 
   const bike = settings.bike_flasher_brightness, bmax = bikeMax(to);
   if (typeof bike === 'number' && bike > bmax) {
     settings = { ...settings, bike_flasher_brightness: bmax };
-    losses = [...losses, { key: 'bike_flasher_brightness', message: `level ${bike} is above ${relShort(to.release)}'s highest, ${bmax}; set to ${bmax}` }];
+    losses = [...losses, { key: 'bike_flasher_brightness', message: `level ${bike} is above ${relShort(to.release)}'s highest, ${bmax}; set to ${bmax}`, kind: 'noted' }];
   }
   const problems = validate(to, settings);
   if (problems.length)

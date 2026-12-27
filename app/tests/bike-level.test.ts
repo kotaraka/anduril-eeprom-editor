@@ -33,7 +33,7 @@ describe('bike flasher level above 120', () => {
     expect(bikeMax(p.to)).toBe(120);
     expect(p.settings.bike_flasher_brightness).toBe(120);
     expect(p.settings.ramp_style).toBe(1);
-    expect(p.losses).toContainEqual({ key: 'bike_flasher_brightness', message: `level 130 is above ${p.to.release.ref}'s highest, 120; set to 120` });
+    expect(p.losses).toContainEqual({ key: 'bike_flasher_brightness', message: `level 130 is above ${p.to.release.ref}'s highest, 120; set to 120`, kind: 'noted' });
   });
 
   it('keeps a level of 120 or less as it is', () => {

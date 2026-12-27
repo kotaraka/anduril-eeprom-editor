@@ -407,12 +407,12 @@ export function planLightWrite(maps: MapFile, b: Build, s: Settings, r: LightRea
   if (t.target.layout !== b.target.layout || t.base !== b.base || meaningSignature(t) !== meaningSignature(b)) {
     // another layout, or the same bytes meaning other things (r2026-12-11 renumbered the aux colours):
     // carry the settings over by meaning; what doesn't fit stays as the light has it
-    const res = fromSemantic(t, toSemantic(b, s), now);
+    const res = fromSemantic(t, toSemantic(b, s), now, b);
     settings = res.settings;
     convertedFrom = b;
     // what stays as the light has it (opts.keep, e.g. its calibration) isn't lost on the way
     const keep = new Set(opts.keep ?? []);
-    lost = res.losses.filter((x) => !keep.has(x.key)).map((x) => x.message);
+    lost = res.losses.filter((x) => !keep.has(x.key)).map((x) => `${metaFor(x.key).label}: ${x.message}`);
   }
   // settings that stay as the light has them, e.g. its own calibration when the settings come from another light
   const kept: string[] = [];

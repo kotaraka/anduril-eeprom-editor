@@ -534,17 +534,31 @@ export function toSemantic(b: Build, s: Settings): Semantic {
   return out;
 }
 
-export interface Loss { key: string; message: string }
+/**
+ * Something that couldn't be carried over as it was, and what happens to it:
+ * 'default': the target's default is used for it
+ * 'gone': the target has no such setting, so it's dropped
+ * 'noted': something else, and the message says what
+ */
+export interface Loss { key: string; message: string; kind: 'default' | 'gone' | 'noted' }
 
-/** Encode a semantic profile for a build.  Unknown names fall back to defaults and are reported. */
-export function fromSemantic(b: Build, sem: Semantic, base: Settings): { settings: Settings; losses: Loss[] } {
+/**
+ * Encode a semantic profile for a build.  Unknown names fall back to defaults and are reported.
+ * `from` is the build the profile was made with, if known: only used to name its channels.
+ */
+export function fromSemantic(b: Build, sem: Semantic, base: Settings, from?: Build | null): { settings: Settings; losses: Loss[] } {
   const s: Settings = { ...base };
   const losses: Loss[] = [];
+  const lose = (key: string, message: string, kind: Loss['kind'] = 'default') => {
+    if (!losses.some((l) => l.key === key && l.message === message)) losses.push({ key, message, kind });
+  };
+  const fromCh = from ? channels(from) : [];
+  const chLabel = (n: unknown) => fromCh.find((c) => c.name === n)?.label ?? CHANNEL_LABELS[String(n)] ?? String(n).replace(/^CM_/, '');
   const ch = channels(b), sb = strobes(b), pats = auxPatterns(b), cols = auxColors(b);
   const a1 = aux1Patterns(b);
   const chIdx = (n: unknown, key: string, fallback: number) => {
     const i = ch.findIndex((c) => c.name === n);
-    if (i < 0) { losses.push({ key, message: `channel ${String(n)} not on this light` }); return fallback; }
+    if (i < 0) { lose(key, `${chLabel(n)} not on this light`); return fallback; }
     return i;
   };
   for (const f of b.fields) {
@@ -556,9 +570,14 @@ export function fromSemantic(b: Build, sem: Semantic, base: Settings): { setting
         s[k] = chIdx(v, k, base[k] as number); break;
       case 'channel_modes_enabled': {
         let m = 0;
+        const missing: string[] = [];
         for (const n of v as string[]) {
           const i = ch.findIndex((c) => c.name === n);
-          if (i >= 0) m |= 1 << i; else losses.push({ key: k, message: `channel ${n} not on this light` });
+          if (i >= 0) m |= 1 << i; else missing.push(chLabel(n));
+        }
+        if (missing.length) {
+          const what = `${missing.join(', ')} not on this light`;
+          if (m) lose(k, `${what}; the rest are kept`, 'noted'); else lose(k, what);
         }
         s[k] = m || (base[k] as number); break;
       }
@@ -572,7 +591,7 @@ export function fromSemantic(b: Build, sem: Semantic, base: Settings): { setting
       }
       case 'strobe_type': {
         const i = sb.findIndex((x) => x.name === v);
-        if (i >= 0) s[k] = i; else losses.push({ key: k, message: `${String(v)} not on this light` });
+        if (i >= 0) s[k] = i; else lose(k, `${STROBE_LABELS[String(v)] ?? String(v)} not on this light`);
         break;
       }
       case 'strobe_channels': {
@@ -588,8 +607,8 @@ export function fromSemantic(b: Build, sem: Semantic, base: Settings): { setting
         const cur = auxrgbSplit(base[k] as number);
         const p = pats.find((x) => x.name === o.pattern);
         const c = cols.find((x) => x.name === o.color);
-        if (!p) losses.push({ key: k, message: `pattern ${PATTERN_LABELS[o.pattern] ?? o.pattern} not available` });
-        if (!c) losses.push({ key: k, message: `color ${COLOR_LABELS[o.color] ?? o.color} not available` });
+        if (!p) lose(k, `pattern ${PATTERN_LABELS[o.pattern] ?? o.pattern} not available`);
+        if (!c) lose(k, `color ${COLOR_LABELS[o.color] ?? o.color} not available`);
         s[k] = auxrgbJoin(p?.value ?? cur.pattern, c?.value ?? cur.color);
         break;
       }
@@ -598,7 +617,7 @@ export function fromSemantic(b: Build, sem: Semantic, base: Settings): { setting
         const cur = aux1Split(f.raw, base[k] as number);
         const off = a1.findIndex((x) => x.name === o.off);
         const lk = a1.findIndex((x) => x.name === o.lockout);
-        if (off < 0 || lk < 0) losses.push({ key: k, message: 'button LED pattern not available' });
+        if (off < 0 || lk < 0) lose(k, 'button LED pattern not available');
         s[k] = aux1Join(f.raw, off < 0 ? cur.off : off, lk < 0 ? cur.lockout : lk);
         break;
       }
@@ -609,13 +628,13 @@ export function fromSemantic(b: Build, sem: Semantic, base: Settings): { setting
         let raw = Math.round(volts / vc.step) + vc.center;
         if (raw < vc.min || raw > vc.max) {
           // beyond this release's range: back to no correction, to be set again on the light
-          losses.push({ key: k, message: `voltage correction ${fmt(volts)} is outside this release's range `
-            + `(${fmt((vc.min - vc.center) * vc.step)} to ${fmt((vc.max - vc.center) * vc.step)}); reset to ±0.00 V` });
+          lose(k, `${fmt(volts)} is outside this release's range `
+            + `(${fmt((vc.min - vc.center) * vc.step)} to ${fmt((vc.max - vc.center) * vc.step)}); reset to ±0.00 V`, 'noted');
           raw = vc.center;
         } else {
           const got = Math.round((raw - vc.center) * vc.step * 100) / 100;
           if (Math.abs(got - volts) > 0.004) {
-            losses.push({ key: k, message: `voltage correction ${fmt(volts)} rounded to ${fmt(got)} (this release steps by ${vc.step.toFixed(2)} V)` });
+            lose(k, `${fmt(volts)} rounded to ${fmt(got)} (this release steps by ${vc.step.toFixed(2)} V)`, 'noted');
           }
         }
         s[k] = raw; break;
@@ -625,7 +644,7 @@ export function fromSemantic(b: Build, sem: Semantic, base: Settings): { setting
         s[k] = (v as (number | { strobe: string })[]).map((x, i) => {
           if (typeof x === 'number') return Math.min(x, rs);
           const j = sb.findIndex((q) => q.name === x.strobe);
-          if (j < 0) { losses.push({ key: k, message: `strobe ${x.strobe} not available` }); return (base[k] as number[])[i]; }
+          if (j < 0) { lose(k, `${STROBE_LABELS[x.strobe] ?? x.strobe} not available`); return (base[k] as number[])[i]; }
           return rs + 1 + j;
         });
         break;
@@ -640,9 +659,9 @@ export function fromSemantic(b: Build, sem: Semantic, base: Settings): { setting
   }
   for (const k of Object.keys(sem))
     if (k !== 'aux1_mode' && !b.byKey.has(k))
-      losses.push({ key: k, message: 'setting does not exist in this build' });
+      lose(k, 'setting does not exist in this build', 'gone');
   if (sem.aux1_mode !== undefined && !b.byKey.has('aux1_mode') && !b.fields.some((f) => f.raw === 'indicator_led_mode'))
-    losses.push({ key: 'aux1_mode', message: 'setting does not exist in this build' });
+    lose('aux1_mode', 'setting does not exist in this build', 'gone');
   return { settings: s, losses };
 }
 
@@ -731,8 +750,10 @@ export function freshSettings(from: Build | null, to: Build, sem: Semantic, loss
   for (const f of to.fields) {
     const sk = f.key === 'indicator_led_mode' ? 'aux1_mode' : f.key;
     if (sem[sk] === undefined) out[f.key] = { kind: 'new', note: from ? `New in ${rel}. Set to the default.` : 'Not in the profile. Set to the default.' };
-    else if (losses.some((l) => l.key === f.key))
-      out[f.key] = { kind: 'lost', note: losses.filter((l) => l.key === f.key).map((l) => l.message).join('; ') + '. Default used.' };
+    else if (losses.some((l) => l.key === f.key)) {
+      const ls = losses.filter((l) => l.key === f.key);
+      out[f.key] = { kind: 'lost', note: ls.map((l) => l.message).join('; ') + (ls.some((l) => l.kind === 'default') ? '. Default used.' : '.') };
+    }
   }
   if (!from) return out;
   const names = (xs: { name: string; label: string }[]) => new Map(xs.map((x) => [x.name, x.label]));

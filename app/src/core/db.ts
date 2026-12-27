@@ -192,7 +192,7 @@ export function entryIn(maps: MapFile, e: DbLight, to: Build): { settings: Setti
   // entries stored before it); the stored meaning is for when that map is gone
   const sem = (from ? toSemantic(from, { ...defaultSettings(from), ...e.settings }) : null) ?? e.meaning ?? null;
   if (!sem) return null;
-  const res = fromSemantic(to, sem, defaultSettings(to));
+  const res = fromSemantic(to, sem, defaultSettings(to), from);
   const fresh = freshSettings(from, to, sem, res.losses);
   if (!from) for (const k of Object.keys(fresh))
     if (fresh[k].kind === 'new') fresh[k] = { kind: 'new', note: 'Not in the stored settings. Set to the default.' };

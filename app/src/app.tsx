@@ -1682,7 +1682,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
             {cur.loNote && <p class="dim small">Loneoceans firmware is not offered: {cur.loNote}</p>}
             {(() => {
               // settings the target release doesn't have at all (a downgrade, or another light's release) are dropped
-              const gone = plan.losses.filter((l) => l.message === 'setting does not exist in this build');
+              const gone = plan.losses.filter((l) => l.kind === 'gone');
               const rest = plan.losses.filter((l) => !gone.includes(l));
               const name = (k: string) => metaFor(k)?.label ?? k;
               return <>
@@ -3063,7 +3063,7 @@ function SwitchDialog(p: { maps: MapFile; doc: Doc; initialRef?: string | null; 
   const conv = useMemo(() => {
     if (!to) return null;
     const sem = toSemantic(from, p.doc.settings);
-    const r = fromSemantic(to, sem, defaultSettings(to));
+    const r = fromSemantic(to, sem, defaultSettings(to), from);
     const fresh = freshSettings(from, to, sem, r.losses);
     const rows: { key: string; before: Value; after: Value }[] = [];
     for (const f of to.fields) {
@@ -3143,17 +3143,23 @@ function Legend(p: { changed: boolean; kinds: Set<string> }) {
     <div class="legend" aria-label="Legend">
       {p.changed && <span><span class="dotc" /> Changed from default</span>}
       {p.kinds.has('new') && <span><span class="dotn" /> New in this release, set to default</span>}
-      {p.kinds.has('lost') && <span><span class="dotl" /> Couldn't be carried over, set to default</span>}
+      {p.kinds.has('lost') && <span><span class="dotl" /> Couldn't be carried over as it was</span>}
       {p.kinds.has('options') && <span><span class="doto" /> Kept your value, new choices available</span>}
     </div>
   );
 }
 
 function Losses({ losses }: { losses: Loss[] }) {
+  const of = (kind: Loss['kind']) => losses.filter((l) => l.kind === kind);
+  const list = (ls: Loss[]) => <ul>{ls.map((l) => <li key={l.key + l.message}>{metaFor(l.key).label}: {l.message}</li>)}</ul>;
+  const def = of('default'), noted = of('noted'), gone = of('gone');
   return (
     <div class="lossbox">
-      <b>Not carried over ({losses.length})</b>
-      <ul>{losses.map((l, i) => <li key={i}>{metaFor(l.key).label}: {l.message}. The target's default is used.</li>)}</ul>
+      <b>Not carried over ({new Set(losses.map((l) => l.key)).size})</b>
+      {def.length > 0 && <div><p>The target's default is used for these:</p>{list(def)}</div>}
+      {noted.length > 0 && <div><p>Carried over with a change:</p>{list(noted)}</div>}
+      {gone.length > 0 && <div><p>The target doesn't have these settings, so they are dropped:</p>
+        <ul>{gone.map((l) => <li key={l.key}>{metaFor(l.key).label}</li>)}</ul></div>}
     </div>
   );
 }
