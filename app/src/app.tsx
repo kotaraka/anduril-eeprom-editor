@@ -921,7 +921,7 @@ function NewDoc(p: { maps: MapFile; onCancel: () => void; onCreate: (b: Build) =
         <p class="dim">All settings start at the chosen build's defaults.</p>
         <label class="stack">
           <span class="sub">1. Official ToyKeeper Anduril release</span>
-          <select value={ref} class={flashable.has(ref) ? 'fwrel' : undefined} onChange={(e) => setRef((e.target as HTMLSelectElement).value)}>
+          <select value={ref} class={'relsel' + (flashable.has(ref) ? ' fwrel' : '')} onChange={(e) => setRef((e.target as HTMLSelectElement).value)}>
             {p.maps.releases.map((r) => <option key={r.ref} value={r.ref} class={flashable.has(r.ref) ? 'fwrel' : 'nofw'}>{relLabel(r)}</option>)}
           </select>
           {flashable.size > 0 && <span class="dim small"><span class="fwswatch" /> Automatic Firmware Update can also
