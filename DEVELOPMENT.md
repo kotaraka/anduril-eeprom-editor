@@ -609,6 +609,6 @@ messages, no trailers.
 - The release list in New from a release is drawn by the page (`.relsel`, `appearance: base-select`) where the browser
   allows it, so the hovered release is gray (#767167) with white text; elsewhere the browser's own list and highlight stay.
 - Selected channel modes (`.chip.on`) use the same gray as the release list hover (#767167).
-- Show / Edit DB marks the lights added or changed since the last save with the selected light's line (`unsavedLights`,
+- Show / Edit DB marks the lights added or changed since the last save with a 2 px bracket on the left edge (`unsavedLights`,
   against `DbState.known`: the file's content as opened or last saved). Bottom left, in small text: "N items deleted.
   Database not saved!", or "Database not saved" when nothing was deleted; no message once saved.

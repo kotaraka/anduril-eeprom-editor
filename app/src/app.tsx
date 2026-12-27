@@ -812,7 +812,7 @@ function DbList(p: { maps: MapFile; db: DbState; onClose: () => void;
   return (
     <Modal title={`Database ${p.db.name}`} onClose={p.onClose}>
       <p class="dim small dbintro">{count} light{count === 1 ? '' : 's'}, numbered in the order they were added. Click a name to rename it.
-        {unsaved.size ? ' Those with a line in front were added or changed since the last save.' : ''}</p>
+        {unsaved.size ? ' Those with a bracket in front were added or changed since the last save.' : ''}</p>
       {count > 1 && (
         <div class="dbtools">
           <input type="search" class="dbsearch" placeholder="Search name, model, release, serial" value={q}
