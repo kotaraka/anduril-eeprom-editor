@@ -16,7 +16,7 @@ downgrades), `v2.2.0` (Automatic Firmware Update to any ToyKeeper release since 
 the network first), `v2.2.2` (Back in the lower right corner on the widget screens), `v2.2.3` (Flash as 0281/0282,
 0283/0284; Update to follows the light's model), `v2.2.4` (ranges that follow the firmware), `v2.2.5` (strobe speed
 checked before updates), `v2.2.6` (adapter box in the widget), `v2.2.7` (one adapter at a
-time, Not selected, adapter keys only choose), `v2.2.8` (Automatic Firmware Update card text), `v2.2.9` (added Easter Egg for flashing custom firmware), `v2.2.10` (updated Easter Egg for flashing custom firmware), `v2.2.11` (updated Easter Egg for flashing custom firmware), `v2.2.12` (Lume N1 model change).
+time, Not selected, adapter keys only choose), `v2.2.8` (Automatic Firmware Update card text), `v2.2.9` (added Easter Egg for flashing custom firmware), `v2.2.10` (updated Easter Egg for flashing custom firmware), `v2.2.11` (updated Easter Egg for flashing custom firmware), `v2.2.12` (Lume N1 model change), `v2.2.13` (new list colors, outline on the open editor section).
 1.x is the line without the database.
 
 ## Status (2026-12-12)
@@ -605,3 +605,4 @@ messages, no trailers.
 - Refreshing a release's files without a new version: run the Release workflow by hand with the current version. It
   rebuilds the HTML and ZIP from main, replaces them on the existing release and names the commit in its notes. The tag
   stays. An older version is refused.
+- The open section in the editor menu has a soft tan outline (#D9A878) around its cream highlight (2.2.13).
