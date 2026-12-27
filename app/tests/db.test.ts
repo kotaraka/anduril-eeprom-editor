@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, type Build, type MapFile } from '../src/core/maps';
 import { auxColors, auxPatterns } from '../src/core/catalog';
 import { DbError, dbFileName, dbText, isConfig, newConfigId, serialText, diffFromEntry, entryBuild, entryElsewhere, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
-  nextManualName, parseDb, putLight, removeLight, renameLight, searchLights } from '../src/core/db';
+  nextManualName, parseDb, putLight, removeLight, renameLight, searchLights, unsavedLights, deletedLights } from '../src/core/db';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
 const a = findBuild(maps, 'r2026-10-26', '0282')!;
@@ -173,5 +173,37 @@ describe('configurations kept under a tag', () => {
     expect(lightLabel(e)).toBe('Summer EDC');
     expect(manualLights(db, '0282').map((l) => l.nickname)).toEqual(['ISP one']);   // not in "this is…"
     expect(searchLights(db.lights, 'summer').map((l) => l.serial)).toEqual([id]);
+  });
+});
+
+describe('lights added or changed since the last save', () => {
+  const s = defaultSettings(z);
+  const saved = putLight(putLight(newDb(), entryFor(z, s, 'AA01', 'One')), entryFor(z, s, 'AA02'));
+  const ids = (db: typeof saved, was?: typeof saved) => [...unsavedLights(db, was)];
+
+  it('marks nothing right after a save, also when read back from the file', () => {
+    expect(ids(saved, saved)).toEqual([]);
+    expect(ids(parseDb(dbText(saved)), saved)).toEqual([]);
+  });
+  it('marks an added, a renamed and an updated light, and only those', () => {
+    expect(ids(putLight(saved, entryFor(z, s, 'AA03')), saved)).toEqual(['AA03']);
+    expect(ids(renameLight(saved, 'AA02', 'Two'), saved)).toEqual(['AA02']);
+    expect(ids(putLight(saved, entryFor(z, { ...s, ramp_style: s.ramp_style ? 0 : 1 }, 'AA01', 'One')), saved)).toEqual(['AA01']);
+  });
+  it('unmarks a light renamed back, and none for a deleted one', () => {
+    expect(ids(renameLight(renameLight(saved, 'AA01', 'X'), 'AA01', 'One'), saved)).toEqual([]);
+    expect(ids(removeLight(saved, 'AA01'), saved)).toEqual([]);
+    expect(deletedLights(removeLight(saved, 'AA01'), saved)).toBe(1);
+    expect(deletedLights(saved, saved)).toBe(0);
+    // deleted and stored again: not deleted, but changed only if it differs
+    expect(deletedLights(putLight(removeLight(saved, 'AA01'), entryFor(z, s, 'AA01', 'One')), saved)).toBe(0);
+    expect(deletedLights(newDb())).toBe(0);
+  });
+  it('marks every light of a database never saved', () => {
+    expect(ids(saved)).toEqual(['AA01', 'AA02']);
+  });
+  it('leaving the name as it was is no change', () => {
+    expect(renameLight(saved, 'AA01', 'One ')).toBe(saved);
+    expect(renameLight(saved, 'AA02', '')).toBe(saved);
   });
 });

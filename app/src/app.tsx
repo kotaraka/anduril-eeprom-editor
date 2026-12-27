@@ -18,7 +18,7 @@ import {
 
 import { DB_EXT, DbError, dbFileName, dbText, diffFromEntry, entryElsewhere, entryFor, entryHome, entryIn, findLight, isConfig, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
   newConfigId, nextManualName, parseDb, putLight, removeLight, renameLight, searchLights, serialText,
-  type DbLight, type LightDb } from './core/db';
+  deletedLights, unsavedLights, type DbLight, type LightDb } from './core/db';
 import { askFilePermission, canRemember, filePermission, forgetFile, rememberFile, rememberedFile, type RememberedFile } from './core/handle-store';
 import { FieldEditor, RampGroup } from './fields';
 import { HowTip, setUiCommands, uiCommandsOn } from './howtip';
@@ -338,7 +338,7 @@ export function App() {
         await rememberFile(h); setRemembered(null);
       } else {
         download(cur.name, text, 'application/json');
-        setDb((d) => d && { ...d, dirty: d.data !== cur.data, origin: 'file' });
+        setDb((d) => d && { ...d, dirty: d.data !== cur.data, origin: 'file', known: cur.data });
       }
       setDbMsg('');
     } catch (e) {
@@ -807,10 +807,12 @@ function DbList(p: { maps: MapFile; db: DbState; onClose: () => void;
     if (confirm(`Delete ${isConfig(l.serial) ? 'configuration' : 'light'} ${n}, ${lightLabel(l)}, from the database?\n\nIts stored settings are lost once you save the database.`)) p.onDelete(l.serial);
   };
   const count = p.db.data.lights.length;
+  const unsaved = useMemo(() => p.db.dirty ? unsavedLights(p.db.data, p.db.known) : new Set<string>(), [p.db]);
+  const deleted = p.db.dirty ? deletedLights(p.db.data, p.db.known) : 0;
   return (
     <Modal title={`Database ${p.db.name}`} onClose={p.onClose}>
       <p class="dim small dbintro">{count} light{count === 1 ? '' : 's'}, numbered in the order they were added. Click a name to rename it.
-        {p.db.dirty ? ' Some changes are not saved to the file yet.' : ''}</p>
+        {unsaved.size ? ' Those with a line in front were added or changed since the last save.' : ''}</p>
       {count > 1 && (
         <div class="dbtools">
           <input type="search" class="dbsearch" placeholder="Search name, model, release, serial" value={q}
@@ -828,7 +830,8 @@ function DbList(p: { maps: MapFile; db: DbState; onClose: () => void;
       {count
         ? <div class="dblist">
             {rows.slice(0, drawn).map(({ l, n }) => (
-              <div key={l.serial} class="dbrow">
+              <div key={l.serial} class={'dbrow' + (unsaved.has(l.serial) ? ' unsavedrow' : '')}
+                title={unsaved.has(l.serial) ? 'Added or changed since the last save' : undefined}>
                 <span class="dbnum mono">{n}</span>
                 <span class="dbname">
                   {editing === l.serial
@@ -855,7 +858,8 @@ function DbList(p: { maps: MapFile; db: DbState; onClose: () => void;
             )}
           </div>
         : <p class="dim">No lights yet. Read a light with Read from light and keep <b>Save in database</b> checked.</p>}
-      <div class="actions"><button class="btn primary" onClick={p.onClose}>Close</button></div>
+      <div class="actions">{p.db.dirty && <span class="dbunsaved" role="status">{deleted
+        ? `${deleted} item${deleted === 1 ? '' : 's'} deleted. Database not saved!` : 'Database not saved'}</span>}<button class="btn primary" onClick={p.onClose}>Close</button></div>
     </Modal>
   );
 }

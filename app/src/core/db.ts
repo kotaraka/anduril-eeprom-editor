@@ -67,9 +67,26 @@ export function renameLight(db: LightDb, serial: string, nickname: string): Ligh
   const e = findLight(db, serial);
   if (!e) return db;
   const nick = nickname.trim();
+  if (nick === (e.nickname ?? '')) return db;   // the name box opened and left as it was: no change
   const { nickname: _old, ...rest } = e;
   return putLight(db, nick ? { ...rest, nickname: nick } : rest);
 }
+
+const canon = (l: DbLight) => JSON.stringify(l, (_k, v) => v && typeof v === 'object' && !Array.isArray(v)
+  ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v);
+
+/** The serials of the lights in `db` added or changed since it was `saved` (undefined: never saved, so all of them). */
+export function unsavedLights(db: LightDb, saved?: LightDb): Set<string> {
+  const same = new Set(saved?.lights);   // entries are replaced, never edited, so an untouched one is the same object
+  return new Set(db.lights.filter((l) => {
+    if (same.has(l)) return false;
+    const was = saved && findLight(saved, l.serial);
+    return !was || canon(was) !== canon(l);
+  }).map((l) => l.serial));
+}
+
+/** How many lights of the `saved` database are no longer in `db`. */
+export const deletedLights = (db: LightDb, saved?: LightDb): number => saved ? saved.lights.filter((l) => !findLight(db, l.serial)).length : 0;
 
 /** A database entry for light `serial` holding settings `s` of build `b`. */
 export function entryFor(b: Build, s: Settings, serial: string, nickname?: string): DbLight {
