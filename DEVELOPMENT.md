@@ -608,3 +608,4 @@ messages, no trailers.
 - The open section in the editor menu has a soft tan outline (#D9A878) around its cream highlight (2.2.13).
 - The release list in New from a release is drawn by the page (`.relsel`, `appearance: base-select`) where the browser
   allows it, so the hovered release is gray (#767167) with white text; elsewhere the browser's own list and highlight stay.
+- Selected channel modes (`.chip.on`) use the same gray as the release list hover (#767167).
