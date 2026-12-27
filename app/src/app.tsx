@@ -1128,7 +1128,8 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
       <div class="dialog wide">
         <h1>Read from light</h1>
         <p class="mobilenote">{PHONE ? 'On Android, use Chrome with a CH340-based UPDI adapter (USB ID 1A86:7523) on a USB OTG cable.' : 'Chrome for Android is supported.'}</p>
-        <p class="dim">Connect the light with a UPDI programmer (Web Serial) or a USBasp programmer (WebUSB), then press <b>Read light</b>. The adapter buttons in the widget panel only choose the adapter.
+        <p class="dim">Connect the light with a UPDI programmer (Web Serial) or a USBasp programmer (WebUSB), then press <b>Read light</b>. The programmer interface buttons in the widget panel only select the interface type to use.
+          SerialUPDI is normally automatically selected when plugged in, USBasp has to be selected manually with the button.<br />
           The flasher widget reads the light and makes a full backup; nothing is written.
           The model and build date the light reports pick the map.</p>
         <p class="dim firstuse">When using the feature for the first time in a session, use the buttons inside the widget first, to select device and port.</p>
