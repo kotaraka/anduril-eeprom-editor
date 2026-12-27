@@ -24,9 +24,9 @@ export interface FieldProps {
 const same = (a: Value, b: Value) => JSON.stringify(a) === JSON.stringify(b);
 
 function Num(p: { value: number; min: number; max: number; onInput: (v: number) => void;
-  label: string; changed?: boolean; disabled?: boolean; width?: number }) {
+  label: string; changed?: boolean; disabled?: boolean; width?: number; cls?: string }) {
   return (
-    <input type="number" class={'num' + (p.changed ? ' changed' : '')} value={p.value}
+    <input type="number" class={'num' + (p.changed ? ' changed' : '') + (p.cls ? ' ' + p.cls : '')} value={p.value}
       min={p.min} max={p.max} aria-label={p.label} disabled={p.disabled}
       style={p.width ? { width: p.width + 'px' } : undefined}
       onInput={(e) => {
@@ -490,7 +490,8 @@ export function RampGroup(p: { build: Build; idx: number; all: Settings; def: Se
       </HowTip>
       <HowTip text={rampHowTo(p.idx, 'ceiling', p.build)}>
       <label class="stack"><span class="sub">Ceiling <span class="dim">({dget('ramp_ceils')})</span></span>
-        <Num value={get('ramp_ceils')} min={1} max={rs} label={`${label} ceiling`}
+        {/* a ceiling at the top of the ramp is turbo: it stands out */}
+        <Num value={get('ramp_ceils')} min={1} max={rs} label={`${label} ceiling`} cls={get('ramp_ceils') === rs ? 'atturbo' : undefined}
           changed={get('ramp_ceils') !== dget('ramp_ceils')} onInput={(n) => put('ramp_ceils', n)} /></label>
       </HowTip>
       <HowTip text={rampHowTo(p.idx, 'steps', p.build)}>

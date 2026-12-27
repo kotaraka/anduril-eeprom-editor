@@ -612,3 +612,9 @@ messages, no trailers.
 - Show / Edit DB marks the lights added or changed since the last save with a 2 px bracket on the left edge (`unsavedLights`,
   against `DbState.known`: the file's content as opened or last saved). Bottom left, in small text: "N items deleted.
   Database not saved!", or "Database not saved" when nothing was deleted; no message once saved.
+- Settings that can't be carried over (`Loss.kind` in `core/catalog.ts`): 'default' (the target's default is used), 'noted'
+  (kept with a change, the message says what) or 'gone' (the target has no such setting, dropped). The Switch dialog lists
+  them by kind, with one sentence per group; "Default used" beside a setting in the editor only for 'default'. One line per
+  setting, channels and strobes by their labels.
+- Aux LEDs tab order (`TAB_ORDER.aux`): off, lockout, (button LED), Aux LOW from level, Aux HIGH from level, while on, the rest.
+- A ramp ceiling at the light's turbo level (`rampSize`, 150 on nearly all) is shown in bold brown (`.num.atturbo`).
