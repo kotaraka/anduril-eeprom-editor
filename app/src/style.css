@@ -412,8 +412,9 @@ input.changed:not(:disabled) { background: #FFFAF3; }
 .unsaved { color: #9A4A06; font-weight: 600; }
 .dblist { display: flex; flex-direction: column; gap: 4px; max-height: 60vh; overflow: auto; margin: 8px 0; }
 .dbrow { display: grid; grid-template-columns: 2.5em 1fr auto auto 2em; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; background: #FBFAF7; }
-/* added or changed since the last save: the selected light's line, as in New from a release */
-.dbrow.unsavedrow { box-shadow: inset 3px 0 0 var(--accent); border-radius: 0 8px 8px 0; }
+/* added or changed since the last save: the selected light's line, between the rounded corners */
+.dbrow.unsavedrow { position: relative; }
+.dbrow.unsavedrow::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; background: var(--accent); }
 .dbunsaved { margin-right: auto; align-self: center; color: var(--accent); font-size: 12.5px; font-weight: 600; }
 .dbnum { color: #9A4A06; font-weight: 700; text-align: right; }
 .dbinfo { text-align: right; }
