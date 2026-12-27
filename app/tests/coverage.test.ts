@@ -58,6 +58,15 @@ describe(`coverage across ${maps.releases.length} releases, ${builds.length} bui
     }
   });
 
+  it('aux tab: off and lockout first, then the low and high levels, then while on', () => {
+    const order = ['auxrgb_off_mode', 'auxrgb_lockout_mode', 'aux1_mode', 'indicator_led_mode',
+      'aux_low_ramp_level', 'aux_high_ramp_level', 'aux_while_on'];
+    for (const b of builds) {
+      const r = tabRows(b, 'aux'), first = order.filter((k) => b.byKey.has(k));
+      expect(r.slice(0, first.length)).toEqual(first);
+    }
+  });
+
   it('array fields have the shape their editor expects', () => {
     const bad: string[] = [];
     for (const b of builds)

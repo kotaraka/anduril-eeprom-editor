@@ -317,9 +317,9 @@ export const FIELDS: FieldMeta[] = [
   { key: 'aux1_mode', tab: 'aux', label: 'Button LED', kind: 'aux1' },
   { key: 'indicator_led_mode', tab: 'aux', label: 'Button LED', kind: 'aux1' },
   { key: 'aux_while_on', tab: 'aux', label: 'Aux while on', kind: 'auxwhileon' },
-  { key: 'aux_low_ramp_level', tab: 'aux', label: 'Aux low from level', kind: 'never',
+  { key: 'aux_low_ramp_level', tab: 'aux', label: 'Aux LOW from level', kind: 'never',
     help: 'At or above this ramp level the aux shows low while on' },
-  { key: 'aux_high_ramp_level', tab: 'aux', label: 'Aux high from level', kind: 'never',
+  { key: 'aux_high_ramp_level', tab: 'aux', label: 'Aux HIGH from level', kind: 'never',
     help: 'At or above this ramp level the aux shows high while on' },
   { key: 'aw2016_level_lo', tab: 'aux', label: 'Aux low brightness', kind: 'aw2016' },
   { key: 'aw2016_level_hi', tab: 'aux', label: 'Aux high brightness', kind: 'aw2016' },
@@ -790,6 +790,8 @@ const TAB_ORDER: Partial<Record<TabId, string[]>> = {
          'ramp_style', 'ramp.smooth', 'ramp.stepped', 'ramp_2c_style',
          'dont_ramp_after_moon', 'smooth_steps_style', 'manual_memory',
          'manual_memory_timer', 'jump_start_level'],
+  aux: ['auxrgb_off_mode', 'auxrgb_lockout_mode', 'aux1_mode', 'indicator_led_mode',
+        'aux_low_ramp_level', 'aux_high_ramp_level', 'aux_while_on'],
 };
 
 /** Rows shown at the bottom of a tab, in this order, after all others. */
