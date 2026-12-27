@@ -1128,11 +1128,10 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
       <div class="dialog wide">
         <h1>Read from light</h1>
         <p class="mobilenote">{PHONE ? 'On Android, use Chrome with a CH340-based UPDI adapter (USB ID 1A86:7523) on a USB OTG cable.' : 'Chrome for Android is supported.'}</p>
-        <p class="dim">Connect the light with a UPDI programmer (Web Serial) or a USBasp programmer (WebUSB), then press <b>Read light</b>. The programmer interface buttons in the widget panel only select the interface type to use.
-          SerialUPDI is normally automatically selected when plugged in, USBasp has to be selected manually with the button.<br />
+        <p class="dim">Connect the light with a UPDI programmer (Web Serial) or a USBasp programmer (WebUSB), then press <b>Read light</b>.<br />
           The flasher widget reads the light and makes a full backup; nothing is written.
           The model and build date the light reports pick the map.</p>
-        <p class="dim firstuse">When using the feature for the first time in a session, use the buttons inside the widget first, to select device and port.</p>
+        <FirstUse interfaces />
         {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge (Firefox: UPDI only).</div>}
         <div ref={box} class="lightbox">{!ready && !err && <span class="dim small">Loading the flasher widget…</span>}</div>
         {err && <p class="error">{err}</p>}
@@ -1614,7 +1613,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
           defaults. A light that runs Loneoceans firmware can instead stay on Loneoceans: his newest published firmware for it,
           which Reforge keeps a copy of. The flasher then asks once: press its <b>flash</b> key, and it flashes the firmware, writes the settings and checks
           both. Then connect the next light and press <b>Update this light</b> again.</p>
-        <p class="dim firstuse">When using the feature for the first time in a session, use the buttons inside the widget first, to select device and port.</p>
+        <FirstUse interfaces />
         {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge.</div>}
         {fwErr && <p class="error">{fwErr}</p>}
         <div ref={box} class="lightbox">{!ready && !loadErr && <span class="dim small">Loading the flasher widget…</span>}</div>
@@ -1911,7 +1910,7 @@ function DbWrite(p: { maps: MapFile; db: LightDb; onClose: () => void; onOpen: (
         <p class="mobilenote">{PHONE ? 'On Android, use Chrome with a CH340-based UPDI adapter (USB ID 1A86:7523) on a USB OTG cable.' : 'Chrome for Android is supported.'}</p>
         <p class="dim">Connect the light, then press <b>Read and update</b>. The light is read, found in the database by its serial number
           (for a light without one, you choose which stored light it is), and its stored settings are carried over to the firmware it runs now. The widget lists every change and waits for you to press <b>write</b> in its panel.</p>
-        <p class="dim firstuse">When using the feature for the first time in a session, use the buttons inside the widget first, to select device and port.</p>
+        <FirstUse />
         {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge (Firefox: UPDI only).</div>}
         <div ref={box} class="lightbox">{!ready && !loadErr && <span class="dim small">Loading the flasher widget…</span>}</div>
         {(loadErr || err) && <p class="error">{loadErr || err}</p>}
@@ -2061,7 +2060,7 @@ function CustomFlash(p: { maps: MapFile; db: LightDb | null; onClose: () => void
         <p class="dim">This feature can be used to flash a custom firmware based on a local hex file. The light's settings are
           not carried over: it starts on the new firmware's default settings.</p>
         <p class="danger"><b>WARNING!</b> Anything done with this feature is at your own risk!</p>
-        <p class="dim firstuse">When using the feature for the first time in a session, use the buttons inside the widget first, to select device and port.</p>
+        <FirstUse />
         {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge.</div>}
         <div ref={box} class="lightbox">{!ready && !loadErr && <span class="dim small">Loading the flasher widget…</span>}</div>
         <div class="inline gap wrap fwactions">
@@ -2214,7 +2213,7 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
         The flasher widget reads the light first and keeps a backup. The editor then makes the image for the exact firmware
         the light runs (carrying the settings over by meaning if it runs another release), the widget lists every change
         and waits for you to press <b>write</b> in its panel. Afterwards it reads the settings back to verify them.</p>
-        <p class="dim firstuse">When using the feature for the first time in a session, use the buttons inside the widget first, to select device and port.</p>
+        <FirstUse interfaces />
       {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge (Firefox: UPDI only).</div>}
       {manualDoc && (
         <label class="inline gap small ispsame"><input type="checkbox" checked={ispSame} onChange={(e) => setIspSame((e.target as HTMLInputElement).checked)} />
@@ -3035,6 +3034,15 @@ function ExportDialog(p: { doc: Doc; onClose: () => void }) {
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** What to do with the widget's own buttons; `interfaces`: also what they are for. */
+function FirstUse(p: { interfaces?: boolean }) {
+  return (
+    <p class="dim firstuse">When using the feature for the first time in a session, use the buttons inside the widget first, to select device and port.
+      {p.interfaces && <><br />The programmer interface buttons in the widget panel only select the interface type to use. SerialUPDI is normally
+        automatically selected when plugged in, USBasp has to be selected manually with the button.</>}</p>
   );
 }
 
