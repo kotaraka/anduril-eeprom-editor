@@ -1182,7 +1182,7 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
           </div>
         )}
         <div class="actions">
-          <button class={'btn' + (r ? '' : ' primary')} disabled={!ready || busy} onClick={() => read()}>
+          <button class={'btn' + (r ? '' : ' primary savegood')} disabled={!ready || busy} onClick={() => read()}>
             {busy ? 'Reading…' : r ? 'Read again' : 'Read light'}</button>
           {r && id && <button class="btn" disabled={busy} onClick={newRead}
             title="Keep this light in the database as shown above, then read the next light">New Read</button>}
@@ -1767,7 +1767,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
             </label>);
         })()}
         <div class="inline gap wrap fwactions">
-          <button class="btn primary" disabled={!fw || !ready || busy || step === 'review' || step === 'failed' || step === 'finish' || step === 'defaults'} onClick={update}>
+          <button class="btn primary savegood" disabled={!fw || !ready || busy || step === 'review' || step === 'failed' || step === 'finish' || step === 'defaults'} onClick={update}>
             {step === 'reading' ? 'Reading…' : step === 'flashing' ? 'Flashing…' : 'Update this light'}</button>
           <label class="check small"><input type="checkbox" checked={addDb && !!p.db} disabled={!p.db} onChange={(e) => setAddDb((e.target as HTMLInputElement).checked)} />
             {p.db ? `Keep each updated light in the database (${p.dbName ?? 'open database'})` : 'Open a database on the start page to keep updated lights in it'}</label>
