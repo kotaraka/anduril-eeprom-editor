@@ -516,4 +516,5 @@ table.hex td.cust.chg { background: var(--accent-bg); }
 .aboutgem { position: absolute; right: 18px; bottom: 28px; padding: 0 2px; border: 0; background: none; cursor: pointer;
   font-size: 11px; line-height: 1; color: #CFC9C0; }
 .aboutgem:hover, .aboutgem:focus-visible { color: var(--ink2); }
+@media (pointer: coarse) { .aboutgem::after { content: ''; position: absolute; inset: -20px -14px -16px -20px; } }   /* a finger-sized tap area, same look */
 .flashok { color: #15803D; }

@@ -762,7 +762,7 @@ function AboutDialog(p: { onClose: () => void; onCustomFlash: () => void }) {
       <p class="small aboutver">Version {__VERSION__}{__BUILD_TIME__ && ` · ${commitTime(__BUILD_TIME__)}`}{__BUILD__ && ` · commit ${__BUILD__}`}<br />
         Tested with Microsoft Edge and Google Chrome for mobile and desktop</p>
       <p>© 2026 Kotarak</p>
-      {uiCommandsOn() && <button type="button" class="aboutgem" aria-label="Flash firmware" onClick={p.onCustomFlash}>◆</button>}
+      {(PHONE || uiCommandsOn()) && <button type="button" class="aboutgem" aria-label="Flash firmware" onClick={p.onCustomFlash}>◆</button>}
       <span class="memorial">In Memory of Spotty The Cat</span>
     </Modal>
   );
