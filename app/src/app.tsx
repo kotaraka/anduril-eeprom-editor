@@ -17,7 +17,7 @@ import {
 } from './core/catalog';
 
 import { DB_EXT, DbError, dbFileName, dbText, diffFromEntry, entryElsewhere, entryFor, entryHome, entryIn, findLight, isConfig, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
-  newConfigId, nextManualName, parseDb, putLight, removeLight, renameLight, searchLights, serialText,
+  manualTwin, newConfigId, nextManualName, parseDb, putLight, removeLight, renameLight, searchLights, serialText,
   deletedLights, unsavedLights, type DbLight, type LightDb } from './core/db';
 import { askFilePermission, canRemember, filePermission, forgetFile, rememberFile, rememberedFile, type RememberedFile } from './core/handle-store';
 import { FieldEditor, RampGroup } from './fields';
@@ -1072,10 +1072,9 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
   const noSerial = !!r && !serial;
   const buildName = id?.build?.target.name ?? r?.name ?? r?.model ?? 'light';
   const choices = noSerial ? manualLights(p.db, r!.model) : [];
-  const sameModel = choices.filter((l) => l.model === r?.model).length;
-  // a new read (or a database opened after it) starts with "this is…" when lights of the same model are stored, else "new"
-  const ispKey = `${readNo}|${sameModel}`;
-  if (noSerial && isp.key !== ispKey) setIsp({ key: ispKey, mode: sameModel ? 'pick' : 'new', pick: '' });
+  // every read starts with "new light"
+  const ispKey = String(readNo);
+  if (noSerial && isp.key !== ispKey) setIsp({ key: ispKey, mode: 'new', pick: '' });
   const known = serial ? findLight(p.db, serial) : isp.mode === 'pick' ? findLight(p.db, isp.pick) : null;
   // a new read, a database opened after reading, or another choice starts the nickname box with the stored nickname (or empty)
   const nickKey = serial ? `${serial}|${known ? 'known' : ''}` : `isp|${readNo}|${isp.mode}|${isp.pick}|${known ? 'known' : ''}`;
@@ -1372,7 +1371,33 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   const toText = (plan: Planned) => plan.loneoceans ? `Loneoceans ${plan.loneoceans.published}`
     : relShort(plan.to.release) + (plan.modelChange ? ` as ${plan.modelChange.to}` : '');
   const add = (row: UpdateRow) => setLog((l) => [...l, row]);
-  const storeOk = (r: LightRead) => addDb && !!p.db && !!lightSerial(r);
+  /**
+   * Keep a light in the database, when asked to; null when not. A light without a serial number (ISP, USBasp) can't be
+   * told from others, so it's added as a new light with a default name, like Read from light does.
+   */
+  const store = (r: LightRead, b: Build, settings: Settings): DbLight | null => {
+    if (!addDb || !p.db) return null;
+    const serial = lightSerial(r);
+    const e = serial ? entryFor(b, settings, serial, findLight(p.db, serial)?.nickname)
+      : entryFor(b, settings, newManualId(), nextManualName(p.db, b.target.model, b.target.name));
+    p.onStore(e);
+    return e;
+  };
+  const storedText = (e: DbLight | null) => !e ? '' : isManual(e.serial) ? `Saved in the database as a new light, ${e.nickname}.` : 'Saved in the database.';
+
+  /** A light that already runs the target firmware: nothing to flash, only kept in the database. */
+  const upToDate = (r: LightRead, plan: Planned) => {
+    const serial = lightSerial(r);
+    // without a serial number: not added again when a stored light has exactly these settings (likely this one, tried twice)
+    const twin = !serial && addDb ? manualTwin(p.maps, p.db, plan.to, plan.settings) : null;
+    const stored = twin ? null : store(r, plan.to, plan.settings);
+    add({ light: lightName(r, plan), serial, from: relShort(plan.from.release), to: toText(plan), status: 'current',
+      note: [plan.loneoceans ? "Already on Loneoceans' newest published firmware; nothing flashed."
+        : toRef && plan.to.release.ref === toRef ? `Already on ${toRef}, the chosen release; nothing flashed.`
+        : 'Already on the newest official release; nothing flashed.',
+        twin ? `Not added to the database: ${lightLabel(twin)} is stored there with the same settings.`
+          : stored && serial ? 'Kept in the database.' : storedText(stored)].filter(Boolean).join(' ') });
+  };
 
   /** Read the light in the adapter, plan its update, and flash it right away when there is nothing to accept first. */
   const update = async () => {
@@ -1455,9 +1480,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
       return;
     }
     if (plan.upToDate) {
-      if (storeOk(r)) p.onStore(entryFor(plan.to, plan.settings, serial!, e?.nickname));
-      add({ light: lightName(r, plan), serial, from: relShort(plan.from.release), to: relShort(plan.to.release), status: 'current',
-        note: (toRef && plan.to.release.ref === toRef ? `Already on ${toRef}, the chosen release; nothing flashed.` : 'Already on the newest official release; nothing flashed.') + (storeOk(r) ? ' Kept in the database.' : '') });
+      upToDate(r, plan);
       setStep('idle');
       return;
     }
@@ -1471,9 +1494,8 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     stepRef.current = 'idle';   // at once: the widget's state may report the same success again before the render
     const serial = lightSerial(r);
     setInterrupted((l) => forgetInterrupted(l, r));
-    const stored = storeOk(r);
-    if (stored) p.onStore(entryFor(plan.to, plan.settings, serial!, findLight(p.db, serial!)?.nickname));
-    setWritten({ build: plan.to, settings: plan.settings, name: lightName(r, plan), serial: serial ?? null,
+    const stored = store(r, plan.to, plan.settings);
+    setWritten({ build: plan.to, settings: plan.settings, name: lightName(r, plan), serial: serial ?? stored?.serial ?? null,
       blank: plan.blank && !plan.fromFallback });
     const fresh = Object.values(plan.fresh).filter((f) => f.kind === 'new').length;
     add({ light: lightName(r, plan), serial, from: relShort(plan.from.release), to: toText(plan), status: 'updated',
@@ -1481,7 +1503,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
         fresh ? `${fresh} new setting${fresh === 1 ? '' : 's'} at the default.` : '',
         plan.repaired.length ? `Out of range on the light, reset to the default: ${badText(plan.repaired)}.` : '',
         plan.losses.length ? `${plan.losses.length} could not be carried over as they were.` : '',
-        stored ? 'Saved in the database.' : addDb && p.db && !serial ? 'Not added to the database: the light has no serial number.' : ''].filter(Boolean).join(' '),
+        storedText(stored)].filter(Boolean).join(' '),
       backup: backup.current ?? undefined });
     setCur(null);
     setStep('idle');
@@ -1534,12 +1556,11 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     setErr(''); setStep('flashing');
     try {
       await lightElement().flash({ source, hexMode: 'enforce', ...(serial ? { require: { serial } } : {}) });
-      const stored = storeOk(r);
-      if (stored) p.onStore(entryFor(to, defaultSettings(to), serial!, findLight(p.db, serial!)?.nickname));
-      setWritten({ build: to, settings: defaultSettings(to), name, serial: serial ?? null, blank: true });
+      const stored = store(r, to, defaultSettings(to));
+      setWritten({ build: to, settings: defaultSettings(to), name, serial: serial ?? stored?.serial ?? null, blank: true });
       add({ light: name, serial, from: buildText(r.build), to: relShort(to.release), status: 'updated',
         note: 'Firmware only: its settings fit no map, so the light starts on the new firmware\'s defaults.'
-          + (stored ? ' Saved in the database.' : ''), backup: backup.current ?? undefined });
+          + (stored ? ' ' + storedText(stored) : ''), backup: backup.current ?? undefined });
       setDflt(null); setStep('idle');
     } catch (e) {
       const x = e as { code?: string; message?: string };
@@ -1568,12 +1589,11 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
       const res = await lightElement().writeEeprom({ eeprom: pl.eeprom, madeFor: pl.madeFor, note: pl.note, version: 'strict',
         layoutMode: pl.layoutMode, ...(serial ? { require: { serial } } : {}) });
       setInterrupted((l) => forgetInterrupted(l, r));
-      const stored = storeOk(r);
-      if (stored) p.onStore(entryFor(pl.build, pl.settings, serial!, findLight(p.db, serial!)?.nickname));
-      setWritten({ build: pl.build, settings: pl.settings, name: x.name, serial: serial ?? null, blank: false });
+      const stored = store(r, pl.build, pl.settings);
+      setWritten({ build: pl.build, settings: pl.settings, name: x.name, serial: serial ?? stored?.serial ?? null, blank: false });
       add({ light: x.name, serial, from: x.from, to: x.to, status: 'updated',
         note: (res.bytes.length ? 'Finished the interrupted update: the settings were written.'
-          : 'Finished the interrupted update: the light already had the settings.') + (stored ? ' Saved in the database.' : ''),
+          : 'Finished the interrupted update: the light already had the settings.') + (stored ? ' ' + storedText(stored) : ''),
         backup: backup.current ?? undefined });
       setFin(null); setStep('idle');
     } catch (e) {
@@ -1696,11 +1716,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
             <div class="actions fwbtns">
               <button class="btn primary" disabled={!!cur.pick?.err || !!cur.asErr} onClick={() => {
                 if (!plan.upToDate) { void flash(cur.r, plan); return; }
-                if (storeOk(cur.r)) p.onStore(entryFor(plan.to, plan.settings, lightSerial(cur.r)!, findLight(p.db, lightSerial(cur.r)!)?.nickname));
-                add({ light: lightName(cur.r, plan), serial: lightSerial(cur.r), from: relShort(plan.from.release), to: toText(plan), status: 'current',
-                  note: (plan.loneoceans ? "Already on Loneoceans' newest published firmware; nothing flashed."
-                    : toRef && plan.to.release.ref === toRef ? `Already on ${toRef}, the chosen release; nothing flashed.`
-                    : 'Already on the newest official release; nothing flashed.') + (storeOk(cur.r) ? ' Kept in the database.' : '') });
+                upToDate(cur.r, plan);
                 setCur(null); setStep('idle');
               }}>Continue</button>
               <button class="btn" onClick={() => { add({ light: lightName(cur.r, plan), serial: lightSerial(cur.r), from: relShort(plan.from.release),

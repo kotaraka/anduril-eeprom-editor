@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, type Build, type MapFile } from '../src/core/maps';
 import { auxColors, auxPatterns } from '../src/core/catalog';
-import { DbError, dbFileName, dbText, isConfig, newConfigId, serialText, diffFromEntry, entryBuild, entryElsewhere, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
+import { DbError, manualTwin, dbFileName, dbText, isConfig, newConfigId, serialText, diffFromEntry, entryBuild, entryElsewhere, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
   nextManualName, parseDb, putLight, removeLight, renameLight, searchLights, unsavedLights, deletedLights } from '../src/core/db';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
@@ -122,6 +122,24 @@ describe('lights without a serial, and search', () => {
     db = putLight(db, entryFor(a, defaultSettings(a), newManualId(), 'other model'));
     db = putLight(db, entryFor(a, defaultSettings(a), 'S9'));                   // has a serial: not offered
     expect(manualLights(db, '0282').map((l) => l.model)).toEqual(['0282', '0113']);
+  });
+
+  it('lights without a serial: default names are never reused, and an identical one is found', () => {
+    const d4 = findBuild(maps, 'r2026-12-11', '0113')!, n = d4.target.name;
+    let db = newDb();
+    for (const k of [1, 2, 3]) {
+      expect(nextManualName(db, '0113', n)).toBe(`${n} #${k}`);
+      db = putLight(db, entryFor(d4, defaultSettings(d4), `ISP-00000000000${k}`, nextManualName(db, '0113', n)));
+    }
+    db = removeLight(db, 'ISP-000000000001');
+    expect(nextManualName(db, '0113', n)).toBe(`${n} #4`);
+    expect(manualTwin(maps, db, d4, defaultSettings(d4))?.nickname).toBe(`${n} #2`);
+    const changed = defaultSettings(d4);
+    (changed.ramp_floors as number[])[0] += 5;
+    expect(manualTwin(maps, db, d4, changed)).toBeNull();
+    expect(manualTwin(maps, db, findBuild(maps, 'r2026-10-26', '0113')!, defaultSettings(findBuild(maps, 'r2026-10-26', '0113')!))).toBeNull();
+    const withSerial = putLight(newDb(), entryFor(d4, defaultSettings(d4), 'AA11'));
+    expect(manualTwin(maps, withSerial, d4, defaultSettings(d4))).toBeNull();
   });
 
   it('finds lights by any words of their nickname, model, name, release or serial', () => {

@@ -124,9 +124,13 @@ export function newConfigId(): string {
 
 /** A default nickname for a light without a serial: "hank-emisar-d4v2 #2". */
 export function nextManualName(db: LightDb | null, model: string, name: string): string {
-  const n = (db?.lights ?? []).filter((l) => isManual(l.serial) && l.model === model).length + 1;
+  let n = (db?.lights ?? []).filter((l) => isManual(l.serial) && l.model === model).length + 1;
+  while (db?.lights.some((l) => l.nickname === `${name} #${n}`)) n++;   // taken, after others were deleted
   return `${name} #${n}`;
 }
+/** A stored light without a serial that has exactly these settings on this build, or null. */
+export const manualTwin = (maps: MapFile, db: LightDb | null, b: Build, s: Settings): DbLight | null =>
+  (db?.lights ?? []).find((l) => isManual(l.serial) && !entryElsewhere(l, b) && !diffFromEntry(maps, l, b, s).length) ?? null;
 /** Stored lights without a serial, the given model first: the choices for "this is…". */
 export const manualLights = (db: LightDb | null, model: string | null) =>
   (db?.lights ?? []).filter((l) => isManual(l.serial))

@@ -177,7 +177,9 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
     a test checks every setting of every build of the newest release and both Loneoceans maps round-trips.
   - Serials are matched case-insensitively; `lightSerial()` treats none, all-0 and all-F as no serial.
 - Lights without a serial (ISP: the widget reports none for USBasp reads) get an ID `ISP-` + 12 hex digits
-  (`newManualId`). Read from light offers new / "this is…" (stored ISP lights, same model first) / don't save;
+  (`newManualId`). Read from light offers new (always the default) / "this is…" (stored ISP lights, same model first) / don't save;
+  Automatic Firmware Update adds each one it updates as a new light with a default name (`store`), as nothing tells it which
+  stored light it is; one that was already up to date isn't added when a stored one has exactly its settings (`manualTwin`);
   Update EEPROM from DB asks which stored light; Write To Light asks whether the connected light is the stored
   one (decides calibration).
 - Read rules (`withLight`): new serial → added (checkbox, on by default); known + no 0xA5 marker → the editor

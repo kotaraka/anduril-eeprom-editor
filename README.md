@@ -38,7 +38,8 @@ and save them as an EEPROM `.hex` file ready to flash.
   one file, found by the MCU's serial number when you read the light. After a firmware
   update, **Update EEPROM from DB** reads the light, carries its stored settings over to
   the new release by meaning (calibration included) and writes them back. Lights read
-  over ISP (ATtiny1634, ATtiny85) have no serial number: you say which stored light it is.
+  over ISP (ATtiny1634, ATtiny85) have no serial number: you say which stored light it is,
+  and **Automatic Firmware Update** adds each one it updates as a new light.
   Load any stored light into the editor to look at it, change it or write it to another
   light of the same model (which keeps its own calibration). In Chrome or Edge on a
   computer the file is remembered and saved in place; elsewhere it is downloaded again.
