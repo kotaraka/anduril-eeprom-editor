@@ -17,7 +17,7 @@ import {
 } from './core/catalog';
 
 import { DB_EXT, DbError, dbFileName, dbText, diffFromEntry, entryElsewhere, entryFor, entryHome, entryIn, findLight, isConfig, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
-  manualTwin, newConfigId, nextManualName, parseDb, putLight, removeLight, renameLight, searchLights, serialText,
+  newConfigId, nextManualName, parseDb, putLight, removeLight, renameLight, searchLights, serialText,
   deletedLights, unsavedLights, type DbLight, type LightDb } from './core/db';
 import { askFilePermission, canRemember, filePermission, forgetFile, rememberFile, rememberedFile, type RememberedFile } from './core/handle-store';
 import { FieldEditor, RampGroup } from './fields';
@@ -1372,7 +1372,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     : relShort(plan.to.release) + (plan.modelChange ? ` as ${plan.modelChange.to}` : '');
   const add = (row: UpdateRow) => setLog((l) => [...l, row]);
   /**
-   * Keep a light in the database, when asked to; null when not. A light without a serial number (ISP, USBasp) can't be
+   * Keep a light in the database after a successful write, when asked to; null when not. A light without a serial number (ISP, USBasp) can't be
    * told from others, so it's added as a new light with a default name, like Read from light does.
    */
   const store = (r: LightRead, b: Build, settings: Settings): DbLight | null => {
@@ -1385,19 +1385,13 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   };
   const storedText = (e: DbLight | null) => !e ? '' : isManual(e.serial) ? `Saved in the database as a new light, ${e.nickname}.` : 'Saved in the database.';
 
-  /** A light that already runs the target firmware: nothing to flash, only kept in the database. */
-  const upToDate = (r: LightRead, plan: Planned) => {
-    const serial = lightSerial(r);
-    // without a serial number: not added again when a stored light has exactly these settings (likely this one, tried twice)
-    const twin = !serial && addDb ? manualTwin(p.maps, p.db, plan.to, plan.settings) : null;
-    const stored = twin ? null : store(r, plan.to, plan.settings);
-    add({ light: lightName(r, plan), serial, from: relShort(plan.from.release), to: toText(plan), status: 'current',
-      note: [plan.loneoceans ? "Already on Loneoceans' newest published firmware; nothing flashed."
-        : toRef && plan.to.release.ref === toRef ? `Already on ${toRef}, the chosen release; nothing flashed.`
-        : 'Already on the newest official release; nothing flashed.',
-        twin ? `Not added to the database: ${lightLabel(twin)} is stored there with the same settings.`
-          : stored && serial ? 'Kept in the database.' : storedText(stored)].filter(Boolean).join(' ') });
-  };
+  /** A light that already runs the target firmware: nothing is written, so the database isn't touched either. */
+  const upToDate = (r: LightRead, plan: Planned) => add({ light: lightName(r, plan), serial: lightSerial(r),
+    from: relShort(plan.from.release), to: toText(plan), status: 'current',
+    note: (plan.loneoceans ? "Already on Loneoceans' newest published firmware; nothing flashed."
+      : toRef && plan.to.release.ref === toRef ? `Already on ${toRef}, the chosen release; nothing flashed.`
+      : 'Already on the newest official release; nothing flashed.')
+      + (addDb && p.db ? ' Nothing was written, so the database is unchanged.' : '') });
 
   /** Read the light in the adapter, plan its update, and flash it right away when there is nothing to accept first. */
   const update = async () => {

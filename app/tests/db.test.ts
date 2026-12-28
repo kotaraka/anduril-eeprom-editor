@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, type Build, type MapFile } from '../src/core/maps';
 import { auxColors, auxPatterns } from '../src/core/catalog';
-import { DbError, manualTwin, dbFileName, dbText, isConfig, newConfigId, serialText, diffFromEntry, entryBuild, entryElsewhere, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
+import { DbError, dbFileName, dbText, isConfig, newConfigId, serialText, diffFromEntry, entryBuild, entryElsewhere, entryFor, entryHome, entryIn, findLight, isManual, lightLabel, manualLights, mergeLights, newDb, newManualId,
   nextManualName, parseDb, putLight, removeLight, renameLight, searchLights, unsavedLights, deletedLights } from '../src/core/db';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
@@ -118,28 +118,28 @@ describe('lights without a serial, and search', () => {
     const d4 = findBuild(maps, 'r2026-12-11', '0113')!;
     let db = putLight(newDb(), entryFor(d4, defaultSettings(d4), id));
     expect(lightLabel(findLight(db, id)!)).toMatch(/no serial/);
-    expect(nextManualName(db, '0113', d4.target.name)).toBe(`${d4.target.name} #2`);
+    expect(nextManualName(db, '0113', d4.target.name)).toBe(`${d4.target.name} #1`);   // that one has no default name
     db = putLight(db, entryFor(a, defaultSettings(a), newManualId(), 'other model'));
     db = putLight(db, entryFor(a, defaultSettings(a), 'S9'));                   // has a serial: not offered
     expect(manualLights(db, '0282').map((l) => l.model)).toEqual(['0282', '0113']);
   });
 
-  it('lights without a serial: default names are never reused, and an identical one is found', () => {
+  it('lights without a serial: the default name continues from the highest one of the model', () => {
     const d4 = findBuild(maps, 'r2026-12-11', '0113')!, n = d4.target.name;
+    const next = (db: ReturnType<typeof newDb>) => nextManualName(db, '0113', n);
     let db = newDb();
     for (const k of [1, 2, 3]) {
-      expect(nextManualName(db, '0113', n)).toBe(`${n} #${k}`);
-      db = putLight(db, entryFor(d4, defaultSettings(d4), `ISP-00000000000${k}`, nextManualName(db, '0113', n)));
+      expect(next(db)).toBe(`${n} #${k}`);
+      db = putLight(db, entryFor(d4, defaultSettings(d4), `ISP-00000000000${k}`, next(db)));
     }
-    db = removeLight(db, 'ISP-000000000001');
-    expect(nextManualName(db, '0113', n)).toBe(`${n} #4`);
-    expect(manualTwin(maps, db, d4, defaultSettings(d4))?.nickname).toBe(`${n} #2`);
-    const changed = defaultSettings(d4);
-    (changed.ramp_floors as number[])[0] += 5;
-    expect(manualTwin(maps, db, d4, changed)).toBeNull();
-    expect(manualTwin(maps, db, findBuild(maps, 'r2026-10-26', '0113')!, defaultSettings(findBuild(maps, 'r2026-10-26', '0113')!))).toBeNull();
-    const withSerial = putLight(newDb(), entryFor(d4, defaultSettings(d4), 'AA11'));
-    expect(manualTwin(maps, withSerial, d4, defaultSettings(d4))).toBeNull();
+    expect(next(removeLight(db, 'ISP-000000000001'))).toBe(`${n} #4`);          // a deleted one leaves a gap
+    expect(next(renameLight(db, 'ISP-000000000002', 'Copper'))).toBe(`${n} #4`);
+    // lights with a name of their own, and other models, don't count
+    const own = putLight(newDb(), entryFor(d4, defaultSettings(d4), newManualId(), 'Copper'));
+    expect(next(putLight(own, entryFor(a, defaultSettings(a), newManualId(), `${a.target.name} #7`)))).toBe(`${n} #1`);
+    // the model's name in another release counts too
+    const old = { ...entryFor(d4, defaultSettings(d4), newManualId(), 'old-name #5'), name: 'old-name' };
+    expect(next(putLight(newDb(), old))).toBe(`${n} #6`);
   });
 
   it('finds lights by any words of their nickname, model, name, release or serial', () => {

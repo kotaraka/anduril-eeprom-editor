@@ -122,15 +122,18 @@ export function newConfigId(): string {
   return CFG_PREFIX + Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('').toUpperCase();
 }
 
-/** A default nickname for a light without a serial: "hank-emisar-d4v2 #2". */
+/**
+ * A default nickname for a light without a serial, "hank-emisar-d4v2 #2": one more than the highest number among the
+ * default names of its model (or #1).
+ */
 export function nextManualName(db: LightDb | null, model: string, name: string): string {
-  let n = (db?.lights ?? []).filter((l) => isManual(l.serial) && l.model === model).length + 1;
-  while (db?.lights.some((l) => l.nickname === `${name} #${n}`)) n++;   // taken, after others were deleted
-  return `${name} #${n}`;
+  let n = 0;
+  for (const l of db?.lights ?? []) {
+    const m = /^(.*) #(\d+)$/.exec(l.nickname ?? '');
+    if (m && (m[1] === name || (l.model === model && m[1] === l.name))) n = Math.max(n, Number(m[2]));
+  }
+  return `${name} #${n + 1}`;
 }
-/** A stored light without a serial that has exactly these settings on this build, or null. */
-export const manualTwin = (maps: MapFile, db: LightDb | null, b: Build, s: Settings): DbLight | null =>
-  (db?.lights ?? []).find((l) => isManual(l.serial) && !entryElsewhere(l, b) && !diffFromEntry(maps, l, b, s).length) ?? null;
 /** Stored lights without a serial, the given model first: the choices for "this is…". */
 export const manualLights = (db: LightDb | null, model: string | null) =>
   (db?.lights ?? []).filter((l) => isManual(l.serial))
