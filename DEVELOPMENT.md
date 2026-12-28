@@ -621,3 +621,8 @@ messages, no trailers.
   setting, channels and strobes by their labels.
 - Aux LEDs tab order (`TAB_ORDER.aux`): off, lockout, (button LED), Aux LOW from level, Aux HIGH from level, while on, the rest.
 - A ramp ceiling at the light's turbo level (`rampSize`, 150 on nearly all) is shown in bold brown (`.num.atturbo`).
+- Buttons that make the widget do something (read, write, flash, their "again" and "Continue" forms, New Read, Load in Editor
+  on the custom hex page) are off while the adapter box says "Not selected" (`useAdapter`, `NO_ADAPTER` as their tooltip). The
+  widget tells: `adapterSelected` and its `adapter` event (fork commit 2059767). Not the Retry of a failed flash: it reconnects
+  the adapter itself and must stay in reach. In `select-only` mode the widget shows its adapter keys also after a read, a write
+  or a lost connection when there is no adapter, and choosing one again after an unplug keeps what was read.

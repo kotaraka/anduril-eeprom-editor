@@ -957,6 +957,8 @@ interface LightElement extends HTMLElement {
   flash(o: { source: { build: string; model?: string } | { hex: string | Uint8Array }; hexMode?: 'enforce' | 'advise' | 'skip';
     eeprom?: { bytes: string | Uint8Array; layoutMode?: 'enforce' | 'advise' | 'skip' }; require?: { serial?: string } }): Promise<FlashResult>;
   retry(): Promise<FlashResult>;
+  /** An adapter is listed in the widget's adapter box; false: "Not selected". Its `adapter` event tells when it changes. */
+  adapterSelected?: boolean;
   keepBackup?: ((b: { zip: () => Uint8Array; zipName: string }) => Promise<string>) | null;
 }
 /** What the widget's flash() resolves with (the parts Reforge uses). */
@@ -1009,6 +1011,7 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
   const [isp, setIsp] = useState<{ key: string; mode: 'new' | 'pick' | 'none'; pick: string }>({ key: '', mode: 'new', pick: '' });
   const box = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
+  const adapter = useAdapter();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   useClearOnReconnect(() => setErr(''), busy);
@@ -1181,10 +1184,10 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
           </div>
         )}
         <div class="actions">
-          <button class={'btn' + (r ? '' : ' primary savegood')} disabled={!ready || busy} onClick={() => read()}>
+          <button class={'btn' + (r ? '' : ' primary savegood')} disabled={!ready || !adapter || busy} title={adapter ? undefined : NO_ADAPTER} onClick={() => read()}>
             {busy ? 'Reading…' : r ? 'Read again' : 'Read light'}</button>
-          {r && id && <button class="btn" disabled={busy} onClick={newRead}
-            title="Keep this light in the database as shown above, then read the next light">New Read</button>}
+          {r && id && <button class="btn" disabled={!adapter || busy} onClick={newRead}
+            title={adapter ? 'Keep this light in the database as shown above, then read the next light' : NO_ADAPTER}>New Read</button>}
           {r && id && <button class="btn primary" onClick={() => p.onOpen(r, id, light())}>
             {id.exact ? `Open in ${relShort(id.release!)}` : 'Choose the release…'}</button>}
         </div>
@@ -1301,6 +1304,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   dbDirty: boolean; dbName: string | null; onSaveDb: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const { ready, loadErr } = useLightWidget(box);
+  const adapter = useAdapter();
   const [fw, setFw] = useState<FirmwareIndex | null>(null);
   const [fwErr, setFwErr] = useState('');
   const [step, setStep] = useState<'idle' | 'reading' | 'review' | 'flashing' | 'failed' | 'finish' | 'defaults'>('idle');
@@ -1708,7 +1712,8 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
               </>;
             })()}
             <div class="actions fwbtns">
-              <button class="btn primary" disabled={!!cur.pick?.err || !!cur.asErr} onClick={() => {
+              <button class="btn primary" disabled={!!cur.pick?.err || !!cur.asErr || (!adapter && !plan.upToDate)}
+                title={adapter || plan.upToDate ? undefined : NO_ADAPTER} onClick={() => {
                 if (!plan.upToDate) { void flash(cur.r, plan); return; }
                 upToDate(cur.r, plan);
                 setCur(null); setStep('idle');
@@ -1729,7 +1734,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
             <p class="small">The backup ZIP of this read keeps the old firmware and settings. Read from light can still open those
               settings with a build you choose.</p>
             <div class="actions fwbtns">
-              <button class="btn primary" onClick={flashDefaults}>Update with default settings</button>
+              <button class="btn primary" disabled={!adapter} title={adapter ? undefined : NO_ADAPTER} onClick={flashDefaults}>Update with default settings</button>
               <button class="btn" onClick={cancelDefaults}>Cancel</button>
             </div>
           </div>
@@ -1743,7 +1748,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
             {!lightSerial(fin.r) && <p class="small">This light has no serial number, so Reforge can't be sure it is the same{' '}
               {fin.x.model} it was updating ({new Date(fin.x.at).toLocaleString()}). Write only if it is.</p>}
             <div class="actions fwbtns">
-              <button class="btn primary" onClick={finishInterrupted}>Write settings</button>
+              <button class="btn primary" disabled={!adapter} title={adapter ? undefined : NO_ADAPTER} onClick={finishInterrupted}>Write settings</button>
               <button class="btn" onClick={discardInterrupted}>Discard</button>
             </div>
           </div>
@@ -1777,7 +1782,8 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
             </label>);
         })()}
         <div class="inline gap wrap fwactions">
-          <button class="btn primary savegood" disabled={!fw || !ready || busy || step === 'review' || step === 'failed' || step === 'finish' || step === 'defaults'} onClick={update}>
+          <button class="btn primary savegood" disabled={!fw || !ready || !adapter || busy || step === 'review' || step === 'failed' || step === 'finish' || step === 'defaults'}
+            title={adapter ? undefined : NO_ADAPTER} onClick={update}>
             {step === 'reading' ? 'Reading…' : step === 'flashing' ? 'Flashing…' : 'Update this light'}</button>
           <label class="check small"><input type="checkbox" checked={addDb && !!p.db} disabled={!p.db} onChange={(e) => setAddDb((e.target as HTMLInputElement).checked)} />
             {p.db ? `Keep each updated light in the database (${p.dbName ?? 'open database'})` : 'Open a database on the start page to keep updated lights in it'}</label>
@@ -1814,6 +1820,7 @@ function DbWrite(p: { maps: MapFile; db: LightDb; onClose: () => void; onOpen: (
   const [synced, setSynced] = useState('');
   const box = useRef<HTMLDivElement>(null);
   const { ready, loadErr } = useLightWidget(box);
+  const adapter = useAdapter();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   useClearOnReconnect(() => setErr(''), busy);
@@ -1934,7 +1941,7 @@ function DbWrite(p: { maps: MapFile; db: LightDb; onClose: () => void; onOpen: (
                 {manualLights(p.db, pending.model).map((l) => (
                   <option key={l.serial} value={l.serial}>{lightLabel(l)}{l.model !== pending.model ? ` (model ${l.model})` : ''}</option>))}
               </select>
-              <button class="btn primary" disabled={!pick || busy} onClick={writeChosen}>
+              <button class="btn primary" disabled={!pick || !adapter || busy} title={adapter ? undefined : NO_ADAPTER} onClick={writeChosen}>
                 {busy ? 'Writing…' : pick ? `Write ${lightLabel(findLight(p.db, pick)!)}` : 'Write'}</button>
             </div>
           </div>
@@ -1961,7 +1968,7 @@ function DbWrite(p: { maps: MapFile; db: LightDb; onClose: () => void; onOpen: (
         )}
         <div class="actions">
           {f && <button class="btn" onClick={openInEditor} title="Open the stored settings in the editor instead, to look at them or change them first">Open in editor</button>}
-          <button class="btn primary" disabled={!ready || busy} onClick={go}>{busy ? 'Working…' : f ? 'Read and update again' : 'Read and update'}</button>
+          <button class="btn primary" disabled={!ready || !adapter || busy} title={adapter ? undefined : NO_ADAPTER} onClick={go}>{busy ? 'Working…' : f ? 'Read and update again' : 'Read and update'}</button>
         </div>
         <div class="actions backrow"><button class="btn" onClick={p.onClose}>Back</button></div>
         <LightCredit />
@@ -1983,6 +1990,7 @@ const MAX_FIRMWARE_TEXT = 1 << 20;
 function CustomFlash(p: { maps: MapFile; db: LightDb | null; onClose: () => void; onEdit: (r: LightRead, id: Identified, light?: LightOpen) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const { ready, loadErr } = useLightWidget(box);
+  const adapter = useAdapter();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<{ name: string; text: string; size: number; versions: string[] } | null>(null);
   const [step, setStep] = useState<'idle' | 'reading' | 'flashing' | 'failed'>('idle');
@@ -2089,15 +2097,15 @@ function CustomFlash(p: { maps: MapFile; db: LightDb | null; onClose: () => void
         <div class="actions fwbtns">
           {step === 'failed'
             ? <button class="btn primary" onClick={retry}>Retry</button>
-            : <button class="btn primary" disabled={!file || !ready || busy} onClick={flash}>{step === 'flashing' ? 'Flashing…' : 'Flash Firmware'}</button>}
+            : <button class="btn primary" disabled={!file || !ready || !adapter || busy} title={adapter ? undefined : NO_ADAPTER} onClick={flash}>{step === 'flashing' ? 'Flashing…' : 'Flash Firmware'}</button>}
           {/* .fwbtns is row-reverse: this sits to the left of Flash Firmware */}
-          <button class="btn" disabled={!ready || busy} onClick={analyze}>{step === 'reading' ? 'Reading…' : 'Analyze and Backup'}</button>
+          <button class="btn" disabled={!ready || !adapter || busy} title={adapter ? undefined : NO_ADAPTER} onClick={analyze}>{step === 'reading' ? 'Reading…' : 'Analyze and Backup'}</button>
         </div>
         <input ref={input} type="file" accept={acceptFor('.hex')} hidden
           onChange={(e) => { const el = e.target as HTMLInputElement; const f = el.files?.[0]; el.value = ''; void open(f); }} />
         <div class="actions backrow">
-          <button class="btn" disabled={!flashedOk || busy} onClick={editor.load}
-            title="Read the light just flashed and open its settings in the editor">{editor.loading ? 'Reading…' : 'Load in Editor'}</button>
+          <button class="btn" disabled={!flashedOk || !adapter || busy} onClick={editor.load}
+            title={flashedOk && !adapter ? NO_ADAPTER : 'Read the light just flashed and open its settings in the editor'}>{editor.loading ? 'Reading…' : 'Load in Editor'}</button>
           <button class="btn" disabled={busy} onClick={p.onClose}>Back</button>
         </div>
         <LightCredit />
@@ -2121,6 +2129,24 @@ function useClearOnReconnect(clear: () => void, busy: boolean) {
     return () => el.removeEventListener('state', on);
   }, []);
 }
+
+/**
+ * Whether the widget has an adapter to work with. Every button that makes it do something waits for one, except the
+ * Retry of a failed flash: reconnecting the adapter is part of that, and it must never be out of reach.
+ */
+function useAdapter(): boolean {
+  const [on, setOn] = useState(() => !!lightEl?.adapterSelected);
+  useEffect(() => {
+    let live = true;
+    const el = lightElement();
+    const update = () => { if (live) setOn(!!el.adapterSelected); };
+    el.addEventListener('adapter', update);
+    loadWidget().then(update, () => { /* the widget's own error shows */ });
+    return () => { live = false; el.removeEventListener('adapter', update); };
+  }, []);
+  return on;
+}
+const NO_ADAPTER = 'No adapter is selected: choose it in the widget panel first';
 
 function useLightWidget(box: { current: HTMLDivElement | null }) {
   const [ready, setReady] = useState(false);
@@ -2158,6 +2184,7 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
   db: LightDb | null; onStore: (e: DbLight) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const { ready, loadErr } = useLightWidget(box);
+  const adapter = useAdapter();
   const b = p.doc.build;
   const probs = validate(b, p.doc.settings);
   const marker = markerOk(p.doc);
@@ -2307,8 +2334,8 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
         );
       })()}
       <div class="actions">
-        <button class={'btn primary ' + (bad ? 'savebad' : 'savegood')} disabled={!ready || busy} onClick={write}
-          title={bad ? 'Some checks failed: the flasher widget will refuse this image' : 'All checks passed'}>
+        <button class={'btn primary ' + (bad ? 'savebad' : 'savegood')} disabled={!ready || !adapter || busy} onClick={write}
+          title={!adapter ? NO_ADAPTER : bad ? 'Some checks failed: the flasher widget will refuse this image' : 'All checks passed'}>
           {busy ? 'Writing…' : done ? 'Write again' : 'Write to light'}</button>
       </div>
       <div class="actions backrow"><button class="btn" onClick={p.onClose}>Close</button></div>
