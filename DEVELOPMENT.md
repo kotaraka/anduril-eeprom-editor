@@ -626,3 +626,8 @@ messages, no trailers.
   widget tells: `adapterSelected` and its `adapter` event (fork commit 2059767). Not the Retry of a failed flash: it reconnects
   the adapter itself and must stay in reach. In `select-only` mode the widget shows its adapter keys also after a read, a write
   or a lost connection when there is no adapter, and choosing one again after an unplug keeps what was read.
+- A failed flash has one Retry, Reforge's own (`useOwnRetry`): while it's up, and while flashing, the widget's `host-retry`
+  attribute leaves the widget's retry key out (fork commit e64f871). The press that confirms the retry stays in the widget.
+  After a retry that was cancelled or failed again, Retry/Stop stay and nothing is logged (`retryAgain`: the widget still has
+  the failed flash); "start over" in the widget counts as Stop. After Stop the widget's own key is there again. An update
+  with default settings that fails has Retry/Stop too. The widget's restore links go to zeroflow's flasher (`flasher`).

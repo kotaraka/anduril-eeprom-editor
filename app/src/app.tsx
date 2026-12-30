@@ -670,7 +670,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
           </section>
         )}
         <StartFoot onCustomFlash={p.onCustomFlash} />
-        <p class="dim small startcredit"><a href="https://zeroflow.github.io/anduril-webflasher/" target="_blank" rel="noopener noreferrer">Anduril Web Flasher</a> by Zeroflow<br />
+        <p class="dim small startcredit"><a href={FLASHER_PAGE} target="_blank" rel="noopener noreferrer">Anduril Web Flasher</a> by Zeroflow<br />
           Includes zeroflow's anduril-webflasher widget (MIT licence); Anduril and the Loneoceans fork are GPL v3.<br />
           Files never leave this device. Maps are generated from
           ToyKeeper's Anduril source for every release and light. · v{__VERSION__.replace(/\.0$/, '')}{__BUILD__ && ` (${__BUILD__})`}<br />
@@ -959,11 +959,17 @@ interface LightElement extends HTMLElement {
   retry(): Promise<FlashResult>;
   /** An adapter is listed in the widget's adapter box; false: "Not selected". Its `adapter` event tells when it changes. */
   adapterSelected?: boolean;
+  /** `retry`: a flash failed and can be retried, null when not; `flashed`: the last flash went through. */
+  state?: { retry: unknown; flashed: unknown };
   keepBackup?: ((b: { zip: () => Uint8Array; zipName: string }) => Promise<string>) | null;
 }
 /** What the widget's flash() resolves with (the parts Reforge uses). */
 interface FlashResult { model: string | null; build: string | null; name: string | null; flashVerified: boolean;
   settings?: { layoutChecked: boolean; layoutWarnings: string[]; eeprom: Uint8Array } }
+
+/** zeroflow's full flasher, which can restore a backup ZIP. */
+const FLASHER_PAGE = 'https://zeroflow.github.io/anduril-webflasher/';
+const FlasherLink = () => <a href={FLASHER_PAGE} target="_blank" rel="noopener noreferrer">zeroflow's flasher page</a>;
 
 // One element for the whole session: moving it keeps its connection and backup,
 // removing it from the page would end them.
@@ -974,6 +980,8 @@ function lightElement(): LightElement {
     lightEl.setAttribute('catalog', catalogBase());
     // the widget's adapter keys only choose the adapter: Reforge's own keys read and write (2.2.7)
     lightEl.setAttribute('select-only', '');
+    // where the widget sends people to restore a backup ZIP (its default is the catalog's address, which has no page here)
+    lightEl.setAttribute('flasher', FLASHER_PAGE);
     const holder = document.createElement('div');
     holder.id = 'light-holder';
     holder.hidden = true;
@@ -1541,32 +1549,50 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     } catch (e) { failed(r, plan, e); }
   };
   const retry = async () => {
-    if (!cur) return;
+    if (!cur && !dflt) return;
+    const before = err;
     setErr(''); setStep('flashing');
-    try { await lightElement().retry(); finish(cur.r, cur.plan); } catch (e) { failed(cur.r, cur.plan, e); }
+    try { await lightElement().retry(); } catch (e) {
+      const again = retryAgain(e, before);
+      if (again !== null) { setErr(again); setStep('failed'); }           // cancelled, or failed again: still half-way
+      else if ((e as { code?: string }).code === 'cancelled') giveUp();   // cancelled by "start over"
+      else if (cur) failed(cur.r, cur.plan, e);
+      else defaultsFailed(e);
+      return;
+    }
+    if (cur) finish(cur.r, cur.plan); else defaultsDone();
   };
   /** Firmware only, for a light whose settings fit no map: it starts on the new firmware's defaults. */
   const flashDefaults = async () => {
     if (!dflt) return;
-    const { r, to, source } = dflt;
+    const { r, source } = dflt;
     const serial = lightSerial(r);
-    const name = to.target.name;
     setErr(''); setStep('flashing');
-    try {
-      await lightElement().flash({ source, hexMode: 'enforce', ...(serial ? { require: { serial } } : {}) });
-      const stored = store(r, to, defaultSettings(to));
-      setWritten({ build: to, settings: defaultSettings(to), name, serial: serial ?? stored?.serial ?? null, blank: true });
-      add({ light: name, serial, from: buildText(r.build), to: relShort(to.release), status: 'updated',
-        note: 'Firmware only: its settings fit no map, so the light starts on the new firmware\'s defaults.'
-          + (stored ? ' ' + storedText(stored) : ''), backup: backup.current ?? undefined });
-      setDflt(null); setStep('idle');
-    } catch (e) {
-      const x = e as { code?: string; message?: string };
-      if (x.code === 'cancelled') { setStep('defaults'); return; }
-      add({ light: name, serial, from: buildText(r.build), to: relShort(to.release), status: 'failed',
-        note: (x.message || String(e)) + ' If the light stays dark, restore its backup ZIP on the flasher page.', backup: backup.current ?? undefined });
-      setDflt(null); setStep('idle');
+    try { await lightElement().flash({ source, hexMode: 'enforce', ...(serial ? { require: { serial } } : {}) }); } catch (e) {
+      const x = e as { code?: string; message?: string; detail?: { retry?: boolean } };
+      if (x.code === 'cancelled') setStep('defaults');
+      else if (x.detail?.retry) { setErr(x.message || String(e)); setStep('failed'); }   // half-way: retry on the same light
+      else defaultsFailed(e);
+      return;
     }
+    defaultsDone();
+  };
+  const defaultsDone = () => {
+    if (!dflt) return;
+    const { r, to } = dflt, serial = lightSerial(r), name = to.target.name;
+    const stored = store(r, to, defaultSettings(to));
+    setWritten({ build: to, settings: defaultSettings(to), name, serial: serial ?? stored?.serial ?? null, blank: true });
+    add({ light: name, serial, from: buildText(r.build), to: relShort(to.release), status: 'updated',
+      note: 'Firmware only: its settings fit no map, so the light starts on the new firmware\'s defaults.'
+        + (stored ? ' ' + storedText(stored) : ''), backup: backup.current ?? undefined });
+    setDflt(null); setErr(''); setStep('idle');
+  };
+  const defaultsFailed = (e: unknown) => {
+    if (!dflt) return;
+    add({ light: dflt.to.target.name, serial: lightSerial(dflt.r), from: buildText(dflt.r.build), to: relShort(dflt.to.release), status: 'failed',
+      note: ((e as Error).message || String(e)) + (/restore/.test((e as Error).message ?? '') ? '' : ' If the light stays dark, restore its backup ZIP on the flasher page.'),
+      backup: backup.current ?? undefined });
+    setDflt(null); setErr(''); setStep('idle');
   };
   const cancelDefaults = () => {
     if (!dflt) return;
@@ -1608,6 +1634,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     setFin(null); setErr(''); setStep('idle');
   };
   const giveUp = () => {
+    if (dflt) { defaultsFailed(new Error('Not retried.')); return; }
     if (!cur) return;
     add({ light: lightName(cur.r, cur.plan), serial: lightSerial(cur.r), from: relShort(cur.plan.from.release), to: toText(cur.plan),
       status: 'failed', note: 'Not retried. Reforge kept the settings: if the new firmware got flashed, the next update of this light writes them. '
@@ -1615,6 +1642,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
       backup: backup.current ?? undefined });
     setCur(null); setErr(''); setStep('idle');
   };
+  useOwnRetry(step, giveUp);
 
   const busy = step === 'reading' || step === 'flashing';
   // Load in Editor: once the last light in the log was updated, and nothing else is going on
@@ -1753,11 +1781,11 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
             </div>
           </div>
         )}
-        {step === 'failed' && cur && (
+        {step === 'failed' && (cur || dflt) && (
           <div class="banner">
-            <p>The update of {lightName(cur.r, cur.plan)} did not finish. Reconnect the same light if needed and press <b>Retry</b>.
-              After <b>Stop</b>, Reforge keeps the settings: if the new firmware got flashed, the next update of this light writes them.
-              If the light stays dark, restore its backup ZIP on the flasher page.</p>
+            <p>The update of {cur ? lightName(cur.r, cur.plan) : dflt!.to.target.name} did not finish. Reconnect the same light if needed and press <b>Retry</b>.
+              {cur && <> After <b>Stop</b>, Reforge keeps the settings: if the new firmware got flashed, the next update of this light writes them.</>}
+              {' '}If the light stays dark, restore its backup ZIP on <FlasherLink />.</p>
             <div class="actions fwbtns">
               <button class="btn primary" onClick={retry}>Retry</button>
               <button class="btn" onClick={giveUp}>Stop</button>
@@ -2066,9 +2094,20 @@ function CustomFlash(p: { maps: MapFile; db: LightDb | null; onClose: () => void
     try { flashed(await lightElement().flash({ source: { hex: file.text }, hexMode: 'advise' })); } catch (e) { failed(e); }
   };
   const retry = async () => {
+    const before = err;
     setErr(''); setStep('flashing');
-    try { flashed(await lightElement().retry()); } catch (e) { failed(e); }
+    try { flashed(await lightElement().retry()); } catch (e) {
+      const again = retryAgain(e, before);
+      if (again !== null) { setErr(again); setStep('failed'); }           // cancelled, or failed again: still half-way
+      else if ((e as { code?: string }).code === 'cancelled') dropped();  // cancelled by "start over"
+      else failed(e);
+    }
   };
+  const dropped = () => {
+    setStep('idle');
+    setErr('The flash did not finish and is no longer retried. If the light stays dark, restore its backup ZIP on the flasher page.');
+  };
+  useOwnRetry(step, dropped);
 
   const busy = step === 'flashing' || step === 'reading' || editor.loading;
   return (
@@ -2147,6 +2186,42 @@ function useAdapter(): boolean {
   return on;
 }
 const NO_ADAPTER = 'No adapter is selected: choose it in the widget panel first';
+
+/**
+ * Reforge's own Retry for a failed flash. While it's up (and while flashing, so the two never show together) the widget
+ * leaves its retry key out. After Stop its key is there again, so a failed flash always has exactly one.
+ * `dropped`: the widget let go of the failed flash ("start over"), so there is nothing left to retry.
+ */
+function useOwnRetry(step: string, dropped: () => void) {
+  const own = step === 'flashing' || step === 'failed';
+  const ref = useRef(dropped);
+  ref.current = dropped;
+  useEffect(() => {
+    if (!own) return;
+    const el = lightElement();
+    el.setAttribute('host-retry', '');
+    return () => el.removeAttribute('host-retry');
+  }, [own]);
+  useEffect(() => {
+    if (step !== 'failed') return;
+    const el = lightElement();
+    let live = true;
+    const check = () => {
+      if (!live || el.state?.retry || el.state?.flashed) return;
+      live = false;
+      ref.current();
+    };
+    check();
+    const unsub = (el as unknown as { session?: { subscribe?: (fn: () => void) => () => void } }).session?.subscribe?.(check);
+    return () => { live = false; unsub?.(); };
+  }, [step]);
+}
+/** After a retry that didn't go through: the message to show when it can be tried again, null when it can't. */
+function retryAgain(e: unknown, before: string): string | null {
+  const x = e as { code?: string; message?: string };
+  if (!lightElement().state?.retry) return null;
+  return x.code === 'cancelled' || x.code === 'no-adapter' ? before : x.message || String(e);
+}
 
 function useLightWidget(box: { current: HTMLDivElement | null }) {
   const [ready, setReady] = useState(false);

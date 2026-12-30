@@ -6959,7 +6959,7 @@ function Ui(e) {
 	let t = e.state, n = t.phase;
 	if (!e.apis.serial && !e.apis.usb) return X`<p>${e.apis.android ? Li : Ii}</p>`;
 	if (e.waitingForConnect) return X`<h3>Connect the light</h3><p>Choose the adapter the light is connected to. The browser then asks which device to use.</p>${Hi(e, !0)}`;
-	if (t.retry && (n.name === "idle" || n.name === "ready" || n.name === "failed")) return Xi(t.retry, n.name === "failed" ? n.code : null, n.name === "ready", e.busy, e.flasherUrl);
+	if (t.retry && (n.name === "idle" || n.name === "ready" || n.name === "failed")) return Xi(t.retry, n.name === "failed" ? n.code : null, n.name === "ready", e.busy, e.flasherUrl, e.hostRetry);
 	switch (n.name) {
 		case "connecting": return X`<h3>Connecting…</h3><p>Choose the adapter in the browser dialog.</p>`;
 		case "reading": return n.section === "catalog" ? X`<h3>Identifying the build…</h3><p class="progress-text">Comparing the flash with the firmware catalog.</p>` : X`<h3>Reading the light…</h3>${Bi(`reading ${n.section}`, n.progress.done, n.progress.total)}`;
@@ -7015,12 +7015,12 @@ function Ji(e) {
 function Yi(e) {
 	return X`<p class="hint">A flash of this light did not finish. If it stays dark, restore the backup ZIP on ${Ji(e)}.</p>`;
 }
-function Xi(e, t, n, r, i) {
-	let a = e.stage === "settings", o = a ? "settings not written" : t === "verify" ? "firmware not verified" : "firmware not written", s = a ? "The firmware is flashed and verified; the light runs on its default settings." : "The light may not work until the firmware is flashed again.", c = t === "verify" || t === null && n ? "retry" : "reconnect and retry";
-	return X`<div class="result bad"><h3>${Q("fault", o)}</h3>
-    <p>${s} Reconnect the same light and press "${c}". The flasher checks that it is the same light before it writes.</p>
-    <p class="actions">${Z(c, "retry-flash", "primary", r)}</p>
-    ${a ? "" : X`<p class="hint">If the light stays dark, restore the backup ZIP on ${Ji(i)}.</p>`}</div>`;
+function Xi(e, t, n, r, i, a) {
+	let o = e.stage === "settings", s = o ? "settings not written" : t === "verify" ? "firmware not verified" : "firmware not written", c = o ? "The firmware is flashed and verified; the light runs on its default settings." : "The light may not work until the firmware is flashed again.", l = t === "verify" || t === null && n ? "retry" : "reconnect and retry";
+	return X`<div class="result bad"><h3>${Q("fault", s)}</h3>
+    <p>${c} Reconnect the same light and press ${a ? X`the page's "Retry" button` : X`"${l}"`}. The flasher checks that it is the same light before it writes.</p>
+    ${a ? "" : X`<p class="actions">${Z(l, "retry-flash", "primary", r)}</p>`}
+    ${o ? "" : X`<p class="hint">If the light stays dark, restore the backup ZIP on ${Ji(i)}.</p>`}</div>`;
 }
 function Zi(e, t) {
 	return X`<div class="confirm" role="group" aria-label="confirm the retry">
@@ -7373,7 +7373,11 @@ function Ma(e) {
 	return new URL("../../", e).href;
 }
 var Na = 700, Pa = class extends HTMLElement {
-	static observedAttributes = ["catalog"];
+	static observedAttributes = [
+		"catalog",
+		"flasher",
+		"host-retry"
+	];
 	shadow;
 	session;
 	catalogSrc = null;
@@ -7415,7 +7419,7 @@ var Na = 700, Pa = class extends HTMLElement {
 		}), this.adoptStyles(), this.shadow.addEventListener("click", (e) => this.onClick(e)), this.session.onBackup((e) => this.dispatchEvent(new CustomEvent("backup", { detail: e }))), this.session.subscribe((e) => this.onState(e));
 	}
 	attributeChangedCallback(e) {
-		e === "catalog" && (this.catalogSrc = null);
+		e === "catalog" ? this.catalogSrc = null : this.isConnected && this.render();
 	}
 	read(e) {
 		return this.start(e?.adapter, () => this.session.read(e));
@@ -7448,6 +7452,8 @@ var Na = 700, Pa = class extends HTMLElement {
 		return this.getAttribute("catalog")?.trim() || Ma(import.meta.url);
 	}
 	flasherUrl() {
+		let e = this.getAttribute("flasher")?.trim();
+		if (e) return e;
 		try {
 			return new URL(this.base(), globalThis.location?.href).href;
 		} catch {
@@ -7644,6 +7650,7 @@ var Na = 700, Pa = class extends HTMLElement {
 			armed: this.armed,
 			adapters: this.adapters,
 			selectOnly: this.hasAttribute("select-only"),
+			hostRetry: this.hasAttribute("host-retry"),
 			host: location.hostname,
 			flasherUrl: this.flasherUrl()
 		}).html;
