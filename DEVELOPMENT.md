@@ -631,3 +631,5 @@ messages, no trailers.
   After a retry that was cancelled or failed again, Retry/Stop stay and nothing is logged (`retryAgain`: the widget still has
   the failed flash); "start over" in the widget counts as Stop. After Stop the widget's own key is there again. An update
   with default settings that fails has Retry/Stop too. The widget's restore links go to zeroflow's flasher (`flasher`).
+- Back on a screen that flashes (`useLeave`) asks only when the last flash failed and hasn't gone through since, also after
+  Stop: leaving ends the widget's session, so the retry and the backup are gone. It offers to save the backup ZIP first.

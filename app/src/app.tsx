@@ -136,13 +136,16 @@ function pushRecent(r: Recent) {
 
 function download(name: string, data: BlobPart, type: string) {
   const url = URL.createObjectURL(new Blob([data], { type }));
+  downloadUrl(url, name);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+function downloadUrl(url: string, name: string) {
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
 // newest official ToyKeeper release, marked "(Latest)" in release lists
@@ -1498,6 +1501,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
 
   const finish = (r: LightRead, plan: Planned) => {
     stepRef.current = 'idle';   // at once: the widget's state may report the same success again before the render
+    back.done();
     const serial = lightSerial(r);
     setInterrupted((l) => forgetInterrupted(l, r));
     const stored = store(r, plan.to, plan.settings);
@@ -1579,6 +1583,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   };
   const defaultsDone = () => {
     if (!dflt) return;
+    back.done();
     const { r, to } = dflt, serial = lightSerial(r), name = to.target.name;
     const stored = store(r, to, defaultSettings(to));
     setWritten({ build: to, settings: defaultSettings(to), name, serial: serial ?? stored?.serial ?? null, blank: true });
@@ -1643,6 +1648,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     setCur(null); setErr(''); setStep('idle');
   };
   useOwnRetry(step, giveUp);
+  const back = useLeave(step, () => cur ? lightName(cur.r, cur.plan) : dflt?.to.target.name ?? 'the light', backup, p.onClose);
 
   const busy = step === 'reading' || step === 'flashing';
   // Load in Editor: once the last light in the log was updated, and nothing else is going on
@@ -1834,7 +1840,8 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
         <div class="actions backrow">
           <button class="btn" disabled={!canEdit || busy} onClick={() => written && p.onEdit(written)}
             title="Open the settings just written to the light in the editor">Load in Editor</button>
-          <button class="btn" disabled={busy} onClick={p.onClose}>Back</button>
+          <button class="btn" disabled={busy} onClick={back.leave}>Back</button>
+          {back.question}
         </div>
         <LightCredit />
       </div>
@@ -2061,6 +2068,7 @@ function CustomFlash(p: { maps: MapFile; db: LightDb | null; onClose: () => void
   };
   const flashed = (r: FlashResult & { hexWarnings?: string[] }) => {
     setStep('idle'); setFlashedOk(true);
+    back.done();
     setKept(backup.current);
     const what = r.model ? ` (model ${r.model}${r.build ? `, ${buildText(r.build)}` : ''})` : '';
     setDone(`Flashed ${file?.name ?? 'the firmware'}${what}${r.flashVerified ? ' and verified it' : ''}. `
@@ -2108,6 +2116,7 @@ function CustomFlash(p: { maps: MapFile; db: LightDb | null; onClose: () => void
     setErr('The flash did not finish and is no longer retried. If the light stays dark, restore its backup ZIP on the flasher page.');
   };
   useOwnRetry(step, dropped);
+  const back = useLeave(step, () => file?.name ?? 'the firmware', backup, p.onClose);
 
   const busy = step === 'flashing' || step === 'reading' || editor.loading;
   return (
@@ -2145,7 +2154,8 @@ function CustomFlash(p: { maps: MapFile; db: LightDb | null; onClose: () => void
         <div class="actions backrow">
           <button class="btn" disabled={!flashedOk || !adapter || busy} onClick={editor.load}
             title={flashedOk && !adapter ? NO_ADAPTER : 'Read the light just flashed and open its settings in the editor'}>{editor.loading ? 'Reading…' : 'Load in Editor'}</button>
-          <button class="btn" disabled={busy} onClick={p.onClose}>Back</button>
+          <button class="btn" disabled={busy} onClick={back.leave}>Back</button>
+          {back.question}
         </div>
         <LightCredit />
       </div>
@@ -2215,6 +2225,35 @@ function useOwnRetry(step: string, dropped: () => void) {
     const unsub = (el as unknown as { session?: { subscribe?: (fn: () => void) => () => void } }).session?.subscribe?.(check);
     return () => { live = false; unsub?.(); };
   }, [step]);
+}
+/** The backup ZIP the widget took before a flash. */
+interface BackupZip { url: string; name: string }
+/**
+ * Back on a screen that flashes. Leaving drops a failed flash and its backup, so it asks when the last flash failed and
+ * hasn't gone through since (also after Stop); otherwise it just leaves. `name`: the light, or the file.
+ */
+function useLeave(step: string, name: () => string, backup: { current: BackupZip | null }, onClose: () => void) {
+  const [failed, setFailed] = useState<{ name: string; zip: BackupZip | null } | null>(null);
+  const [asking, setAsking] = useState(false);
+  useEffect(() => { if (step === 'failed') setFailed({ name: name(), zip: backup.current }); }, [step]);
+  return {
+    /** The last flash went through. */
+    done: () => setFailed(null),
+    // (`flashed`: retried with the widget's own key after Stop, and done)
+    leave: () => { if (failed && !lightElement().state?.flashed) setAsking(true); else onClose(); },
+    question: asking && failed && (
+      <Modal title="The last flash didn't finish" onClose={() => setAsking(false)}>
+        <p>The flash of <b>{failed.name}</b> failed and hasn't been completed. If you go back now, it can no longer be retried here
+          {failed.zip ? <>, and Reforge's copy of the light's backup ZIP is gone.</> : '.'}</p>
+        {failed.zip && <p>Save the backup ZIP first: if the light stays dark, it can be restored on <FlasherLink />.</p>}
+        <div class="actions">
+          <button class="btn" onClick={() => setAsking(false)}>Stay here</button>
+          <button class="btn" onClick={onClose}>{failed.zip ? 'Go back without saving' : 'Go back'}</button>
+          {failed.zip && <button class="btn primary" onClick={() => { downloadUrl(failed.zip!.url, failed.zip!.name); onClose(); }}>Save ZIP and go back</button>}
+        </div>
+      </Modal>
+    ),
+  };
 }
 /** After a retry that didn't go through: the message to show when it can be tried again, null when it can't. */
 function retryAgain(e: unknown, before: string): string | null {
