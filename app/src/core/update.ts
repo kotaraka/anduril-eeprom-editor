@@ -7,6 +7,7 @@ import {
   type Build, type MapFile, type Release, type Settings,
 } from './maps';
 import { bikeMax, freshSettings, fromSemantic, toSemantic, validate, type Fresh, type Loss } from './catalog';
+import type { PresetUse } from './auto-preset';
 import { commitOf, identify, layoutAgrees, mapChoices, segmentHex, type BadValue, type LightRead, type MapChoice } from './light';
 
 /** Which firmware the widget's catalog can flash: model numbers by release tag. */
@@ -101,6 +102,8 @@ export type UpdatePlan =
       repaired: BadValue[];             // the light's saved values that were out of range, reset to their defaults
       eeprom: string;                   // Intel HEX of the marker and the settings block, flash()'s eeprom.bytes
       layoutMode: 'enforce' | 'advise';
+      preset?: PresetUse;               // Auto Preset put a preset on top: `settings` and `eeprom` have it (auto-preset.ts)
+      presetErr?: string;               // ... or why it couldn't: the plan is without it, and the user decides
     };
 
 /**

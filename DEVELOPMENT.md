@@ -16,7 +16,7 @@ downgrades), `v2.2.0` (Automatic Firmware Update to any ToyKeeper release since 
 the network first), `v2.2.2` (Back in the lower right corner on the widget screens), `v2.2.3` (Flash as 0281/0282,
 0283/0284; Update to follows the light's model), `v2.2.4` (ranges that follow the firmware), `v2.2.5` (strobe speed
 checked before updates), `v2.2.6` (adapter box in the widget), `v2.2.7` (one adapter at a
-time, Not selected, adapter keys only choose), `v2.2.8` (Automatic Firmware Update card text), `v2.2.9` (added Easter Egg for flashing custom firmware), `v2.2.10` (updated Easter Egg for flashing custom firmware), `v2.2.11` (updated Easter Egg for flashing custom firmware), `v2.2.12` (Lume N1 model change), `v2.2.13` (new list colors, outline on the open editor section).
+time, Not selected, adapter keys only choose), `v2.2.8` (Automatic Firmware Update card text), `v2.2.9` (added Easter Egg for flashing custom firmware), `v2.2.10` (updated Easter Egg for flashing custom firmware), `v2.2.11` (updated Easter Egg for flashing custom firmware), `v2.2.12` (Lume N1 model change), `v2.2.13` (new list colors, outline on the open editor section, Template mode in Save Preset), `v2.13.0` (Auto Preset; numbered on purpose after 2.2.13).
 1.x is the line without the database.
 
 ## Status (2026-12-12)
@@ -343,6 +343,25 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 - The site hosts the firmware itself, in the catalog copied from the fork (`tools/catalog/make-catalog.py`):
   nothing is fetched from zeroflow's site. New ToyKeeper firmware arrives when zeroflow adds it and the fork
   is synced (the maps update daily, so the maps can be a few days ahead of the firmware).
+
+## Auto Preset (2.13.0)
+
+- The Auto Preset checkbox and preset button on Automatic Firmware Update, above the widget: the preset goes on every light it updates.
+  `core/auto-preset.ts`. localStorage keeps the checkbox (`reforge.autoPreset`) and a copy of the preset
+  (`reforge.autoPresetFile`); a file changed later has to be selected again. Both are locked while a light is in progress.
+- `withAutoPreset()` runs on every plan (`prep` in `FirmwareUpdate`), before the flash: `planPreset` on the carried-over settings, so
+  firmware and settings still go in one `flash()` call. The light's own settings stay unless the preset is a template.
+  Settings the release doesn't have are dropped without a word; new ones are at their defaults already (`carry`).
+- Calibration in the preset is always left out: every light keeps its own.
+- Losses, repairs and new settings the preset decides anyway are taken off the plan, so a template needs no review for them.
+- A result that fails `validate()` (a floor above the light's own ceiling) isn't applied: `presetErr`, the review says why, and Continue
+  updates without it. A light already up to date is left as it is, with the reason in the log.
+- A light that already runs the release: `current()` writes only the settings (`planLightWrite`, `writeEeprom`), status `written`.
+  Nothing is written when it already has them.
+- A light whose settings fit no map (`planDefaultsUpdate`): the defaults with the preset on top, written with the flash.
+- An interrupted update keeps the settings with the preset in them, and the preset's name and count (`Interrupted.preset`).
+- The log line counts changes against the settings the light would have had without the preset.
+- Tests: `tests/auto-preset.test.ts`.
 
 ## Loneoceans firmware mirror and choice (2.1.4)
 

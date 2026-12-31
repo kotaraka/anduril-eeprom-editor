@@ -10,6 +10,10 @@ import {
   CALIBRATION, PRESET_EXT, changedItems, makePreset, parsePreset, planPreset, presetFresh, presetItems, describeItem,
   type PlanRow, type PresetFile,
 } from './core/preset';
+import {
+  applyAutoPreset, loadAutoPreset, loadAutoPresetOn, presetCalibration, presetOnDefaults, presetText, saveAutoPreset, saveAutoPresetOn,
+  settingsHex, withAutoPreset, type AutoPreset, type AutoResult, type Planned,
+} from './core/auto-preset';
 import { badText, SITE_URL, buildText, catalogBase, commitOf, hasSavedSettings, identify, lightDefaults, lightSerial, loadWidget, mapChoices, olderThanMaps, planLightWrite, type EepromWriteResult, type MapChoice, type Identified, type LightRead, type LightWritePlan } from './core/light';
 import {
   RAMP_GROUPS, TABS, countInvalid, rampSize, describeValue, loadImage, tabRows, freshSettings, fromSemantic, meaningDiff, meaningSignature, metaFor, toSemantic, validate,
@@ -676,7 +680,7 @@ function Start(p: { maps: MapFile; onText: (n: string, t: string) => void; onNew
         <p class="dim small startcredit"><a href={FLASHER_PAGE} target="_blank" rel="noopener noreferrer">Anduril Web Flasher</a> by Zeroflow<br />
           Includes zeroflow's anduril-webflasher widget (MIT licence); Anduril and the Loneoceans fork are GPL v3.<br />
           Files never leave this device. Maps are generated from
-          ToyKeeper's Anduril source for every release and light. · v{__VERSION__.replace(/\.0$/, '')}{__BUILD__ && ` (${__BUILD__})`}<br />
+          ToyKeeper's Anduril source for every release and light. · v{__VERSION__}{__BUILD__ && ` (${__BUILD__})`}<br />
           Free software under the GNU GPL v3, provided as is, without warranty.</p>
         <p class="dim small startcopy">December 2026 © Kotarak</p>
       </main>
@@ -1280,9 +1284,9 @@ async function loHex(base: string, file: string, sha256: string): Promise<string
   return new TextDecoder().decode(bytes);
 }
 
-type UpdateRow = { light: string; serial: string | null; from: string; to: string;
-  status: 'updated' | 'current' | 'skipped' | 'cancelled' | 'failed'; note: string; backup?: { url: string; name: string } };
-type Planned = Extract<UpdatePlan, { ok: true }>;
+// 'written': only the settings, on a light that already ran the firmware (Auto Preset); preset: what Auto Preset did
+type UpdateRow = { light: string; serial: string | null; from: string; to: string; preset?: string;
+  status: 'updated' | 'written' | 'current' | 'skipped' | 'cancelled' | 'failed'; note: string; backup?: { url: string; name: string } };
 
 /**
  * Load in Editor on the custom firmware page (2.2.11): read the light again and open it in the editor, linked to its
@@ -1318,7 +1322,20 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   const adapter = useAdapter();
   const [fw, setFw] = useState<FirmwareIndex | null>(null);
   const [fwErr, setFwErr] = useState('');
-  const [step, setStep] = useState<'idle' | 'reading' | 'review' | 'flashing' | 'failed' | 'finish' | 'defaults'>('idle');
+  const [step, setStep] = useState<'idle' | 'reading' | 'review' | 'flashing' | 'writing' | 'failed' | 'finish' | 'defaults'>('idle');
+  // Auto Preset: put this preset on every light, on top of its own settings (kept by the browser; can't change during a light)
+  const [autoOn, setAutoOn] = useState(loadAutoPresetOn);
+  const [preset, setPreset] = useState<AutoPreset | null>(loadAutoPreset);
+  const [presetMsg, setPresetMsg] = useState('');
+  const presetInput = useRef<HTMLInputElement>(null);
+  const auto = autoOn ? preset : null;
+  const prep = (pl: UpdatePlan): UpdatePlan => pl.ok && auto ? withAutoPreset(pl, auto) : pl;
+  const readPreset = (name: string, text: string) => {
+    try {
+      const x = { name, file: parsePreset(text) };
+      saveAutoPreset(x); setPreset(x); setPresetMsg('');
+    } catch (e) { setPresetMsg(`${name}: ${(e as Error).message}`); }
+  };
   // the light being updated: its ToyKeeper plan and, for a Loneoceans light, the Loneoceans one; `choice` is the one to flash
   // pick: the maps offered for a light whose model has no release at its build date, the one in use, and the planner's inputs
   type Pick = { choices: MapChoice[]; i: number; err: string; fallback?: { build: Build; settings: Settings } };
@@ -1334,7 +1351,8 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   const [interrupted, setInterrupted] = useState<Interrupted[]>(loadInterrupted);
   const [fin, setFin] = useState<{ r: LightRead; x: Interrupted } | null>(null);
   // a light whose saved settings fit no map: offered the newest firmware with its defaults (firmware only)
-  const [dflt, setDflt] = useState<{ r: LightRead; to: Build; source: { build: string; model: string }; why: string; downgrade?: string } | null>(null);
+  const [dflt, setDflt] = useState<{ r: LightRead; to: Build; source: { build: string; model: string }; why: string; downgrade?: string;
+    preset?: AutoResult } | null>(null);
   const [mirror, setMirror] = useState<{ base: string; mirror: LoMirror } | null>(null);
   // the ToyKeeper release every light of this session is updated to: '' = the newest (each light's newest with firmware)
   const [toRef, setToRef] = useState('');
@@ -1346,7 +1364,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   const [addDb, setAddDb] = useState(true);
   const backup = useRef<{ url: string; name: string } | null>(null);
   const supported = 'serial' in navigator || 'usb' in navigator;
-  useClearOnReconnect(() => setErr(''), step === 'reading' || step === 'flashing');
+  useClearOnReconnect(() => setErr(''), step === 'reading' || step === 'flashing' || step === 'writing');
   const [written, setWritten] = useState<Written | null>(null);   // for Load in Editor
 
   useEffect(() => {
@@ -1403,10 +1421,50 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   /** A light that already runs the target firmware: nothing is written, so the database isn't touched either. */
   const upToDate = (r: LightRead, plan: Planned) => add({ light: lightName(r, plan), serial: lightSerial(r),
     from: relShort(plan.from.release), to: toText(plan), status: 'current',
+    preset: plan.preset ? `Preset ${plan.preset.name}: the light already has its settings.` : presetFailed(plan),
     note: (plan.loneoceans ? "Already on Loneoceans' newest published firmware; nothing flashed."
       : toRef && plan.to.release.ref === toRef ? `Already on ${toRef}, the chosen release; nothing flashed.`
       : 'Already on the newest official release; nothing flashed.')
       + (addDb && p.db ? ' Nothing was written, so the database is unchanged.' : '') });
+
+  /** Why Auto Preset left this light alone, for the log. */
+  const presetFailed = (plan: Planned) => plan.presetErr && auto ? `Preset not applied: ${plan.presetErr}` : undefined;
+  /** A light that already runs the target firmware: with Auto Preset its settings are still written, without a flash. */
+  const current = async (r: LightRead, plan: Planned) => {
+    const same = () => { upToDate(r, plan); setCur(null); setStep('idle'); };
+    if (!plan.preset) return same();
+    const serial = lightSerial(r);
+    const row = { light: lightName(r, plan), serial, from: relShort(plan.from.release), to: '' };
+    const pl = planLightWrite(p.maps, plan.to, plan.settings, r);
+    const no = !pl.ok ? pl.reason : pl.problems.join('; ');
+    if (!pl.ok || no) {
+      add({ ...row, status: 'skipped', note: `Already on ${toText(plan)}; nothing flashed.`, preset: `Preset not applied: ${no}` });
+      setCur(null); setStep('idle');
+      return;
+    }
+    if (!pl.changes.length) return same();
+    setStep('writing');
+    try {
+      const res = await lightElement().writeEeprom({ eeprom: pl.eeprom, madeFor: pl.madeFor, note: pl.note, version: 'strict',
+        layoutMode: pl.layoutMode, ...(serial ? { require: { serial } } : {}) });
+      if (res.bytes.length) {
+        const stored = store(r, pl.build, pl.settings);
+        setWritten({ build: pl.build, settings: pl.settings, name: lightName(r, plan), serial: serial ?? stored?.serial ?? null, blank: false });
+        add({ ...row, status: 'written', preset: presetText(plan.preset), backup: backup.current ?? undefined,
+          note: [`Already on ${toText(plan)}, so nothing was flashed.`,
+            plan.fromFallback ? 'The light had no saved settings: its database entry was written.' : '', storedText(stored)].filter(Boolean).join(' ') });
+      } else upToDate(r, plan);
+    } catch (e) {
+      const c = (e as { code?: string }).code ?? '';
+      if (c === 'cancelled' || c === 'no-adapter') add({ ...row, status: 'cancelled', note: 'Cancelled in the flasher; nothing was changed.' });
+      else {
+        const why = ((e as Error).message || String(e)) + (c === 'light-changed' ? ' Nothing was written; press Update this light again.' : '');
+        setErr(why);
+        add({ ...row, status: 'failed', note: `The preset's settings were not written: ${why}`, backup: backup.current ?? undefined });
+      }
+    }
+    setCur(null); setStep('idle');
+  };
 
   /** Read the light in the adapter, plan its update, and flash it right away when there is nothing to accept first. */
   const update = async () => {
@@ -1446,11 +1504,11 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     const e = serial ? findLight(p.db, serial) : null;
     const home = e && entryHome(p.maps, e);
     const fallback = home && e ? { build: home, settings: e.settings } : undefined;
-    const plan = planUpdate(p.maps, r, fw, fallback, undefined, toRef || undefined);
+    const plan = prep(planUpdate(p.maps, r, fw, fallback, undefined, toRef || undefined));
     // a light that runs Loneoceans firmware can also stay on it: his newest published firmware, mirrored by Reforge
     const lb = lightBuild(p.maps, r);
     const lo = mirror && lb.ok && isLoneoceans(lb.from) && mirror.mirror.firmware.some((f) => f.model === r.model)
-      ? planLoUpdate(p.maps, r, mirror.mirror, fallback) : null;
+      ? prep(planLoUpdate(p.maps, r, mirror.mirror, fallback)) : null;
     if (lo?.ok) {
       setCur({ r, plan: plan.ok ? plan : lo, tk: plan.ok ? plan : null, tkNote: plan.ok ? '' : plan.reason, lo, loNote: '', fb: fallback });
       setChoice(plan.ok ? 'tk' : 'lo');
@@ -1462,7 +1520,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
       const choices = mapChoices(p.maps, r);
       for (let i = 0; i < choices.length; i++) {
         const c = choices[i].build;
-        const pp = planUpdate(p.maps, r, fw, fallback, { ref: c.release.ref, model: c.target.model }, toRef || undefined);
+        const pp = prep(planUpdate(p.maps, r, fw, fallback, { ref: c.release.ref, model: c.target.model }, toRef || undefined));
         if (!pp.ok) continue;
         setCur({ r, plan: pp, tk: pp, tkNote: '', lo: null, loNote: '', pick: { choices, i, err: '', fallback } });
         setChoice('tk');
@@ -1473,7 +1531,8 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     // nothing fits its saved settings: offer the firmware alone, the light starting on the new firmware's defaults
     if (!plan.ok && !lb.ok && (() => { const id = identify(p.maps, r); return !id.release || (!id.exact && !id.bad); })()) {
       const d = planDefaultsUpdate(p.maps, r, fw, toRef || undefined);
-      if (d.ok) { setDflt({ r, to: d.to, source: d.source, why: plan.reason, downgrade: d.downgrade }); setErr(''); setStep('defaults'); return; }
+      if (d.ok) { setDflt({ r, to: d.to, source: d.source, why: plan.reason, downgrade: d.downgrade,
+        ...(auto ? { preset: presetOnDefaults(d.to, auto) } : {}) }); setErr(''); setStep('defaults'); return; }
     }
     if (!plan.ok) {
       add({ light: r.name ?? r.model ?? 'light', serial, from: buildText(r.build), to: '', status: 'skipped',
@@ -1488,14 +1547,10 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
       setStep('review');
       return;
     }
-    if (plan.upToDate) {
-      upToDate(r, plan);
-      setStep('idle');
-      return;
-    }
+    if (plan.upToDate) { await current(r, plan); return; }
     setCur({ r, plan, tk: plan, tkNote: '', lo: null, loNote: lo && !lo.ok ? lo.reason : '' });
     setChoice('tk');
-    if (plan.confirm.length || plan.losses.length) { setStep('review'); return; }
+    if (plan.confirm.length || plan.losses.length || plan.presetErr) { setStep('review'); return; }
     await flash(r, plan);
   };
 
@@ -1509,11 +1564,13 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
       blank: plan.blank && !plan.fromFallback });
     const fresh = Object.values(plan.fresh).filter((f) => f.kind === 'new').length;
     add({ light: lightName(r, plan), serial, from: relShort(plan.from.release), to: toText(plan), status: 'updated',
-      note: [plan.blank ? (plan.fromFallback ? 'The light had no saved settings: its database entry was written.' : 'The light had no saved settings: it starts on the defaults.') : 'Settings carried over.',
+      note: [plan.blank ? (plan.fromFallback ? 'The light had no saved settings: its database entry was written.' : 'The light had no saved settings: it starts on the defaults.')
+          : plan.preset?.all ? 'Calibration carried over.' : 'Settings carried over.',
         fresh ? `${fresh} new setting${fresh === 1 ? '' : 's'} at the default.` : '',
         plan.repaired.length ? `Out of range on the light, reset to the default: ${badText(plan.repaired)}.` : '',
         plan.losses.length ? `${plan.losses.length} could not be carried over as they were.` : '',
         storedText(stored)].filter(Boolean).join(' '),
+      preset: plan.preset ? presetText(plan.preset) : presetFailed(plan),
       backup: backup.current ?? undefined });
     setCur(null);
     setStep('idle');
@@ -1532,7 +1589,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     if (r.model) setInterrupted((l) => rememberInterrupted(l, { serial: lightSerial(r), model: r.model!, mcu: r.mcu ?? null,
       name: lightName(r, plan), from: relShort(plan.from.release), fromRef: plan.from.release.ref, to: toText(plan), toRef: plan.to.release.ref,
       ...(plan.modelChange ? { toModel: plan.modelChange.to } : {}),
-      ...(plan.loneoceans ? { lo: plan.loneoceans } : {}), settings: plan.settings, at: new Date().toISOString() }));
+      ...(plan.loneoceans ? { lo: plan.loneoceans } : {}), ...(plan.preset ? { preset: plan.preset } : {}), settings: plan.settings, at: new Date().toISOString() }));
     if (x.detail?.retry) { setStep('failed'); return; }   // the light is half-way: retry on the same light
     add({ light: lightName(r, plan), serial: lightSerial(r), from: relShort(plan.from.release), to: toText(plan), status: 'failed',
       note: x.message || String(e), backup: backup.current ?? undefined });
@@ -1569,10 +1626,12 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   /** Firmware only, for a light whose settings fit no map: it starts on the new firmware's defaults. */
   const flashDefaults = async () => {
     if (!dflt) return;
-    const { r, source } = dflt;
+    const { r, to, source, preset: x } = dflt;
     const serial = lightSerial(r);
+    // with Auto Preset the defaults are written with the preset on top; otherwise the light is left without saved settings
+    const eeprom = x?.ok && x.use.changes ? { bytes: settingsHex(to, x.settings), layoutMode: 'enforce' as const } : undefined;
     setErr(''); setStep('flashing');
-    try { await lightElement().flash({ source, hexMode: 'enforce', ...(serial ? { require: { serial } } : {}) }); } catch (e) {
+    try { await lightElement().flash({ source, hexMode: 'enforce', ...(eeprom ? { eeprom } : {}), ...(serial ? { require: { serial } } : {}) }); } catch (e) {
       const x = e as { code?: string; message?: string; detail?: { retry?: boolean } };
       if (x.code === 'cancelled') setStep('defaults');
       else if (x.detail?.retry) { setErr(x.message || String(e)); setStep('failed'); }   // half-way: retry on the same light
@@ -1584,12 +1643,15 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   const defaultsDone = () => {
     if (!dflt) return;
     back.done();
-    const { r, to } = dflt, serial = lightSerial(r), name = to.target.name;
-    const stored = store(r, to, defaultSettings(to));
-    setWritten({ build: to, settings: defaultSettings(to), name, serial: serial ?? stored?.serial ?? null, blank: true });
+    const { r, to, preset: x } = dflt, serial = lightSerial(r), name = to.target.name;
+    const settings = x?.ok ? x.settings : defaultSettings(to);
+    const stored = store(r, to, settings);
+    setWritten({ build: to, settings, name, serial: serial ?? stored?.serial ?? null, blank: !(x?.ok && x.use.changes) });
     add({ light: name, serial, from: buildText(r.build), to: relShort(to.release), status: 'updated',
-      note: 'Firmware only: its settings fit no map, so the light starts on the new firmware\'s defaults.'
-        + (stored ? ' ' + storedText(stored) : ''), backup: backup.current ?? undefined });
+      note: (x?.ok && x.use.changes ? 'Its settings fit no map, so it starts on the new firmware\'s defaults.'
+        : 'Firmware only: its settings fit no map, so the light starts on the new firmware\'s defaults.')
+        + (stored ? ' ' + storedText(stored) : ''),
+      preset: x && (x.ok ? presetText(x.use) : `Preset not applied: ${x.reason}`), backup: backup.current ?? undefined });
     setDflt(null); setErr(''); setStep('idle');
   };
   const defaultsFailed = (e: unknown) => {
@@ -1611,7 +1673,10 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     const { r, x } = fin;
     const serial = lightSerial(r);
     const to = interruptedTarget(p.maps, x)!;
-    const pl = planLightWrite(p.maps, to, x.settings, r);
+    // the kept settings have the preset of that time; one selected now goes on top (it changes nothing when it's the same)
+    const ap = auto ? applyAutoPreset(to, x.settings, auto) : null;
+    const used = ap?.ok ? (ap.use.changes || x.preset?.name !== ap.use.name ? ap.use : x.preset) : x.preset;
+    const pl = planLightWrite(p.maps, to, ap?.ok ? ap.settings : x.settings, r);
     if (!pl.ok) { setErr(pl.reason); return; }
     setErr(''); setStep('flashing');
     try {
@@ -1623,6 +1688,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
       add({ light: x.name, serial, from: x.from, to: x.to, status: 'updated',
         note: (res.bytes.length ? 'Finished the interrupted update: the settings were written.'
           : 'Finished the interrupted update: the light already had the settings.') + (stored ? ' ' + storedText(stored) : ''),
+        preset: ap && !ap.ok ? `Preset not applied: ${ap.reason}` : used && presetText(used),
         backup: backup.current ?? undefined });
       setFin(null); setStep('idle');
     } catch (e) {
@@ -1650,11 +1716,12 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   useOwnRetry(step, giveUp);
   const back = useLeave(step, () => cur ? lightName(cur.r, cur.plan) : dflt?.to.target.name ?? 'the light', backup, p.onClose);
 
-  const busy = step === 'reading' || step === 'flashing';
+  const busy = step === 'reading' || step === 'flashing' || step === 'writing';
   // Load in Editor: once the last light in the log was updated, and nothing else is going on
-  const canEdit = !!written && step === 'idle' && log.length > 0 && log[log.length - 1].status === 'updated';
+  const canEdit = !!written && step === 'idle' && log.length > 0 && ['updated', 'written'].includes(log[log.length - 1].status);
+  const cal = preset ? presetCalibration(preset.file) : [];
   const plan = cur?.plan;
-  const STATUS: Record<UpdateRow['status'], string> = { updated: '✓ updated', current: '✓ up to date', skipped: '– skipped', cancelled: '– cancelled', failed: '✗ failed' };
+  const STATUS: Record<UpdateRow['status'], string> = { updated: '✓ updated', written: '✓ settings written', current: '✓ up to date', skipped: '– skipped', cancelled: '– cancelled', failed: '✗ failed' };
   return (
     <div class="page center">
       <div class="dialog wide">
@@ -1668,6 +1735,19 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
         <FirstUse interfaces />
         {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge.</div>}
         {fwErr && <p class="error">{fwErr}</p>}
+        <div class="inline gap wrap autopreset">
+          <label class="check" title="When checked, the selected preset will be applied automatically during firmware update">
+            <input type="checkbox" checked={autoOn} disabled={step !== 'idle'}
+              onChange={(e) => { const v = (e.target as HTMLInputElement).checked; saveAutoPresetOn(v); setAutoOn(v); }} />Auto Preset</label>
+          <button class={'btn small' + (preset ? '' : ' none')} disabled={step !== 'idle'} onClick={() => askPresetFile(presetInput.current, readPreset)}
+            title={preset ? `${preset.name}: ${preset.file.items.length} settings${preset.file.defaults ? ', saved in Template mode' : ''}${preset.file.source
+              ? `, from ${preset.file.source.name} ${preset.file.source.release}` : ''}. Press to select another preset file.` : 'Select a preset file'}>
+            {preset ? preset.name : 'not selected'}</button>
+          <PresetInput input={presetInput} read={readPreset} />
+          {presetMsg ? <span class="ferr">{presetMsg}</span>
+            : autoOn && !preset ? <span class="dim small">No preset selected, so none will be applied.</span>
+            : autoOn && cal.length > 0 && <span class="dim small">Its {cal.map((x) => x.toLowerCase()).join(' and ')} won't be applied: every light keeps its own.</span>}
+        </div>
         <div ref={box} class="lightbox">{!ready && !loadErr && <span class="dim small">Loading the flasher widget…</span>}</div>
         {(loadErr || err) && <p class="error">{loadErr || err}</p>}
 
@@ -1695,7 +1775,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
                 <label class="inline gap fwchoice">Flash as
                   <select value={cur.as ?? ''} onChange={(e) => {
                     const v = (e.target as HTMLSelectElement).value;
-                    const pp = planUpdate(p.maps, cur.r, fw!, cur.fb, undefined, toRef || undefined, v || undefined);
+                    const pp = prep(planUpdate(p.maps, cur.r, fw!, cur.fb, undefined, toRef || undefined, v || undefined));
                     setCur(pp.ok ? { ...cur, plan: pp, tk: pp, as: v, asErr: '' } : { ...cur, as: v, asErr: pp.reason });
                   }}>
                     <option value="">{mine} {name(mine)} (this light's model)</option>
@@ -1717,7 +1797,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
                 <select value={cur.pick.i} onChange={(e) => {
                   const i = +(e.target as HTMLSelectElement).value;
                   const c = cur.pick!.choices[i].build;
-                  const pp = planUpdate(p.maps, cur.r, fw!, cur.pick!.fallback, { ref: c.release.ref, model: c.target.model }, toRef || undefined);
+                  const pp = prep(planUpdate(p.maps, cur.r, fw!, cur.pick!.fallback, { ref: c.release.ref, model: c.target.model }, toRef || undefined));
                   setCur(pp.ok ? { ...cur, plan: pp, tk: pp, pick: { ...cur.pick!, i, err: '' } }
                     : { ...cur, pick: { ...cur.pick!, i, err: pp.reason } });
                 }}>
@@ -1745,13 +1825,13 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
                 </>}
               </>;
             })()}
+            {plan.preset && <p>Preset <b>{plan.preset.name}</b> will be applied: {plan.preset.changes || 'no'} change{plan.preset.changes === 1 ? '' : 's'}.</p>}
+            {plan.presetErr && <p class="warn">Preset <b>{auto?.name}</b> can't be applied to this light: {plan.presetErr}. <b>Continue</b> updates
+              the light without it.</p>}
             <div class="actions fwbtns">
-              <button class="btn primary" disabled={!!cur.pick?.err || !!cur.asErr || (!adapter && !plan.upToDate)}
-                title={adapter || plan.upToDate ? undefined : NO_ADAPTER} onClick={() => {
-                if (!plan.upToDate) { void flash(cur.r, plan); return; }
-                upToDate(cur.r, plan);
-                setCur(null); setStep('idle');
-              }}>Continue</button>
+              <button class="btn primary" disabled={!!cur.pick?.err || !!cur.asErr || (!adapter && !(plan.upToDate && !plan.preset))}
+                title={adapter || (plan.upToDate && !plan.preset) ? undefined : NO_ADAPTER}
+                onClick={() => void (plan.upToDate ? current(cur.r, plan) : flash(cur.r, plan))}>Continue</button>
               <button class="btn" onClick={() => { add({ light: lightName(cur.r, plan), serial: lightSerial(cur.r), from: relShort(plan.from.release),
                 to: toText(plan), status: 'cancelled', note: 'Cancelled before flashing; nothing was changed.' }); setCur(null); setStep('idle'); }}>Cancel</button>
             </div>
@@ -1767,8 +1847,11 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
                   light's saved settings, so they can't be carried over.</>}</p>
             {dflt.downgrade && <p class="warn"><b>{dflt.downgrade}</b></p>}
             <p class="warn"><b>The light's settings will be lost.</b> Reforge can still {dflt.downgrade ? 'do it' : 'update it'}: it flashes {relShort(dflt.to.release)} for
-              model {dflt.r.model}, firmware only, and the light starts on that firmware's default settings. Set it up again afterwards,
-              or write saved settings from the database.</p>
+              model {dflt.r.model}{dflt.preset?.ok && dflt.preset.use.changes ? <>, and the light starts on that firmware's default settings with
+              preset <b>{dflt.preset.use.name}</b> on top ({dflt.preset.use.changes} change{dflt.preset.use.changes === 1 ? '' : 's'}).</>
+              : <>, firmware only, and the light starts on that firmware's default settings. Set it up again afterwards,
+              or write saved settings from the database.</>}</p>
+            {dflt.preset && !dflt.preset.ok && <p class="warn">Preset <b>{auto?.name}</b> can't be applied to this light: {dflt.preset.reason}.</p>}
             <p class="small">The backup ZIP of this read keeps the old firmware and settings.{!olderThanMaps(p.maps, dflt.r)
               && ' Read from light can still open those settings with a build you choose.'}</p>
             <div class="actions fwbtns">
@@ -1781,7 +1864,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
           <div class="banner fwreview">
             <b>{fin.x.name}: finish the interrupted update ({fin.x.from} → {fin.x.to})</b>
             <p>An update of this light stopped after its firmware was flashed: it runs {fin.x.to}, but the settings carried over from
-              {' '}{fin.x.from} were not written{fin.r.eeprom.every((v) => v === 0xff) ? ', so it runs on the firmware\'s defaults' : ''}.
+              {' '}{fin.x.from}{fin.x.preset ? ` and preset ${fin.x.preset.name}` : ''} were not written{fin.r.eeprom.every((v) => v === 0xff) ? ', so it runs on the firmware\'s defaults' : ''}.
               Reforge kept them: press <b>Write settings</b> to write them now.</p>
             {!lightSerial(fin.r) && <p class="small">This light has no serial number, so Reforge can't be sure it is the same{' '}
               {fin.x.model} it was updating ({new Date(fin.x.at).toLocaleString()}). Write only if it is.</p>}
@@ -1822,7 +1905,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
         <div class="inline gap wrap fwactions">
           <button class="btn primary savegood" disabled={!fw || !ready || !adapter || busy || step === 'review' || step === 'failed' || step === 'finish' || step === 'defaults'}
             title={adapter ? undefined : NO_ADAPTER} onClick={update}>
-            {step === 'reading' ? 'Reading…' : step === 'flashing' ? 'Flashing…' : 'Update this light'}</button>
+            {step === 'reading' ? 'Reading…' : step === 'flashing' ? 'Flashing…' : step === 'writing' ? 'Writing…' : 'Update this light'}</button>
           <label class="check small"><input type="checkbox" checked={addDb && !!p.db} disabled={!p.db} onChange={(e) => setAddDb((e.target as HTMLInputElement).checked)} />
             {p.db ? `Keep each updated light in the database (${p.dbName ?? 'open database'})` : 'Open a database on the start page to keep updated lights in it'}</label>
           {p.db && p.dbDirty && <button class="btn primary" onClick={p.onSaveDb}>Save DB</button>}
@@ -1835,7 +1918,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
               <tr key={i} class={x.status}>
                 <td>{x.light}{x.serial && <div class="dim mono">{x.serial}</div>}</td>
                 <td class="mono">{x.from}{x.to && ` → ${x.to}`}</td>
-                <td><b>{STATUS[x.status]}</b><div class="dim">{x.note}</div></td>
+                <td><b>{STATUS[x.status]}</b><div class="dim">{x.note}</div>{x.preset && <div class="fwpreset">{x.preset}</div>}</td>
                 <td>{x.backup && <a href={x.backup.url} download={x.backup.name}>backup ZIP</a>}</td>
               </tr>))}
             </tbody>
@@ -2680,6 +2763,32 @@ function PickBuild(p: { maps: MapFile; img: Uint8Array; fileName: string; preset
 type Tab = TabId | 'raw';
 type LoadedPreset = { file: PresetFile; name: string };
 
+/** Ask for a preset file: the browser's own picker where there is one, else the hidden file input. */
+async function askPresetFile(input: HTMLInputElement | null, read: (name: string, text: string) => void) {
+  const w = window as unknown as { showOpenFilePicker?: (o: unknown) => Promise<{ getFile(): Promise<File> }[]> };
+  if (!w.showOpenFilePicker || PHONE) return input?.click();
+  try {
+    const [h] = await w.showOpenFilePicker({ id: 'anduril-preset', excludeAcceptAllOption: false,
+      types: [{ description: `Anduril preset (*${PRESET_EXT})`, accept: { 'application/json': [PRESET_EXT] } }] });
+    const f = await h.getFile();
+    read(f.name, await f.text());
+  } catch (e) {
+    if ((e as Error).name !== 'AbortError') input?.click();
+  }
+}
+/** The hidden input askPresetFile falls back to. */
+function PresetInput(p: { input: { current: HTMLInputElement | null }; read: (name: string, text: string) => void }) {
+  return (
+    <input ref={p.input} type="file" accept={acceptFor(PRESET_EXT)} hidden
+      onChange={async (e) => {
+        const el = e.target as HTMLInputElement;
+        const f = el.files?.[0];
+        el.value = '';
+        if (f) p.read(f.name, await f.text());
+      }} />
+  );
+}
+
 function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: () => void;
   preset: LoadedPreset | null; setPreset: (x: LoadedPreset) => void;
   switchTo?: string | null; onSwitchShown?: () => void;
@@ -2716,18 +2825,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
     try { p.setPreset({ file: parsePreset(text), name }); setApplying('load'); }
     catch (e) { alert(`${name}: ${(e as Error).message}`); }
   };
-  const openPreset = async () => {
-    const w = window as unknown as { showOpenFilePicker?: (o: unknown) => Promise<{ getFile(): Promise<File> }[]> };
-    if (!w.showOpenFilePicker || PHONE) return presetInput.current?.click();
-    try {
-      const [h] = await w.showOpenFilePicker({ id: 'anduril-preset', excludeAcceptAllOption: false,
-        types: [{ description: `Anduril preset (*${PRESET_EXT})`, accept: { 'application/json': [PRESET_EXT] } }] });
-      const f = await h.getFile();
-      readPreset(f.name, await f.text());
-    } catch (e) {
-      if ((e as Error).name !== 'AbortError') presetInput.current?.click();
-    }
-  };
+  const openPreset = () => askPresetFile(presetInput.current, readPreset);
   const [switchRef] = useState(p.switchTo ?? null);
   useEffect(() => { if (p.switchTo) p.onSwitchShown?.(); }, []);
   const def = useMemo(() => defaultSettings(b), [b]);
@@ -2774,13 +2872,7 @@ function Editor(p: { maps: MapFile; doc: Doc; setDoc: (d: Doc) => void; onHome: 
           <button class="btn" onClick={() => setDialog('presetSave')}
             title="Save some of these settings as a preset you can apply to any light">Save Preset</button>
           </div>
-          <input ref={presetInput} type="file" accept={acceptFor(PRESET_EXT)} hidden
-            onChange={async (e) => {
-              const el = e.target as HTMLInputElement;
-              const f = el.files?.[0];
-              el.value = '';
-              if (f) readPreset(f.name, await f.text());
-            }} />
+          <PresetInput input={presetInput} read={readPreset} />
         <div class="toprow second">
           <span class="modeltag">Model: <b class="mono">{b.target.model}</b></span>
           <label class="fnamewrap"><span class="sub dim">EEPROM File</span>

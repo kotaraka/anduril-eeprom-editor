@@ -9,6 +9,7 @@
  * to be written.
  */
 import { findBuild, type Build, type MapFile, type Settings } from './maps';
+import type { PresetUse } from './auto-preset';
 import { commitOf, lightSerial, type LightRead } from './light';
 import { lightBuild, loBuild, type LoFirmware } from './update';
 
@@ -24,6 +25,7 @@ export interface Interrupted {
   toModel?: string;        // the target's model, when the light was flashed as its partner model (PARTNER_MODELS)
   lo?: LoFirmware;         // the target, when it was Loneoceans' published firmware
   settings: Settings;      // the settings carried over, in the target's map
+  preset?: PresetUse;      // Auto Preset had put this preset on them
   at: string;              // when it failed (ISO time)
 }
 
