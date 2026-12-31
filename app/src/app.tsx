@@ -1119,7 +1119,7 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
         ? 'The light has saved settings, so the editor opens with the light\'s settings. Update DB in the editor stores them.'
         : 'The light has no saved settings (just flashed?), so the editor opens with the settings stored in the database.'}</div>
       {hasSaved && (
-        <label class="inline gap small"><input type="checkbox" checked={replace} onChange={(e) => setReplace((e.target as HTMLInputElement).checked)} />
+        <label class="inline gap small longcheck"><input type="checkbox" checked={replace} onChange={(e) => setReplace((e.target as HTMLInputElement).checked)} />
           <span>Replace the stored settings with the light's own</span></label>
       )}
     </>
@@ -2454,12 +2454,12 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
         <FirstUse interfaces />
       {!supported && <div class="banner">This browser has neither Web Serial nor WebUSB. Use Chrome or Edge (Firefox: UPDI only).</div>}
       {manualDoc && (
-        <label class="inline gap small ispsame"><input type="checkbox" checked={ispSame} onChange={(e) => setIspSame((e.target as HTMLInputElement).checked)} />
+        <label class="inline gap small longcheck ispsame"><input type="checkbox" checked={ispSame} onChange={(e) => setIspSame((e.target as HTMLInputElement).checked)} />
           <span>The connected light is <b>{docEntry ? lightLabel(docEntry) : 'the stored light these settings belong to'}</b> (it has no serial number to check):
             write its voltage and thermal calibration too. Untick for another light, which then keeps its own.</span></label>
       )}
       {p.doc.serial && (
-        <label class="inline gap small ispsame"><input type="checkbox" checked={writeCal} onChange={(e) => setWriteCal((e.target as HTMLInputElement).checked)} />
+        <label class="inline gap small longcheck ispsame"><input type="checkbox" checked={writeCal} onChange={(e) => setWriteCal((e.target as HTMLInputElement).checked)} />
           <span>Also write voltage and thermal calibration (replaces this light's own){manualDoc ? ', also when it is another light' : ''}.
             Normally a light these settings didn't come from keeps its own.</span></label>
       )}
