@@ -4,7 +4,7 @@
 
 import { defaultSettings, findBuild, relShort, type Build, type MapFile, type Settings, type Value } from './maps';
 import {
-  RAMP_GROUPS, TABS, aux1Patterns, aux1Split, describeValue, freshSettings, fromSemantic, metaFor,
+  RAMP_GROUPS, TABS, aux1Join, aux1Patterns, aux1Split, describeValue, freshSettings, fromSemantic, metaFor,
   tabRows, toSemantic, validate, type Fresh, type Semantic, type TabId,
 } from './catalog';
 
@@ -28,8 +28,15 @@ export interface PresetFile {
   name: string;
   saved: string;
   source: { release: string; model: string; name: string };
+  /**
+   * Saved with "Apply defaults to unchanged settings (Template mode)": its unchanged items are marked `default`. 'all': every
+   * setting of the source light but calibration was ticked, so settings that light didn't have go to default as well.
+   */
+  defaults?: 'ticked' | 'all';
   // text: the value as shown on the light it was saved from, e.g. "Low · Green"
-  items: { id: string; label: string; value: unknown; text?: string }[];
+  // default: gets the default of the light and release it is applied to. The value is there too: a Reforge from
+  // before this option doesn't know the mark and applies that.
+  items: { id: string; label: string; value: unknown; text?: string; default?: true }[];
 }
 
 /** Settings that belong to one physical driver: presets skip them, and a write from another light keeps the light's own. */
@@ -95,19 +102,37 @@ const rawOf = (b: Build, it: PresetItem, s: Settings) => {
   return JSON.stringify(v);
 };
 
+/** Give `to` the value `from` has for one item, both settings of build `b`. */
+function copyItem(b: Build, it: PresetItem, from: Settings, to: Settings) {
+  const v = from[it.key], cur = to[it.key];
+  if (typeof it.part === 'number') {
+    const arr = [...(cur as number[])];
+    arr[it.part] = (v as number[])[it.part];
+    to[it.key] = arr;
+  } else if (it.part) {
+    const raw = b.byKey.get(it.key)!.raw;
+    const a = { ...aux1Split(raw, cur as number), [it.part]: aux1Split(raw, v as number)[it.part] };
+    to[it.key] = aux1Join(raw, a.off, a.lockout);
+  } else to[it.key] = structuredClone(v);
+}
+
 /** Ids of the items whose value differs from this build's defaults. */
 export function changedItems(b: Build, s: Settings): Set<string> {
   const def = defaultSettings(b);
   return new Set(presetItems(b).filter((it) => rawOf(b, it, s) !== rawOf(b, it, def)).map((it) => it.id));
 }
 
-export function makePreset(b: Build, s: Settings, ids: Set<string>, name: string): PresetFile {
+/** `asDefault`: the items that are at this build's default are saved as "default", not as their value. */
+export function makePreset(b: Build, s: Settings, ids: Set<string>, name: string, asDefault = false): PresetFile {
   const sem = toSemantic(b, s);
+  const all = presetItems(b), changed = changedItems(b, s);
   return {
     format: PRESET_FORMAT, version: 1, name, saved: new Date().toISOString().slice(0, 10),
     source: { release: b.release.ref, model: b.target.model, name: b.target.name },
-    items: presetItems(b).filter((it) => ids.has(it.id))
-      .map((it) => ({ id: it.id, label: it.label, value: pick(sem, it), text: describeItem(b, it, s) })),
+    ...(asDefault ? { defaults: all.every((it) => it.calibration || ids.has(it.id)) ? 'all' as const : 'ticked' as const } : {}),
+    items: all.filter((it) => ids.has(it.id))
+      .map((it) => ({ id: it.id, label: it.label, value: pick(sem, it), text: describeItem(b, it, s),
+                      ...(asDefault && !changed.has(it.id) ? { default: true as const } : {}) })),
   };
 }
 
@@ -123,6 +148,8 @@ export interface PlanRow {
   before: string;
   after: string;
   same: boolean;          // already set to this value
+  def?: boolean;          // the preset resets it to this build's default
+  extra?: boolean;        // ... although the light the preset was saved from doesn't have it (defaults: 'all')
   status: 'change' | 'same' | 'not' | 'partly';
   wanted?: string;        // the preset's value, as shown where it was saved
   problem?: string;       // value out of range here, or couldn't be carried over
@@ -138,14 +165,21 @@ export interface Plan {
 /** What applying a preset to these settings would do. */
 export function planPreset(b: Build, s: Settings, p: PresetFile): Plan {
   const items = new Map(presetItems(b).map((it) => [it.id, it]));
-  const cur = toSemantic(b, s);
-  const partial: Semantic = {};
   const used: PresetItem[] = [];
-  const wanted = new Map(p.items.map((x) => [x.id, x.text]));
+  const wanted = new Map(p.items.map((x) => [x.id, x.default ? 'default' : x.text]));
   const skipped: Plan['skipped'] = [];
+  // first the resets to this build's defaults: the values below go on top of them
+  const def = defaultSettings(b), base: Settings = { ...s };
+  const reset = new Set(p.items.filter((x) => x.default).map((x) => x.id));
+  const extra = p.defaults === 'all' ? [...items.values()].filter((it) => !it.calibration && !wanted.has(it.id)) : [];
+  // 'all': every setting but calibration, so one whose value this light can't take ends up at default too
+  for (const it of items.values()) if (reset.has(it.id) || (p.defaults === 'all' && !it.calibration)) copyItem(b, it, def, base);
+  const cur = toSemantic(b, base);
+  const partial: Semantic = {};
   for (const pi of p.items) {
     const it = items.get(pi.id);
     if (!it) { skipped.push({ id: pi.id, label: pi.label }); continue; }
+    if (pi.default) { used.push(it); continue; }
     if (it.part === undefined) partial[it.sem] = pi.value;
     else {
       const whole = (partial[it.sem] ?? structuredClone(cur[it.sem])) as Record<string | number, unknown>;
@@ -154,20 +188,23 @@ export function planPreset(b: Build, s: Settings, p: PresetFile): Plan {
     }
     used.push(it);
   }
-  const { settings: next, losses } = fromSemantic(b, partial, s);
+  const { settings: next, losses } = fromSemantic(b, partial, base);
   const probs = validate(b, next);
-  const rows = used.map((it): PlanRow => {
-    const loss = losses.filter((l) => l.key === it.key).map((l) => l.message);
+  const rows = used.concat(extra).map((it): PlanRow => {
+    const isReset = reset.has(it.id) || !wanted.has(it.id);
+    const loss = isReset ? [] : losses.filter((l) => l.key === it.key).map((l) => l.message);
     const prob = probs.find((x) => x.key === it.key);
     const same = rawOf(b, it, s) === rawOf(b, it, next);
-    const status = loss.length ? (same ? 'not' : 'partly') : same ? 'same' : 'change';
+    const kept = rawOf(b, it, base) === rawOf(b, it, next);     // nothing of the preset's value got through
+    const status = loss.length ? (kept ? 'not' : 'partly') : same ? 'same' : 'change';
     const want = wanted.get(it.id);
     const lost = [...new Set(loss)].join(', ');
     const problem = status === 'not'
-      ? `Not on this light: preset has ${want ?? lost}`
+      ? `Not on this light${p.defaults === 'all' ? ', reset to default' : ''}: preset has ${want ?? lost}`
       : status === 'partly' ? `Partly applied, some channels aren't on this light${want ? `. Preset has ${want}` : ` (${lost})`}`
       : prob?.message;
-    return { item: it, before: describeItem(b, it, s), after: describeItem(b, it, next), same, status, wanted: want, problem };
+    return { item: it, before: describeItem(b, it, s), after: describeItem(b, it, next), same, status, wanted: want, problem,
+      ...(isReset || (status === 'not' && p.defaults === 'all') ? { def: true } : {}), ...(wanted.has(it.id) ? {} : { extra: true }) };
   });
   return { rows, skipped, next, changes: rows.filter((r) => !r.same).length };
 }
@@ -184,6 +221,9 @@ export function presetFresh(maps: MapFile, b: Build, preset: PresetFile): Record
   if (!from) return {};
   const out = freshSettings(from, b, toSemantic(from, defaultSettings(from)), []);
   const rel = relShort(from.release);
+  // what the preset resets to this release's default needs no review
+  for (const k of Object.keys(out))
+    if ((out[k].kind === 'new' && preset.defaults === 'all' && !CALIBRATION.has(k)) || preset.items.some((x) => x.id === k && x.default)) delete out[k];
   for (const k of Object.keys(out))
     if (out[k].kind === 'new') out[k] = { kind: 'new', note: `Not in the preset: ${rel}, which it was saved from, didn't have this setting.` };
   return out;

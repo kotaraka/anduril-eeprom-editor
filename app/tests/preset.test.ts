@@ -105,3 +105,105 @@ describe('review marks after applying a preset from an older release', () => {
     expect(presetFresh(maps, now, { ...p, source: { ...p.source, release: 'r1999-01-01' } })).toEqual({});
   });
 });
+
+describe('presets saved with "Apply defaults to unchanged settings (Template mode)"', () => {
+  type B = NonNullable<ReturnType<typeof findBuild>>;
+  const src = findBuild(maps, 'r2026-10-26', '0113')!;       // Emisar D4v2: one channel
+  const s = defaultSettings(src);
+  s.auxrgb_off_mode = aux(src, 'Low', 'Green');
+  s.ramp_ceils = [120, ...(s.ramp_ceils as number[]).slice(1)];
+  const mine = ['auxrgb_off_mode', 'ramp_ceils.0'];
+  const noCal = (b: B) => new Set(presetItems(b).filter((i) => !i.calibration).map((i) => i.id));
+  const save = (b: B, x: typeof s, ids: Set<string>, asDefault = true) => parsePreset(JSON.stringify(makePreset(b, x, ids, 'p', asDefault)));
+  /** A light with every setting away from its default, calibration too. */
+  const messy = (b: B) => {
+    const x = defaultSettings(b);
+    for (const f of b.fields) {
+      const v = x[f.key];
+      x[f.key] = Array.isArray(v) ? v.map((n) => (n > 1 ? n - 1 : n + 1)) : typeof v === 'number' ? (v > 1 ? v - 1 : v + 1) : v;
+    }
+    return x;
+  };
+
+  it('unchecked, the file is what it always was', () => {
+    const p = save(src, s, noCal(src), false);
+    expect(p.defaults).toBeUndefined();
+    expect(p.items.some((x) => 'default' in x)).toBe(false);
+    expect(makePreset(src, s, noCal(src), 'p')).toEqual(makePreset(src, s, noCal(src), 'p', false));
+  });
+
+  it('marks the unchanged ones, and keeps their value for older versions of Reforge', () => {
+    const p = save(src, s, noCal(src));
+    expect(p.defaults).toBe('all');
+    expect(p.items.filter((x) => !x.default).map((x) => x.id).sort()).toEqual([...mine].sort());
+    expect(p.items.find((x) => x.id === 'ramp_floors.2')).toMatchObject({ default: true, value: (s.ramp_floors as number[])[2] });
+    expect(save(src, s, new Set([...mine, 'ramp_floors.2'])).defaults).toBe('ticked');
+  });
+
+  it('puts every light in every release on its own defaults, plus the changed settings, and never touches calibration', () => {
+    const p = save(src, s, noCal(src));
+    let n = 0;
+    for (const rel of maps.releases) for (const t of rel.targets) {
+      const b = findBuild(maps, rel.ref, t.model)!, before = messy(b), def = defaultSettings(b);
+      const plan = planPreset(b, before, p), off = changedItems(b, plan.next);
+      const cal = presetItems(b).filter((i) => i.calibration);
+      for (const i of cal) expect(plan.next[i.key], `${rel.ref} ${t.model} ${i.id}`).toEqual(before[i.key]);
+      for (const id of off) expect([...mine, ...cal.map((i) => i.id)], `${rel.ref} ${t.model}`).toContain(id);
+      if (b.byKey.has('ramp_ceils')) expect((plan.next.ramp_ceils as number[])[0]).toBe(120);
+      if (b.byKey.has('auxrgb_off_mode')) expect(plan.next.auxrgb_off_mode).toBe(aux(b, 'Low', 'Green'));
+      // the light's settings, and nothing outside the list in the window, are what changed
+      const listed = new Set(presetItems(b).map((i) => i.key));
+      for (const f of b.fields) if (!listed.has(f.key)) expect(plan.next[f.key]).toEqual(before[f.key]);
+      expect(def.ramp_floors).toEqual(plan.next.ramp_floors);
+      expect(plan.changes).toBe(plan.rows.filter((r) => r.before !== r.after || !r.same).length);
+      n++;
+    }
+    expect(n).toBeGreaterThan(1000);
+  }, 60000);
+
+  it('also resets what the light it was saved from does not have, and lists it apart', () => {
+    const b = findBuild(maps, 'r2026-12-11', '0135')!;        // two channels
+    const plan = planPreset(b, messy(b), save(src, s, noCal(src)));
+    const extra = plan.rows.filter((r) => r.extra).map((r) => r.item.id);
+    expect(extra).toContain('channel_mode_args');
+    expect(plan.rows.filter((r) => r.extra).every((r) => r.def)).toBe(true);
+    expect(plan.next.channel_mode_args).toEqual(defaultSettings(b).channel_mode_args);
+    expect(presetFresh(maps, b, save(src, s, noCal(src)))).not.toHaveProperty('aux_while_on');
+  });
+
+  it('with some settings not ticked, leaves those and unknown ones alone', () => {
+    const b = findBuild(maps, 'r2026-12-11', '0135')!, before = messy(b);
+    const p = save(src, s, new Set(['auxrgb_off_mode', 'auxrgb_lockout_mode', 'ramp_floors.2']));
+    const plan = planPreset(b, before, p), def = defaultSettings(b);
+    expect(plan.rows.map((r) => r.item.id).sort()).toEqual(['auxrgb_lockout_mode', 'auxrgb_off_mode', 'ramp_floors.2']);
+    expect(plan.next.auxrgb_lockout_mode).toBe(def.auxrgb_lockout_mode);
+    expect((plan.next.ramp_floors as number[])[2]).toBe((def.ramp_floors as number[])[2]);
+    expect((plan.next.ramp_floors as number[]).slice(0, 2)).toEqual((before.ramp_floors as number[]).slice(0, 2));
+    for (const f of b.fields) if (!['auxrgb_off_mode', 'auxrgb_lockout_mode', 'ramp_floors'].includes(f.key)) expect(plan.next[f.key], f.key).toEqual(before[f.key]);
+  });
+
+  it('resets ticked calibration, and one half of the button LED setting without the other', () => {
+    const cal = findBuild(maps, 'r2026-12-11', '0113')!, x = messy(cal);
+    const p = planPreset(cal, x, save(cal, defaultSettings(cal), new Set(['voltage_correction'])));
+    expect(p.next.voltage_correction).toBe(defaultSettings(cal).voltage_correction);
+    expect(p.next.therm_cal_offset).toBe(x.therm_cal_offset);
+    const k1 = maps.releases.find((r) => r.ref === 'r2026-12-11')!.targets.map((t) => findBuild(maps, 'r2026-12-11', t.model)!)
+      .find((b) => presetItems(b).some((i) => i.id === 'aux1_mode.off'))!;
+    const key = presetItems(k1).find((i) => i.id === 'aux1_mode.off')!.key;
+    const before = { ...defaultSettings(k1), [key]: 0x00 };
+    const q = planPreset(k1, before, save(k1, defaultSettings(k1), new Set(['aux1_mode.off'])));
+    expect(changedItems(k1, q.next).has('aux1_mode.off')).toBe(false);
+    expect((q.next[key] as number) & 0xf0).toBe(0);
+  });
+
+  it('a changed value the light cannot take ends up at the default, and says so', () => {
+    const two = findBuild(maps, 'r2026-12-11', '0135')!, t = defaultSettings(two);
+    t.channel_mode = 0;
+    const b = findBuild(maps, 'loneoceans', '0200')!, x = messy(b);
+    const plan = planPreset(b, x, save(two, t, noCal(two)));
+    const row = plan.rows.find((r) => r.item.id === 'channel_mode')!;
+    expect(row).toMatchObject({ status: 'not', def: true });
+    expect(row.problem).toMatch(/^Not on this light, reset to default: preset has /);
+    expect(plan.next.channel_mode).toBe(defaultSettings(b).channel_mode);
+  });
+});

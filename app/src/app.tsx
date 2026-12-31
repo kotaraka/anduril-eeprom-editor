@@ -8,7 +8,7 @@ import {
 } from './core/maps';
 import {
   CALIBRATION, PRESET_EXT, changedItems, makePreset, parsePreset, planPreset, presetFresh, presetItems, describeItem,
-  type PresetFile,
+  type PlanRow, type PresetFile,
 } from './core/preset';
 import { badText, SITE_URL, buildText, catalogBase, commitOf, hasSavedSettings, identify, lightDefaults, lightSerial, loadWidget, mapChoices, olderThanMaps, planLightWrite, type EepromWriteResult, type MapChoice, type Identified, type LightRead, type LightWritePlan } from './core/light';
 import {
@@ -3356,10 +3356,13 @@ function SavePresetDialog(p: { doc: Doc; loaded: LoadedPreset | null; onSaved: (
   const [sel, setSel] = useState<Set<string>>(() => new Set(p.loaded
     ? p.loaded.file.items.map((x) => x.id).filter((id) => items.some((i) => i.id === id)) : []));
   const [name, setName] = useState(p.loaded?.name || 'my-preset' + PRESET_EXT);
+  // unchanged settings are saved as "default"; off, unless the loaded preset was saved that way
+  const [asDefault, setAsDefault] = useState(!!p.loaded?.file.defaults);
+  const nDefault = [...sel].filter((id) => !changed.has(id)).length;
   const toggle = (id: string) => setSel((old) => { const n = new Set(old); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const fileName = name.trim().replace(/\.(prst|json)$/i, '') + PRESET_EXT;
   const save = async () => {
-    const preset = makePreset(b, p.doc.settings, sel, fileName.replace(/\.prst$/i, ''));
+    const preset = makePreset(b, p.doc.settings, sel, fileName.replace(/\.prst$/i, ''), asDefault);
     const saved = await saveText(fileName, JSON.stringify(preset, null, 1), 'application/json', `Anduril preset (*${PRESET_EXT})`, PRESET_EXT);
     if (!saved) return;
     // the saved preset is the loaded one from now on, so Apply Preset applies what was just saved
@@ -3370,12 +3373,15 @@ function SavePresetDialog(p: { doc: Doc; loaded: LoadedPreset | null; onSaved: (
     <Modal onClose={p.onClose} title="Save preset">
       <p class="dim">Tick the settings to keep in this preset. They are saved by meaning (for example "Low · Green"),
         so the preset can be applied to any light and release. Settings that light doesn't have are skipped.</p>
+      <label class="check presetdef" title={'Ticked settings you haven\'t changed are saved as "default": the light and release the preset is applied to set them to their own default. '
+        + 'With everything except calibration ticked, settings this light doesn\'t have are reset too.'}>
+        <input type="checkbox" checked={asDefault} onChange={(e) => setAsDefault((e.target as HTMLInputElement).checked)} />Apply defaults to unchanged settings (Template mode)</label>
       <div class="inline gap">
         <button class="btn small" onClick={() => setSel(new Set(changedNoCal))} disabled={!changedNoCal.length}
           title="Calibration values are left out; tick them yourself if you want them">Changed from default ({changedNoCal.length})</button>
         <button class="btn small" onClick={() => setSel(new Set(items.filter((i) => !i.calibration).map((i) => i.id)))}>All except calibration</button>
         <button class="btn small" onClick={() => setSel(new Set())}>None</button>
-        <span class="dim small">{sel.size} selected</span>
+        <span class="dim small">{sel.size} selected{asDefault && `, ${nDefault} as default`}</span>
       </div>
       <div class="presetlist">
         {TABS.map((t) => {
@@ -3388,7 +3394,8 @@ function SavePresetDialog(p: { doc: Doc; loaded: LoadedPreset | null; onSaved: (
                 <label key={it.id} class={'presetrow' + (sel.has(it.id) ? ' on' : '')}>
                   <input type="checkbox" checked={sel.has(it.id)} onChange={() => toggle(it.id)} />
                   <span class="plabel">{it.label}{it.calibration && <span class="dim small"> (calibration, this light only)</span>}</span>
-                  <span class="pval">{changed.has(it.id) && <span class="dotc" title="changed from default" />}{describeItem(b, it, p.doc.settings)}</span>
+                  <span class="pval">{changed.has(it.id) && <span class="dotc" title="changed from default" />}{asDefault && !changed.has(it.id)
+                    ? <span class="pdef" title={`Here: ${describeItem(b, it, p.doc.settings)}`}>default</span> : describeItem(b, it, p.doc.settings)}</span>
                 </label>
               ))}
             </div>
@@ -3411,22 +3418,32 @@ function ApplyPresetDialog(p: { maps: MapFile; doc: Doc; preset: PresetFile; fil
   const marks = useMemo(() => presetFresh(p.maps, b, p.preset), [b, p.preset]);
   const nNew = Object.values(marks).filter((f) => f.kind === 'new').length;
   const nOpt = Object.keys(marks).length - nNew;
+  const nDef = p.preset.items.filter((x) => x.default).length;
   const src = p.preset.source as PresetFile['source'] | undefined;
+  const row = (r: PlanRow) => (
+    <div key={r.item.id} class={'presetrow plan' + (r.same ? ' same' : '')} title={r.wanted ? `Preset: ${r.wanted}` : undefined}>
+      <span>{r.problem ? <span class="bang" title={r.problem}>!</span> : r.same ? '' : '→'}</span>
+      <span class="plabel">{r.item.label}{r.problem && <div class="ferr">{r.problem}</div>}</span>
+      <span class="pval">{r.before}</span>
+      <span class="pval">{r.status === 'not' && !r.def ? <span class="dim">not applied</span>
+        : r.same ? <span class="dim">{r.def ? 'already default' : 'already set'}</span> : <><b>{r.after}</b>{r.def && <span class="dim">(default)</span>}</>}</span>
+    </div>
+  );
+  const extra = plan.rows.filter((r) => r.extra);
   return (
     <Modal onClose={p.onClose} title={`${p.again ? 'Apply' : 'Load'} preset ${p.fileName}`}>
-      <p class="dim">{src ? `Saved ${p.preset.saved ?? ''} from ${src.model} ${src.name} · ${src.release}. ` : ''}{p.preset.items.length} settings in the preset.
-        Applying it to {b.target.name} - {relLabel(b.release)} changes <b>{plan.changes}</b> {plan.changes === 1 ? 'setting' : 'settings'}; everything else stays as it is.</p>
+      <p class="dim">{src ? `Saved ${p.preset.saved ?? ''} from ${src.model} ${src.name} · ${src.release}. ` : ''}{p.preset.items.length} settings in the preset{nDef > 0 && `, ${nDef} of them as default`}.
+        Applying it to {b.target.name} - {relLabel(b.release)} changes <b>{plan.changes}</b> {plan.changes === 1 ? 'setting' : 'settings'}; {p.preset.defaults === 'all'
+          ? 'every setting without a value in the preset gets this release\'s default, except calibration.' : 'everything else stays as it is.'}</p>
       <div class="presetlist">
         {plan.rows.length > 0 && <div class="presetrow phdr"><span /><span class="plabel">Setting</span><span class="pval">Now</span><span class="pval">Preset</span></div>}
-        {plan.rows.map((r) => (
-          <div key={r.item.id} class={'presetrow plan' + (r.same ? ' same' : '')} title={r.wanted ? `Preset: ${r.wanted}` : undefined}>
-            <span>{r.problem ? <span class="bang" title={r.problem}>!</span> : r.same ? '' : '→'}</span>
-            <span class="plabel">{r.item.label}{r.problem && <div class="ferr">{r.problem}</div>}</span>
-            <span class="pval">{r.before}</span>
-            <span class="pval">{r.status === 'not' ? <span class="dim">not applied</span>
-              : r.status === 'same' ? <span class="dim">already set</span> : <b>{r.after}</b>}</span>
-          </div>
-        ))}
+        {plan.rows.filter((r) => !r.extra).map(row)}
+        {extra.length > 0 && (
+          <>
+            <div class="presethead">Not in the preset (reset to default)</div>
+            {extra.map(row)}
+          </>
+        )}
         {plan.skipped.length > 0 && (
           <>
             <div class="presethead">Not on this light or release (skipped)</div>

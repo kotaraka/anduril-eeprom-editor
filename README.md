@@ -17,6 +17,8 @@ and save them as an EEPROM `.hex` file ready to flash.
 - Presets (`.prst`): save just the settings you pick (for example aux colors and
   ramp speed) and apply them on top of any file, for any light and release.
   Before applying, the editor lists what will change and what this light doesn't have.
+  With "Apply defaults to unchanged settings (Template mode)", a preset forces only the values you
+  changed and resets the others to the defaults of the light and release it's applied to.
 
 - **Read from light** over UPDI or a USBasp clip, using zeroflow's
   [`<anduril-light>`](https://github.com/zeroflow/anduril-webflasher/blob/main/docs/widget.md)

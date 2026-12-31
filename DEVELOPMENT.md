@@ -164,6 +164,15 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 - In the editor header: Save preset (lavender) and Load preset (mint). Save
   lists every setting grouped by tab. "Changed from default" leaves out
   calibration (voltage correction, thermal offset).
+- "Apply defaults to unchanged settings (Template mode)" (2.2.13; off, unless the loaded preset was saved with it): a template
+  that forces a few values and resets the rest, for any light and release. Ticks stay the user's: only ticked settings
+  go into the file.
+  - Ticked settings at this build's default get `default: true` in the file, next to their `value`: older versions
+    of Reforge don't know the mark and apply the value, as for any preset.
+  - The file's `defaults` is `'all'` when everything but calibration was ticked, else `'ticked'`. With `'all'`,
+    `planPreset` starts from the build's defaults: settings the source light didn't have (`extra` rows, "Not in the
+    preset") and values this light can't take end up at default too. Calibration only when it was ticked.
+  - Settings reset this way aren't marked for review (`presetFresh`).
 
 ## Light database (.ardb, 2.0)
 

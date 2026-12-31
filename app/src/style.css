@@ -301,6 +301,8 @@ input[type=range].temp::-moz-range-thumb { width: 16px; height: 16px; border-rad
 .presetrow:hover { background: #FAF9F6; }
 .presetrow.on { background: #F5F2FD; }
 .presetrow .pval { color: #4A4A46; font-size: 13.5px; display: inline-flex; gap: 6px; align-items: center; }
+.presetrow .pdef { font-style: italic; color: #8A8A84; }
+.presetdef { width: fit-content; }
 .presetrow.plan { grid-template-columns: 22px 1fr minmax(0, 28%) minmax(0, 28%); cursor: default; }
 .presetrow.plan.same { color: #8A8A84; }
 .presetrow.phdr { grid-template-columns: 22px 1fr minmax(0, 28%) minmax(0, 28%); font-size: 12.5px; color: #8A8A84; font-weight: 600; cursor: default; }
