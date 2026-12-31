@@ -383,8 +383,24 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 - No map fits (`mapChoices()` empty): `planDefaultsUpdate()` offers the firmware alone. The review warns the
   settings will be lost; "Update with default settings" calls `flash()` without `eeprom` (the chip erase
   clears the EEPROM, the light starts on the new firmware's defaults); the backup ZIP keeps the old ones.
-  Read from light's "No release layout fits" box points to it when the file came from a light.
+  Read from light's "No release layout fits" box points to it when the file came from a light whose model
+  Reforge knows (it skips the others). A light on a newer build than the release is told that it's a downgrade
+  (it isn't refused as in `planUpdate()`: this is the only way back to the newest release for it).
 - Tests: `tests/mapchoice.test.ts` (that light's EEPROM).
+
+## Lights from before 2023-05-30, and builds from before r2023-12-03 (2.2.13)
+
+- Until 2023-05-30 the version string was `<YYYYMMDD><model>` (`202112130113`). The widget reads it since f2cf0a5,
+  only when the flash has no dotted string and the catalog has the model; without the catalog the model stays null.
+  Numbers no longer built (0265 to 0267, 0000) stay unknown: "reports no model number Reforge knows", skipped.
+- Their settings are in another order (an enum, not today's struct) and no map can read them (`olderThanMaps()`):
+  `mapChoices()` is empty, so Automatic Firmware Update offers "Update with default settings". Migrating them is not planned.
+  Write to light refuses, and points to Automatic Firmware Update.
+- r2023-12-03 moved the saved settings to address 0 (before: 128 on the ATtiny1634, 256 on the ATtiny85, 64 on the
+  ATtiny1616). A map that looks at the other place finds no marker, which looks like a light that never saved.
+  `savedElsewhere()` leaves those maps out when the marker is where firmware of the light's build date keeps it
+  (the releases just before and after it). A marker left by older firmware doesn't count for newer builds.
+- Tests: `tests/old-light.test.ts`. Fake lights: `?fake=attiny1634&version=202112130113&eeprom=<hex>`.
 
 ## Anduril UI commands on hover (2.1.5)
 

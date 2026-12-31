@@ -119,6 +119,43 @@ function layoutOf(maps: MapFile, rel: Release, model: string, r: LightRead): boo
   return t && r.layout ? layoutAgrees(makeBuild(maps, rel, t), r.layout) : null;
 }
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Where firmware of the light's build date keeps its 0xA5 marker on this chip: as in the official releases just
+ * before and just after that date. r2023-12-03 moved it to address 0; until then it was further up in the EEPROM.
+ * Empty for a build without a date.
+ */
+function markerPlaces(maps: MapFile, r: LightRead): Set<number> {
+  const d = r.build;
+  if (!d || !DATE.test(d)) return new Set();
+  // newest first; every light with one chip keeps it at the same place in a release
+  const at = maps.releases.filter((x) => !x.unofficial && !x.unreleased)
+    .map((x) => ({ date: x.date, place: x.targets.find((t) => t.mcu === r.mcu)?.eepStart })).filter((x) => x.place !== undefined);
+  const before = at.find((x) => x.date <= d), after = at.filter((x) => x.date >= d).pop();
+  return new Set([before, after].flatMap((x) => x ? [x.place!] : []));
+}
+
+/**
+ * The light has saved settings, but not where build `b` looks for them: read with `b`, it would seem never to have
+ * saved any, and its settings would be replaced with defaults without a word. Defaults found in the light's firmware
+ * don't settle the place: r2023-10-31 and r2023-12-03 have the same ones for some lights.
+ */
+function savedElsewhere(maps: MapFile, r: LightRead, b: Build): boolean {
+  return r.eeprom[b.base - 1] !== 0xa5 && [...markerPlaces(maps, r)].some((a) => r.eeprom[a] === 0xa5);
+}
+
+/** The light holds saved settings, wherever firmware of its model and build date keeps them. */
+export function hasSavedSettings(maps: MapFile, r: LightRead): boolean {
+  const own = maps.releases.flatMap((x) => x.targets).find((t) => t.model === r.model)?.eepStart ?? 0;
+  return [own, ...markerPlaces(maps, r)].some((a) => r.eeprom[a] === 0xa5);
+}
+
+/** The light's firmware is older than Reforge's oldest release, whose settings were laid out differently: no map can read them. */
+export function olderThanMaps(maps: MapFile, r: LightRead): boolean {
+  return !!r.build && DATE.test(r.build) && maps.releases.every((x) => x.unofficial || x.unreleased || x.date > r.build!);
+}
+
 /** The light's model in fork release `rel` agrees with the widget's layout and holds its EEPROM exactly. */
 function forkFits(maps: MapFile, rel: Release, model: string, r: LightRead): boolean {
   const t = rel.targets.find((x) => x.model === model);
@@ -139,10 +176,12 @@ const forkName = (rel: Release) => relShort(rel).replace(/ \d{4}$/, '');
  */
 export function nearestRelease(maps: MapFile, model: string, r: LightRead): Release | null {
   const d = r.build;
-  if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
+  if (!d || !DATE.test(d) || olderThanMaps(maps, r)) return null;
   const neverSaved = (rel: Release) => {
     const t = rel.targets.find((x) => x.model === model);
-    return !!t && r.eeprom[makeBuild(maps, rel, t).base - 1] !== 0xa5;
+    if (!t) return false;
+    const b = makeBuild(maps, rel, t);
+    return r.eeprom[b.base - 1] !== 0xa5 && !savedElsewhere(maps, r, b);
   };
   const fit = new Set(candidatesFor(maps, r.eeprom, countInvalid)
     .filter((c) => c.target.model === model && c.exact && c.invalid === 0).map((c) => c.release.ref));
@@ -170,7 +209,7 @@ export interface MapChoice {
  */
 export function mapChoices(maps: MapFile, r: LightRead): MapChoice[] {
   const model = r.model;
-  if (!model) return [];
+  if (!model || olderThanMaps(maps, r)) return [];
   const date = /^\d{4}-\d{2}-\d{2}$/.test(r.build ?? '') ? r.build! : null;
   const fit = new Set(candidatesFor(maps, r.eeprom, countInvalid)
     .filter((c) => c.exact && c.invalid === 0).map((c) => `${c.release.ref} ${c.target.model}`));
@@ -189,6 +228,8 @@ export function mapChoices(maps: MapFile, r: LightRead): MapChoice[] {
       const defaultsMatch = want ? t.defaults.toLowerCase() === want : inFlash(t.defaults);
       // a light that never saved settings proves no layout: only its own model, or the firmware's own defaults
       if (neverSaved ? !(t.model === model || defaultsMatch) : !fit.has(`${rel.ref} ${t.model}`)) continue;
+      // nor does a map that doesn't find the settings the light did save
+      if (savedElsewhere(maps, r, b)) continue;
       const own = t.model === model;
       const dist = date ? Math.abs(Date.parse(rel.date) - Date.parse(date)) / 864e5 : 0;
       out.push({ build: b, defaultsMatch,
@@ -204,7 +245,7 @@ export function identify(maps: MapFile, r: LightRead): Identified {
   const model = r.model;
   if (!model || !maps.releases.some((x) => x.targets.some((t) => t.model === model))) {
     return { release: null, build: null, exact: false, layoutAgrees: null,
-             note: model ? `Model ${model} is not in the editor's maps.` : 'The light did not report a model number.' };
+             note: model ? `Model ${model} is not in the editor's maps.` : 'The light did not report a model number Reforge knows.' };
   }
   // official releases first, then unreleased, then forks (maps.releases is already in that order).
   // A fork build without release tags reports 0.<commit> in place of a date: it is that fork's.
@@ -223,6 +264,7 @@ export function identify(maps: MapFile, r: LightRead): Identified {
     return { release: null, build: null, exact: false, layoutAgrees: null,
              note: commit ? `No unofficial release with model ${model} for build commit ${commit}; choose the release in the next step.`
                : near ? `No release from ${r.build} for model ${model}; the build is closest to ${relShort(near)}, which is preselected in the next step.`
+               : olderThanMaps(maps, r) ? `This light's firmware (${r.build}) is older than the oldest release Reforge knows, and keeps its settings in another layout.`
                : `No release from ${r.build ?? 'an unknown date'} for model ${model}; choose the release in the next step.`,
              preset: { model, ref: near?.ref ?? '', into: '', target: '' } };
   }
@@ -384,6 +426,9 @@ function lightBuild(maps: MapFile, b: Build, r: LightRead): Build | { reason: st
   // or the file's own build, when the light's EEPROM is laid out exactly like it
   const c = candidatesFor(maps, r.eeprom, countInvalid).find((x) => x.release.ref === b.release.ref && x.target.model === model);
   if (r.eeprom[b.base - 1] === 0xa5 && c && c.exact && c.invalid === 0) return b;
+  if (olderThanMaps(maps, r))
+    return { reason: `This light's firmware (${model} ${buildText(r.build)}) is older than the oldest release Reforge knows, and keeps its settings in another layout, so they can't be written. `
+      + `Automatic Firmware Update can bring the light to the newest firmware first, with that firmware's default settings.` };
   return { reason: `Neither the flasher nor the editor knows the settings of this light's firmware (${model} ${buildText(r.build)}). Save the file and write it with avrdude instead.`, report: reportUrl(r) };
 }
 

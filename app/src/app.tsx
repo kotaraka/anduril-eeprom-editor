@@ -10,7 +10,7 @@ import {
   CALIBRATION, PRESET_EXT, changedItems, makePreset, parsePreset, planPreset, presetFresh, presetItems, describeItem,
   type PresetFile,
 } from './core/preset';
-import { badText, SITE_URL, buildText, catalogBase, commitOf, identify, lightDefaults, lightSerial, loadWidget, mapChoices, planLightWrite, type EepromWriteResult, type MapChoice, type Identified, type LightRead, type LightWritePlan } from './core/light';
+import { badText, SITE_URL, buildText, catalogBase, commitOf, hasSavedSettings, identify, lightDefaults, lightSerial, loadWidget, mapChoices, olderThanMaps, planLightWrite, type EepromWriteResult, type MapChoice, type Identified, type LightRead, type LightWritePlan } from './core/light';
 import {
   RAMP_GROUPS, TABS, countInvalid, rampSize, describeValue, loadImage, tabRows, freshSettings, fromSemantic, meaningDiff, meaningSignature, metaFor, toSemantic, validate,
   type Fresh, type Loss, type TabId,
@@ -160,7 +160,7 @@ const relLabel = (r: Release) =>
 type Screen =
   | { id: 'start' }
   | { id: 'new' }
-  | { id: 'pick'; img: Uint8Array; fileName: string; recordLength: number; preset?: PickSel; light?: LightOpen }
+  | { id: 'pick'; img: Uint8Array; fileName: string; recordLength: number; preset?: PickSel; light?: LightOpen; old?: boolean }   // old: a light with firmware from before the maps
   | { id: 'profile'; sem: Record<string, unknown>; fileName: string }
   | { id: 'light' }
   | { id: 'dbwrite' }
@@ -455,7 +455,7 @@ export function App() {
         { hex: writeHex(r.eeprom, 32), sel: id.preset }, light);
     }
     else if (id.exact && b && id.preset) openPicked(b, null, true, id.preset, r.eeprom, fileName, 32, light);
-    else setScreen({ id: 'pick', img: r.eeprom, fileName, recordLength: 32, preset: id.preset, light });
+    else setScreen({ id: 'pick', img: r.eeprom, fileName, recordLength: 32, preset: id.preset, light, old: olderThanMaps(maps!, r) });
   };
   /** Settings Automatic Firmware Update just wrote to a light (Load in Editor): opened as they are, without reading it again. */
   const openWritten = (w: Written) => {
@@ -512,7 +512,7 @@ export function App() {
       {screen.id === 'new' && <NewDoc maps={maps} onCancel={() => setScreen({ id: 'start' })}
         onCreate={(b) => openDoc({ build: b, settings: defaultSettings(b), image: null,
           fileName: `${b.target.name}-${b.release.ref}.eep.hex`, recordLength: 32 })} />}
-      {screen.id === 'pick' && <PickBuild maps={maps} img={screen.img} fileName={screen.fileName} preset={screen.preset} fromLight={!!screen.light}
+      {screen.id === 'pick' && <PickBuild maps={maps} img={screen.img} fileName={screen.fileName} preset={screen.preset} fromLight={!!screen.light} old={screen.old}
         onCancel={() => setScreen({ id: 'start' })}
         onOpen={(b, up, exact, sel) => openPicked(b, up, exact, sel, screen.img, screen.fileName, screen.recordLength, screen.light)} />}
       {screen.id === 'light' && <ReadLight maps={maps} db={db?.data ?? null} onCancel={() => setScreen({ id: 'start' })}
@@ -763,7 +763,8 @@ function AboutDialog(p: { onClose: () => void; onCustomFlash: () => void }) {
         and new configurations from any release, all in a friendly, easy-to-use interface.<br />
         Reforge can automatically update the flashlight's firmware while preserving the existing configuration.</p>
       <p class="small aboutver">Version {__VERSION__}{__BUILD_TIME__ && ` · ${commitTime(__BUILD_TIME__)}`}{__BUILD__ && ` · commit ${__BUILD__}`}<br />
-        Tested with Microsoft Edge and Google Chrome for mobile and desktop</p>
+        Tested with Microsoft Edge and Google Chrome for mobile and desktop<br /><br />
+        For any questions or suggestions, please contact u/kotarak-71 on Reddit.</p>
       <p>© 2026 Kotarak</p>
       {(PHONE || uiCommandsOn()) && <button type="button" class="aboutgem" aria-label="Flash firmware" onClick={p.onCustomFlash}>◆</button>}
       <span class="memorial">In Memory of Spotty The Cat</span>
@@ -1098,8 +1099,7 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
     : noSerial && isp.mode === 'new' ? { serial: newManualId(), save: true, nickname: nick.trim() || nextManualName(p.db, r!.model ?? '', buildName) }
     : noSerial && isp.mode === 'pick' && known ? { serial: known.serial, save: true, nickname: nick, replace }
     : undefined;
-  const hasSaved = !!r && !!id && (id.build ? !id.neverSaved
-    : r.eeprom[p.maps.releases.flatMap((x) => x.targets).find((t) => t.model === r.model)?.eepStart ?? 0] === 0xa5);
+  const hasSaved = !!r && !!id && (id.build ? !id.neverSaved : hasSavedSettings(p.maps, r));
   const noDbHint = !p.db && (
     <div class="inline gap wrap small">
       <span class="dim">No database is open, so the editor can't tell whether this light is already in yours.</span>
@@ -1334,7 +1334,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   const [interrupted, setInterrupted] = useState<Interrupted[]>(loadInterrupted);
   const [fin, setFin] = useState<{ r: LightRead; x: Interrupted } | null>(null);
   // a light whose saved settings fit no map: offered the newest firmware with its defaults (firmware only)
-  const [dflt, setDflt] = useState<{ r: LightRead; to: Build; source: { build: string; model: string }; why: string } | null>(null);
+  const [dflt, setDflt] = useState<{ r: LightRead; to: Build; source: { build: string; model: string }; why: string; downgrade?: string } | null>(null);
   const [mirror, setMirror] = useState<{ base: string; mirror: LoMirror } | null>(null);
   // the ToyKeeper release every light of this session is updated to: '' = the newest (each light's newest with firmware)
   const [toRef, setToRef] = useState('');
@@ -1473,7 +1473,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     // nothing fits its saved settings: offer the firmware alone, the light starting on the new firmware's defaults
     if (!plan.ok && !lb.ok && (() => { const id = identify(p.maps, r); return !id.release || (!id.exact && !id.bad); })()) {
       const d = planDefaultsUpdate(p.maps, r, fw, toRef || undefined);
-      if (d.ok) { setDflt({ r, to: d.to, source: d.source, why: plan.reason }); setErr(''); setStep('defaults'); return; }
+      if (d.ok) { setDflt({ r, to: d.to, source: d.source, why: plan.reason, downgrade: d.downgrade }); setErr(''); setStep('defaults'); return; }
     }
     if (!plan.ok) {
       add({ light: r.name ?? r.model ?? 'light', serial, from: buildText(r.build), to: '', status: 'skipped',
@@ -1760,13 +1760,17 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
         {step === 'defaults' && dflt && (
           <div class="banner fwreview">
             <b>{dflt.to.target.name}: {buildText(dflt.r.build)} → {relShort(dflt.to.release)}, with the default settings</b>
-            <p>Reforge doesn't know this light's firmware ({dflt.r.model} {buildText(dflt.r.build)}), and none of its maps fits the
-              light's saved settings, so they can't be carried over.</p>
-            <p class="warn"><b>The light's settings will be lost.</b> Reforge can still update it: it flashes {relShort(dflt.to.release)} for
+            <p>{olderThanMaps(p.maps, dflt.r)
+              ? <>This light's firmware ({dflt.r.model} {buildText(dflt.r.build)}) is older than the oldest release Reforge knows, and keeps its
+                  settings in another layout, so they can't be carried over.</>
+              : <>Reforge doesn't know this light's firmware ({dflt.r.model} {buildText(dflt.r.build)}), and none of its maps fits the
+                  light's saved settings, so they can't be carried over.</>}</p>
+            {dflt.downgrade && <p class="warn"><b>{dflt.downgrade}</b></p>}
+            <p class="warn"><b>The light's settings will be lost.</b> Reforge can still {dflt.downgrade ? 'do it' : 'update it'}: it flashes {relShort(dflt.to.release)} for
               model {dflt.r.model}, firmware only, and the light starts on that firmware's default settings. Set it up again afterwards,
               or write saved settings from the database.</p>
-            <p class="small">The backup ZIP of this read keeps the old firmware and settings. Read from light can still open those
-              settings with a build you choose.</p>
+            <p class="small">The backup ZIP of this read keeps the old firmware and settings.{!olderThanMaps(p.maps, dflt.r)
+              && ' Read from light can still open those settings with a build you choose.'}</p>
             <div class="actions fwbtns">
               <button class="btn primary" disabled={!adapter} title={adapter ? undefined : NO_ADAPTER} onClick={flashDefaults}>Update with default settings</button>
               <button class="btn" onClick={cancelDefaults}>Cancel</button>
@@ -2458,7 +2462,7 @@ function WriteLight(p: { maps: MapFile; doc: Doc; onClose: () => void; onWritten
   );
 }
 
-function PickBuild(p: { maps: MapFile; img: Uint8Array; fileName: string; preset?: PickSel; fromLight?: boolean;
+function PickBuild(p: { maps: MapFile; img: Uint8Array; fileName: string; preset?: PickSel; fromLight?: boolean; old?: boolean;
   onCancel: () => void; onOpen: (b: Build, upgradeTo: string | null, exactFit: boolean, sel: PickSel) => void }) {
   const cands = useMemo(() => candidatesFor(p.maps, p.img, (b, s) => countInvalid(b, s)), [p.img]);
   const good = cands.filter((c) => c.exact && c.invalid === 0);
@@ -2557,11 +2561,14 @@ function PickBuild(p: { maps: MapFile; img: Uint8Array; fileName: string; preset
         </div>
         {!good.length && (
           <div class="lossbox">
-            <b>No release layout fits this file exactly.</b> It was probably written by a custom or unofficial build.
+            <b>No release layout fits this file exactly.</b> {p.old
+              ? 'The light\'s firmware is older than the oldest release Reforge knows, and kept its settings in another layout.'
+              : 'It was probably written by a custom or unofficial build.'}
             {' '}The file uses {usedBytes} bytes of settings after the marker.
-            {p.fromLight && <div class="small" style={{ marginTop: '6px' }}>To bring this light to the newest firmware anyway,
+            {/* only where Automatic Firmware Update does offer it: it skips a light whose model Reforge doesn't know (no preset) */}
+            {p.fromLight && p.preset && <div class="small" style={{ marginTop: '6px' }}>To bring this light to the newest firmware anyway,
               {' '}<b>Automatic Firmware Update</b> can flash it with the new firmware's default settings (its current settings
-              {' '}are not carried over). You can still open them here first, with the build you choose.</div>}
+              {' '}are not carried over).{!p.old && ' You can still open them here first, with the build you choose.'}</div>}
             {near.length > 0 && <>
               <div class="small" style={{ margin: '8px 0 4px' }}>Closest builds (fewest values out of range):</div>
               <div class="stack" style={{ gap: '4px' }}>

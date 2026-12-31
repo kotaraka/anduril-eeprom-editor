@@ -119,7 +119,7 @@ export function lightBuild(maps: MapFile, r: LightRead, pick?: { ref: string; mo
     return { ok: true, from: c.build, bad: [], picked: c };
   }
   const model = r.model;
-  if (!model) return { ok: false, reason: 'The light reports no model number, so Reforge cannot tell which firmware it runs.' };
+  if (!model) return { ok: false, reason: 'The light reports no model number Reforge knows, so it cannot tell which firmware the light runs.' };
   const id = identify(maps, r);
   if (!id.release || !id.build) return { ok: false, reason: `${id.note} Reforge only updates lights whose firmware it knows.` };
   const from = id.build;
@@ -210,7 +210,13 @@ export function planUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex,
     confirm.push(SAME_POWER.has(own) ? MODEL_CHANGE_CAUTION : MODEL_CHANGE_WARNING);
     if (CURRENT_RATING[model] > CURRENT_RATING[own]) confirm.push(OVER_RATING_WARNING);
   }
-  if (lb.picked)
+  const unsaved = r.eeprom[from.base - 1] !== 0xa5;
+  if (lb.picked && unsaved)
+    confirm.push(`Reforge has no ${r.build ?? ''} release for model ${model}, and the light has no saved settings `
+      + `where the ${relShort(from.release)} map of model ${from.target.model} (${from.target.name}) looks for them. `
+      + (fallback ? 'It gets the settings of its database entry.' : `It will start on ${relShort(to.release)}'s default settings.`)
+      + ' Choose another map below if you know better.');
+  else if (lb.picked)
     confirm.push(`Reforge has no ${r.build ?? ''} release for model ${model}, so this light's settings are read with the `
       + `${relShort(from.release)} map of model ${from.target.model} (${from.target.name})`
       + (lb.picked.defaultsMatch ? ', whose default settings are the ones in this light\'s firmware.' : ', which fits the light\'s saved settings.')
@@ -306,11 +312,14 @@ export function planLoUpdate(maps: MapFile, r: LightRead, mirror: LoMirror,
  * settings are not carried over (they stay in the backup ZIP). Only offered when the user confirms.
  */
 export function planDefaultsUpdate(maps: MapFile, r: LightRead, fw: FirmwareIndex, toRef?: string)
-  : { ok: true; to: Build; source: { build: string; model: string } } | { ok: false; reason: string } {
+  : { ok: true; to: Build; source: { build: string; model: string }; downgrade?: string } | { ok: false; reason: string } {
   const model = r.model;
   if (!model) return { ok: false, reason: 'The light reports no model number.' };
   if (mapChoices(maps, r).length) return { ok: false, reason: 'A map fits this light\'s settings: they can be carried over.' };
   const to = (toRef ? updateTarget(maps, model, fw, toRef) : null) ?? updateTarget(maps, model, fw);
   if (!to) return { ok: false, reason: `No official ToyKeeper release in Reforge's catalog has firmware for model ${model}.` };
-  return { ok: true, to, source: { build: to.release.date, model } };
+  // a development build newer than the release (the newest one, or an older one the user chose): said before the update
+  const newer = /^\d{4}-\d\d-\d\d$/.test(r.build ?? '') && r.build! > to.release.date;
+  return { ok: true, to, source: { build: to.release.date, model },
+    ...(newer ? { downgrade: `This is a downgrade: the light runs a ${r.build} build, newer than ${relShort(to.release)}.` } : {}) };
 }
