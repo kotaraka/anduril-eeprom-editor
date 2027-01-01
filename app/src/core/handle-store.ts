@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Remembers the light database file between visits, where the browser can: Chrome and Edge on
+// Remembers the light database file and the Auto Preset file between visits, where the browser can: Chrome and Edge on
 // a computer give the page a file handle (File System Access API) that can be kept in IndexedDB.
 // Browsers paths are never visible to a page, so nothing else could do this. Every call here is
 // safe everywhere else: without the API or storage (Firefox, Safari, phones, private windows,
@@ -15,6 +15,7 @@ export interface RememberedFile {
 const DB = 'anduril-eeprom-reforge';
 const STORE = 'files';
 const KEY = 'light-db';
+export const PRESET_KEY = 'auto-preset';
 
 /** Whether this browser can keep a file handle at all. */
 export function canRemember(): boolean {
@@ -51,32 +52,32 @@ function withStore<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBR
   });
 }
 
-export async function rememberFile(h: RememberedFile): Promise<void> {
+export async function rememberFile(h: RememberedFile, key = KEY): Promise<void> {
   if (!canRemember()) return;
-  await withStore('readwrite', (s) => s.put(h, KEY));
+  await withStore('readwrite', (s) => s.put(h, key));
 }
 
-export async function rememberedFile(): Promise<RememberedFile | null> {
+export async function rememberedFile(key = KEY): Promise<RememberedFile | null> {
   if (!canRemember()) return null;
-  const h = await withStore<RememberedFile>('readonly', (s) => s.get(KEY));
+  const h = await withStore<RememberedFile>('readonly', (s) => s.get(key));
   return h && typeof h.getFile === 'function' && typeof h.name === 'string' ? h : null;
 }
 
-export async function forgetFile(): Promise<void> {
+export async function forgetFile(key = KEY): Promise<void> {
   if (!canRemember()) return;
-  await withStore('readwrite', (s) => s.delete(KEY));
+  await withStore('readwrite', (s) => s.delete(key));
 }
 
-/** The browser's current answer for reading and writing the file, without asking. */
-export async function filePermission(h: RememberedFile): Promise<PermissionState | 'unknown'> {
-  try { return h.queryPermission ? await h.queryPermission({ mode: 'readwrite' }) : 'unknown'; }
+/** The browser's current answer for reading (and writing) the file, without asking. */
+export async function filePermission(h: RememberedFile, mode: 'read' | 'readwrite' = 'readwrite'): Promise<PermissionState | 'unknown'> {
+  try { return h.queryPermission ? await h.queryPermission({ mode }) : 'unknown'; }
   catch { return 'unknown'; }
 }
 
 /** Ask for access (needs a click): true when granted. */
-export async function askFilePermission(h: RememberedFile): Promise<boolean> {
+export async function askFilePermission(h: RememberedFile, mode: 'read' | 'readwrite' = 'readwrite'): Promise<boolean> {
   try {
     if (!h.requestPermission) return true;
-    return (await h.requestPermission({ mode: 'readwrite' })) === 'granted';
+    return (await h.requestPermission({ mode })) === 'granted';
   } catch { return false; }
 }

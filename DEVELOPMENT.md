@@ -347,8 +347,14 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 ## Auto Preset (2.13.0)
 
 - The Auto Preset checkbox and preset button on Automatic Firmware Update, above the widget: the preset goes on every light it updates.
-  `core/auto-preset.ts`. localStorage keeps the checkbox (`reforge.autoPreset`) and a copy of the preset
-  (`reforge.autoPresetFile`); a file changed later has to be selected again. Both are locked while a light is in progress.
+  `core/auto-preset.ts`. Both are locked while a light is in progress. localStorage keeps the checkbox (`reforge.autoPreset`).
+- The preset is read from its file again on every visit to the screen and when **Update this light** is pressed (`reloadAutoPreset`):
+  `handle-store.ts` keeps the browser's handle to the file (IndexedDB, key `auto-preset`, read access only). `reforge.autoPresetFile`
+  holds what was read last, only to show its name; it is never applied in place of a file that can't be read. Then the screen says
+  why (permission, moved or deleted, not a preset) and **Update this light** stays off until that is fixed or the box is unchecked.
+  After a reload the browser asks for permission again; the click that opens the screen is enough for that, else there is an **Allow** key.
+- Phones, and browsers without file handles, can't read a file again: there the preset is a copy (`copy: true`), the screen says so,
+  and saving a preset of the same name in the editor updates it (`presetSaved`).
 - `withAutoPreset()` runs on every plan (`prep` in `FirmwareUpdate`), before the flash: `planPreset` on the carried-over settings, so
   firmware and settings still go in one `flash()` call. The light's own settings stay unless the preset is a template.
   Settings the release doesn't have are dropped without a word; new ones are at their defaults already (`carry`).
@@ -361,7 +367,7 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 - A light whose settings fit no map (`planDefaultsUpdate`): the defaults with the preset on top, written with the flash.
 - An interrupted update keeps the settings with the preset in them, and the preset's name and count (`Interrupted.preset`).
 - The log line counts changes against the settings the light would have had without the preset.
-- Tests: `tests/auto-preset.test.ts`.
+- Tests: `tests/auto-preset.test.ts`, `tests/auto-preset-file.test.ts` (reading the file again).
 
 ## Loneoceans firmware mirror and choice (2.1.4)
 

@@ -11,7 +11,7 @@ import {
   type PlanRow, type PresetFile,
 } from './core/preset';
 import {
-  applyAutoPreset, loadAutoPreset, loadAutoPresetOn, presetCalibration, presetOnDefaults, presetText, saveAutoPreset, saveAutoPresetOn,
+  applyAutoPreset, loadAutoPreset, loadAutoPresetOn, presetCalibration, presetOnDefaults, presetSaved, presetText, reloadAutoPreset, saveAutoPresetOn, selectAutoPreset,
   settingsHex, withAutoPreset, type AutoPreset, type AutoResult, type Planned,
 } from './core/auto-preset';
 import { badText, SITE_URL, buildText, catalogBase, commitOf, hasSavedSettings, identify, lightDefaults, lightSerial, loadWidget, mapChoices, olderThanMaps, planLightWrite, type EepromWriteResult, type MapChoice, type Identified, type LightRead, type LightWritePlan } from './core/light';
@@ -1323,18 +1323,29 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   const [fw, setFw] = useState<FirmwareIndex | null>(null);
   const [fwErr, setFwErr] = useState('');
   const [step, setStep] = useState<'idle' | 'reading' | 'review' | 'flashing' | 'writing' | 'failed' | 'finish' | 'defaults'>('idle');
-  // Auto Preset: put this preset on every light, on top of its own settings (kept by the browser; can't change during a light)
+  // Auto Preset: put this preset on every light, on top of its own settings (can't change during a light)
   const [autoOn, setAutoOn] = useState(loadAutoPresetOn);
   const [preset, setPreset] = useState<AutoPreset | null>(loadAutoPreset);
   const [presetMsg, setPresetMsg] = useState('');
   const presetInput = useRef<HTMLInputElement>(null);
-  const auto = autoOn ? preset : null;
-  const prep = (pl: UpdatePlan): UpdatePlan => pl.ok && auto ? withAutoPreset(pl, auto) : pl;
-  const readPreset = (name: string, text: string) => {
-    try {
-      const x = { name, file: parsePreset(text) };
-      saveAutoPreset(x); setPreset(x); setPresetMsg('');
-    } catch (e) { setPresetMsg(`${name}: ${(e as Error).message}`); }
+  // the preset is read from its file on every visit here and for every light; until it is, or when it can't be, no update starts
+  const [presetFile, setPresetFile] = useState<'reading' | 'ok' | 'ask' | 'again'>(() => (!preset || preset.copy ? 'ok' : 'reading'));
+  const [fileMsg, setFileMsg] = useState('');       // why the file can't be read; presetMsg: what's wrong with one just selected
+  const auto = autoOn && presetFile === 'ok' ? preset : null;
+  const live = useRef(auto);          // for update(): the preset it has just read, before the next render
+  live.current = auto;
+  const reloadPreset = async (ask: boolean) => {
+    const x = await reloadAutoPreset(ask);
+    if (x.ok) setPreset(x.preset);
+    setPresetFile(x.ok ? 'ok' : x.why); setFileMsg(x.ok ? '' : x.message);
+    return x;
+  };
+  // entering the screen: the click that led here lets the browser ask for permission, which only matters with the box checked
+  useEffect(() => { void reloadPreset(autoOn && navigator.userActivation?.isActive !== false); }, []);
+  const prep = (pl: UpdatePlan): UpdatePlan => pl.ok && live.current ? withAutoPreset(pl, live.current) : pl;
+  const readPreset = (name: string, text: string, h: RememberedFile | null = null) => {
+    try { setPreset(selectAutoPreset(name, text, h)); setPresetFile('ok'); setFileMsg(''); setPresetMsg(''); }
+    catch (e) { setPresetMsg(`${name}: ${(e as Error).message}`); }
   };
   // the light being updated: its ToyKeeper plan and, for a Loneoceans light, the Loneoceans one; `choice` is the one to flash
   // pick: the maps offered for a light whose model has no release at its build date, the one in use, and the planner's inputs
@@ -1428,7 +1439,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
       + (addDb && p.db ? ' Nothing was written, so the database is unchanged.' : '') });
 
   /** Why Auto Preset left this light alone, for the log. */
-  const presetFailed = (plan: Planned) => plan.presetErr && auto ? `Preset not applied: ${plan.presetErr}` : undefined;
+  const presetFailed = (plan: Planned) => plan.presetErr ? `Preset not applied: ${plan.presetErr}` : undefined;
   /** A light that already runs the target firmware: with Auto Preset its settings are still written, without a flash. */
   const current = async (r: LightRead, plan: Planned) => {
     const same = () => { upToDate(r, plan); setCur(null); setStep('idle'); };
@@ -1470,6 +1481,11 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
   const update = async () => {
     if (!fw) return;
     setErr(''); setCur(null); setStep('reading');
+    if (autoOn) {
+      const x = await reloadPreset(true);
+      if (!x.ok) { setStep('idle'); return; }
+      live.current = x.preset;
+    }
     let r: LightRead;
     try {
       // a fresh read for every light: the widget reuses its last reading for "the same light"
@@ -1532,7 +1548,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
     if (!plan.ok && !lb.ok && (() => { const id = identify(p.maps, r); return !id.release || (!id.exact && !id.bad); })()) {
       const d = planDefaultsUpdate(p.maps, r, fw, toRef || undefined);
       if (d.ok) { setDflt({ r, to: d.to, source: d.source, why: plan.reason, downgrade: d.downgrade,
-        ...(auto ? { preset: presetOnDefaults(d.to, auto) } : {}) }); setErr(''); setStep('defaults'); return; }
+        ...(live.current ? { preset: presetOnDefaults(d.to, live.current) } : {}) }); setErr(''); setStep('defaults'); return; }
     }
     if (!plan.ok) {
       add({ light: r.name ?? r.model ?? 'light', serial, from: buildText(r.build), to: '', status: 'skipped',
@@ -1738,15 +1754,24 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
         <div class="inline gap wrap autopreset">
           <label class="check" title="When checked, the selected preset will be applied automatically during firmware update">
             <input type="checkbox" checked={autoOn} disabled={step !== 'idle'}
-              onChange={(e) => { const v = (e.target as HTMLInputElement).checked; saveAutoPresetOn(v); setAutoOn(v); }} />Auto Preset</label>
+              onChange={(e) => {
+                const v = (e.target as HTMLInputElement).checked;
+                saveAutoPresetOn(v); setAutoOn(v);
+                if (v && presetFile !== 'ok') void reloadPreset(true);
+              }} />Auto Preset</label>
           <button class={'btn small' + (preset ? '' : ' none')} disabled={step !== 'idle'} onClick={() => askPresetFile(presetInput.current, readPreset)}
             title={preset ? `${preset.name}: ${preset.file.items.length} settings${preset.file.defaults ? ', saved in Template mode' : ''}${preset.file.source
               ? `, from ${preset.file.source.name} ${preset.file.source.release}` : ''}. Press to select another preset file.` : 'Select a preset file'}>
             {preset ? preset.name : 'not selected'}</button>
           <PresetInput input={presetInput} read={readPreset} />
           {presetMsg ? <span class="ferr">{presetMsg}</span>
+            : autoOn && fileMsg ? <>
+            <span class="ferr">{fileMsg} Or uncheck Auto Preset to update without it.</span>
+            {presetFile === 'ask' && <button class="btn small" disabled={step !== 'idle'} onClick={() => void reloadPreset(true)}>Allow</button>}
+          </>
             : autoOn && !preset ? <span class="dim small">No preset selected, so none will be applied.</span>
             : autoOn && cal.length > 0 && <span class="dim small">Its {cal.map((x) => x.toLowerCase()).join(' and ')} won't be applied: every light keeps its own.</span>}
+          {autoOn && !presetMsg && preset?.copy && <span class="dim small">This browser can't read the file again by itself: select it again if it changed.</span>}
         </div>
         <div ref={box} class="lightbox">{!ready && !loadErr && <span class="dim small">Loading the flasher widget…</span>}</div>
         {(loadErr || err) && <p class="error">{loadErr || err}</p>}
@@ -1903,7 +1928,7 @@ function FirmwareUpdate(p: { maps: MapFile; db: LightDb | null; onClose: () => v
             </label>);
         })()}
         <div class="inline gap wrap fwactions">
-          <button class="btn primary savegood" disabled={!fw || !ready || !adapter || busy || step === 'review' || step === 'failed' || step === 'finish' || step === 'defaults'}
+          <button class="btn primary savegood" disabled={!fw || !ready || !adapter || busy || (autoOn && presetFile !== 'ok') || step === 'review' || step === 'failed' || step === 'finish' || step === 'defaults'}
             title={adapter ? undefined : NO_ADAPTER} onClick={update}>
             {step === 'reading' ? 'Reading…' : step === 'flashing' ? 'Flashing…' : step === 'writing' ? 'Writing…' : 'Update this light'}</button>
           <label class="check small"><input type="checkbox" checked={addDb && !!p.db} disabled={!p.db} onChange={(e) => setAddDb((e.target as HTMLInputElement).checked)} />
@@ -2764,14 +2789,14 @@ type Tab = TabId | 'raw';
 type LoadedPreset = { file: PresetFile; name: string };
 
 /** Ask for a preset file: the browser's own picker where there is one, else the hidden file input. */
-async function askPresetFile(input: HTMLInputElement | null, read: (name: string, text: string) => void) {
-  const w = window as unknown as { showOpenFilePicker?: (o: unknown) => Promise<{ getFile(): Promise<File> }[]> };
+async function askPresetFile(input: HTMLInputElement | null, read: (name: string, text: string, h?: RememberedFile) => void) {
+  const w = window as unknown as { showOpenFilePicker?: (o: unknown) => Promise<RememberedFile[]> };
   if (!w.showOpenFilePicker || PHONE) return input?.click();
   try {
     const [h] = await w.showOpenFilePicker({ id: 'anduril-preset', excludeAcceptAllOption: false,
       types: [{ description: `Anduril preset (*${PRESET_EXT})`, accept: { 'application/json': [PRESET_EXT] } }] });
     const f = await h.getFile();
-    read(f.name, await f.text());
+    read(f.name, await f.text(), h);
   } catch (e) {
     if ((e as Error).name !== 'AbortError') input?.click();
   }
@@ -3459,6 +3484,7 @@ function SavePresetDialog(p: { doc: Doc; loaded: LoadedPreset | null; onSaved: (
     if (!saved) return;
     // the saved preset is the loaded one from now on, so Apply Preset applies what was just saved
     p.onSaved({ file: { ...preset, name: saved.replace(/\.(prst|json)$/i, '') }, name: saved });
+    presetSaved(saved, preset);
     p.onClose();
   };
   return (

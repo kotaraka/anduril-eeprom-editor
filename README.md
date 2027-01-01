@@ -48,7 +48,8 @@ and save them as an EEPROM `.hex` file ready to flash.
 - **Auto Preset** (new in 2.13.0): check it on Automatic Firmware Update and select a preset,
   and every light you update gets it on top of its own settings, or a preset saved in Template
   mode instead of them. A light that is already up to date gets just the settings. Each
-  light keeps its own calibration.
+  light keeps its own calibration. In Chrome or Edge on a computer the file is read again
+  each time, so changes you save to it are used; on a phone, select it again after a change.
 - **Automatic Firmware Update** (new in 2.1.3): for one light or a batch, Reforge reads
   the light, flashes ToyKeeper's newest official firmware for it and writes its settings
   back, carried over to the new release by meaning (calibration included; settings new in

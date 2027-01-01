@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /**
  * Auto Preset (2.13.0): a preset that Automatic Firmware Update puts on every light it updates, on top of the settings
- * carried over. The checkbox and a copy of the preset are kept in localStorage.
+ * carried over. The checkbox is kept in localStorage.
+ *
+ * The preset is read from its file again on every visit to the screen and for every light: the browser keeps a handle to
+ * the file (handle-store.ts). A file that can't be read is never replaced by an older copy. Only where a page can't keep a
+ * handle (phones) is the preset a copy, in localStorage; saving a preset of that name in the editor updates it.
  *
  * Calibration in the preset is ignored: it belongs to one driver, and this would put it on every light.
  */
@@ -10,8 +14,10 @@ import { RAMP_GROUPS, metaFor, validate } from './catalog';
 import { segmentHex } from './light';
 import { CALIBRATION, parsePreset, planPreset, presetItems, type PresetFile } from './preset';
 import type { UpdatePlan } from './update';
+import { PRESET_KEY, askFilePermission, canRemember, filePermission, forgetFile, rememberFile, rememberedFile, type RememberedFile } from './handle-store';
 
-export interface AutoPreset { name: string; file: PresetFile }
+/** copy: selected where the page gets no handle to the file, so this content is all there is. */
+export interface AutoPreset { name: string; file: PresetFile; copy?: boolean }
 /** What a preset did to a light. all: a template that decides every setting but calibration. */
 export interface PresetUse { name: string; changes: number; all: boolean }
 export type Planned = Extract<UpdatePlan, { ok: true }>;
@@ -21,6 +27,7 @@ const FILE_KEY = 'reforge.autoPresetFile';
 // this visit's values, for a browser that doesn't let the page store anything
 let on: boolean | undefined;
 let chosen: AutoPreset | null | undefined;
+let handle: RememberedFile | null = null;
 
 export function loadAutoPresetOn(): boolean {
   if (on === undefined) try { on = localStorage.getItem(ON_KEY) === '1'; } catch { on = false; }
@@ -30,19 +37,63 @@ export function saveAutoPresetOn(v: boolean) {
   on = v;
   try { localStorage.setItem(ON_KEY, v ? '1' : '0'); } catch { /* this visit only */ }
 }
+/** The selected preset as it was last read: what the button shows until reloadAutoPreset() has read the file. */
 export function loadAutoPreset(): AutoPreset | null {
   if (chosen === undefined) {
     chosen = null;
     try {
-      const v = JSON.parse(localStorage.getItem(FILE_KEY) ?? 'null') as { name?: unknown; file?: unknown } | null;
-      if (v && typeof v.name === 'string') chosen = { name: v.name, file: parsePreset(JSON.stringify(v.file)) };
+      const v = JSON.parse(localStorage.getItem(FILE_KEY) ?? 'null') as { name?: unknown; file?: unknown; copy?: unknown } | null;
+      if (v && typeof v.name === 'string')
+        chosen = { name: v.name, file: parsePreset(JSON.stringify(v.file)), ...(v.copy || !canRemember() ? { copy: true } : {}) };
     } catch { /* none, or not readable any more */ }
   }
   return chosen;
 }
-export function saveAutoPreset(p: AutoPreset) {
+function keep(p: AutoPreset) {
   chosen = p;
   try { localStorage.setItem(FILE_KEY, JSON.stringify(p)); } catch { /* this visit only */ }
+}
+/** A preset file was selected, with the browser's handle to it where there is one. Throws when it isn't a preset. */
+export function selectAutoPreset(name: string, text: string, h: RememberedFile | null): AutoPreset {
+  const p: AutoPreset = { name, file: parsePreset(text), ...(h && canRemember() ? {} : { copy: true }) };
+  handle = h;
+  void (h ? rememberFile(h, PRESET_KEY) : forgetFile(PRESET_KEY));
+  keep(p);
+  return p;
+}
+/** A preset was saved in the editor: where the selected one is only a copy, the copy follows a file of the same name. */
+export function presetSaved(name: string, file: PresetFile) {
+  const p = loadAutoPreset();
+  if (p?.copy && p.name === name) keep({ name, file, copy: true });
+}
+
+/** ask: needs the user's permission again. again: has to be selected once more. */
+export type PresetRead = { ok: true; preset: AutoPreset | null } | { ok: false; why: 'ask' | 'again'; message: string };
+
+/**
+ * Read the selected preset from its file. `ask`: the browser may ask for permission now (needs a click).
+ * Never answers with older content: when the file can't be read, it says why.
+ */
+export async function reloadAutoPreset(ask: boolean): Promise<PresetRead> {
+  const p = loadAutoPreset();
+  if (!p || p.copy) return { ok: true, preset: p };
+  const h = handle ??= await rememberedFile(PRESET_KEY);
+  if (!h) return { ok: false, why: 'again', message: `Select ${p.name} again, so that Reforge can read it from the file.` };
+  if (await filePermission(h, 'read') !== 'granted' && !(ask && await askFilePermission(h, 'read')))
+    return { ok: false, why: 'ask', message: `The browser needs your permission to read ${p.name} again.` };
+  for (let i = 0; ; i++) {
+    try {
+      const f = await h.getFile();
+      const x: AutoPreset = { name: f.name, file: parsePreset(await f.text()) };
+      keep(x);
+      return { ok: true, preset: x };
+    } catch (e) {
+      const name = (e as Error).name;
+      if (name === 'NotReadableError' && i < 1) continue;      // it was being saved just then
+      return { ok: false, why: 'again', message: name === 'NotFoundError' ? `${p.name} is no longer where it was (moved, renamed or deleted). Select it again.`
+        : `${p.name} can't be used: ${(e as Error).message}` };
+    }
+  }
 }
 
 /** The calibration settings a preset holds, which Auto Preset leaves out. */
