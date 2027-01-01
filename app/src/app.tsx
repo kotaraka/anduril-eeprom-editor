@@ -2090,7 +2090,7 @@ function DbWrite(p: { maps: MapFile; db: LightDb; onClose: () => void; onOpen: (
         )}
         <div class="actions">
           {f && <button class="btn" onClick={openInEditor} title="Open the stored settings in the editor instead, to look at them or change them first">Open in editor</button>}
-          <button class="btn primary" disabled={!ready || !adapter || busy} title={adapter ? undefined : NO_ADAPTER} onClick={go}>{busy ? 'Working…' : f ? 'Read and update again' : 'Read and update'}</button>
+          <button class="btn primary savegood" disabled={!ready || !adapter || busy} title={adapter ? undefined : NO_ADAPTER} onClick={go}>{busy ? 'Working…' : f ? 'Read and update again' : 'Read and update'}</button>
         </div>
         <div class="actions backrow"><button class="btn" onClick={p.onClose}>Back</button></div>
         <LightCredit />
