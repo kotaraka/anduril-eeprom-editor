@@ -7,7 +7,7 @@ import {
   type Release, type Settings, type Target, type Value,
 } from './core/maps';
 import {
-  CALIBRATION, PRESET_EXT, changedItems, makePreset, parsePreset, planPreset, presetFresh, presetItems, describeItem,
+  CALIBRATION, PRESET_EXT, changedItems, makePreset, parsePreset, planPreset, presetFresh, presetItems, describeItem, ownName, saveType,
   type PlanRow, type PresetFile,
 } from './core/preset';
 import {
@@ -138,8 +138,8 @@ function pushRecent(r: Recent) {
   } catch { /* storage unavailable */ }
 }
 
-function download(name: string, data: BlobPart, type: string) {
-  const url = URL.createObjectURL(new Blob([data], { type }));
+function download(name: string, data: BlobPart) {
+  const url = URL.createObjectURL(new Blob([data], { type: saveType(name) }));
   downloadUrl(url, name);
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
@@ -344,7 +344,7 @@ export function App() {
         setDb((d) => d && { ...d, name: h!.name, handle: h, dirty: d.data !== cur.data, origin: 'file', stamp, known: cur.data });
         await rememberFile(h); setRemembered(null);
       } else {
-        download(cur.name, text, 'application/json');
+        download(cur.name, text);
         setDb((d) => d && { ...d, dirty: d.data !== cur.data, origin: 'file', known: cur.data });
       }
       setDbMsg('');
@@ -486,7 +486,7 @@ export function App() {
           const el = e.target as HTMLInputElement;
           const f = el.files?.[0];
           el.value = '';
-          if (f && okToReplace()) openDbText(f.name, await f.text(), null);
+          if (f && okToReplace()) openDbText(ownName(f.name), await f.text(), null);
         }} />
       {screen.id === 'start' && <Start maps={maps} onText={openText} error={error}
         db={db} dbMsg={dbMsg} onOpenDb={openDb} onNewDb={createDb} onSaveDb={() => saveDb()}
@@ -2809,7 +2809,7 @@ function PresetInput(p: { input: { current: HTMLInputElement | null }; read: (na
         const el = e.target as HTMLInputElement;
         const f = el.files?.[0];
         el.value = '';
-        if (f) p.read(f.name, await f.text());
+        if (f) p.read(ownName(f.name), await f.text());
       }} />
   );
 }
@@ -3234,7 +3234,6 @@ function ExportDialog(p: { doc: Doc; onClose: () => void }) {
     settings: toSemantic(b, doc.settings) }, null, 1);
   const save = async () => {
     const data: string | ArrayBuffer = fmt === 'hex' ? hex : fmt === 'bin' ? img.slice().buffer as ArrayBuffer : profile();
-    const type = fmt === 'json' ? 'application/json' : fmt === 'bin' ? 'application/octet-stream' : 'text/plain';
     const w = window as unknown as { showSaveFilePicker?: (o: unknown) => Promise<{ createWritable(): Promise<{ write(d: unknown): Promise<void>; close(): Promise<void> }> }> };
     if (w.showSaveFilePicker) {
       try {
@@ -3246,7 +3245,7 @@ function ExportDialog(p: { doc: Doc; onClose: () => void }) {
         return;
       } catch (e) { if ((e as Error).name === 'AbortError') return; }
     }
-    download(fileName, data, type);
+    download(fileName, data);
     p.onClose();
   };
   const cmd = prog === 'usbasp'
@@ -3453,14 +3452,15 @@ async function saveText(fileName: string, text: string, type: string, desc: stri
   const w = window as unknown as { showSaveFilePicker?: (o: unknown) => Promise<{ name?: string; createWritable(): Promise<{ write(d: unknown): Promise<void>; close(): Promise<void> }> }> };
   if (w.showSaveFilePicker) {
     try {
-      const h = await w.showSaveFilePicker({ suggestedName: fileName, types: [{ description: desc, accept: { [type]: [ext] } }] });
+      // on Android a type here would add its own ending to the name (see saveType)
+      const h = await w.showSaveFilePicker({ suggestedName: fileName, ...(PHONE ? {} : { types: [{ description: desc, accept: { [type]: [ext] } }] }) });
       const s = await h.createWritable();
       await s.write(text);
       await s.close();
       return h.name || fileName;
     } catch (e) { if ((e as Error).name === 'AbortError') return false; }
   }
-  download(fileName, text, type);
+  download(fileName, text);
   return fileName;
 }
 
@@ -3477,7 +3477,7 @@ function SavePresetDialog(p: { doc: Doc; loaded: LoadedPreset | null; onSaved: (
   const [asDefault, setAsDefault] = useState(!!p.loaded?.file.defaults);
   const nDefault = [...sel].filter((id) => !changed.has(id)).length;
   const toggle = (id: string) => setSel((old) => { const n = new Set(old); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const fileName = name.trim().replace(/\.(prst|json)$/i, '') + PRESET_EXT;
+  const fileName = ownName(name.trim()).replace(/\.(prst|json)$/i, '') + PRESET_EXT;
   const save = async () => {
     const preset = makePreset(b, p.doc.settings, sel, fileName.replace(/\.prst$/i, ''), asDefault);
     const saved = await saveText(fileName, JSON.stringify(preset, null, 1), 'application/json', `Anduril preset (*${PRESET_EXT})`, PRESET_EXT);

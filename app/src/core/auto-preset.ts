@@ -12,7 +12,7 @@
 import { defaultSettings, imageFromSettings, type Build, type Settings } from './maps';
 import { RAMP_GROUPS, metaFor, validate } from './catalog';
 import { segmentHex } from './light';
-import { CALIBRATION, parsePreset, planPreset, presetItems, type PresetFile } from './preset';
+import { CALIBRATION, ownName, parsePreset, planPreset, presetItems, type PresetFile } from './preset';
 import type { UpdatePlan } from './update';
 import { PRESET_KEY, askFilePermission, canRemember, filePermission, forgetFile, rememberFile, rememberedFile, type RememberedFile } from './handle-store';
 
@@ -64,7 +64,7 @@ export function selectAutoPreset(name: string, text: string, h: RememberedFile |
 /** A preset was saved in the editor: where the selected one is only a copy, the copy follows a file of the same name. */
 export function presetSaved(name: string, file: PresetFile) {
   const p = loadAutoPreset();
-  if (p?.copy && p.name === name) keep({ name, file, copy: true });
+  if (p?.copy && ownName(p.name) === ownName(name)) keep({ name, file, copy: true });
 }
 
 /** ask: needs the user's permission again. again: has to be selected once more. */

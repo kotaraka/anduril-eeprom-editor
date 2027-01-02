@@ -116,6 +116,15 @@ describe('the preset file is read again', () => {
     m = await visit();
     expect(JSON.stringify(await m.reloadAutoPreset(true))).toContain('60');
   });
+  it('a copy selected as mine.prst.json (an older save on Android) follows mine.prst', async () => {
+    browser(false);
+    const m = await visit();
+    const { parsePreset } = await import('../src/core/preset');
+    m.selectAutoPreset('mine.prst.json', samplePreset(50), null);
+    m.presetSaved('mine.prst', parsePreset(samplePreset(60)));
+    expect(m.loadAutoPreset()!.name).toBe('mine.prst');
+    expect(JSON.stringify(m.loadAutoPreset())).toContain('60');
+  });
   it('the editor never changes the copy of a file that can be read again', async () => {
     const m = await visit(), h = new Handle('a.prst', samplePreset(50));
     const { parsePreset } = await import('../src/core/preset');

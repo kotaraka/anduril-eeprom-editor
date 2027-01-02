@@ -11,6 +11,14 @@ import {
 export const PRESET_FORMAT = 'anduril-eeprom-preset';
 export const PRESET_EXT = '.prst';
 
+/**
+ * The MIME type to save a file under. Android adds the type's own ending to a name that has another one (mine.prst saved
+ * as JSON becomes mine.prst.json), so only names that end in .json are saved as JSON, and the rest without a type of their own.
+ */
+export const saveType = (name: string) => (/\.json$/i.test(name) ? 'application/json' : 'application/octet-stream');
+/** The name of a preset or database file without the .json (or " (1).json") that Android added when it was saved as JSON. */
+export const ownName = (name: string) => name.replace(/\.(prst|ardb)( \(\d+\))?\.json$/i, '$2.$1');
+
 /** One checkbox in the preset list. */
 export interface PresetItem {
   id: string;           // "auxrgb_off_mode", "ramp_stepss.0", "aux1_mode.off"

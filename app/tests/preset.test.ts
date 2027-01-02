@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { defaultSettings, findBuild, type MapFile } from '../src/core/maps';
 import { auxColors, auxPatterns } from '../src/core/catalog';
-import { changedItems, makePreset, parsePreset, planPreset, presetFresh, presetItems } from '../src/core/preset';
+import { changedItems, makePreset, ownName, parsePreset, planPreset, presetFresh, presetItems, saveType } from '../src/core/preset';
 
 const maps: MapFile = JSON.parse(readFileSync('src/data/maps.json', 'utf8'));
 const aux = (b: ReturnType<typeof findBuild>, pattern: string, color: string) =>
@@ -205,5 +205,27 @@ describe('presets saved with "Apply defaults to unchanged settings (Template mod
     expect(row).toMatchObject({ status: 'not', def: true });
     expect(row.problem).toMatch(/^Not on this light, reset to default: preset has /);
     expect(plan.next.channel_mode).toBe(defaultSettings(b).channel_mode);
+  });
+});
+
+describe('file names on Android', () => {
+  // Android's FileUtils.splitFileName(): what a file is called after saving `name` as `type`
+  const ext: Record<string, string> = { 'application/json': 'json', 'text/plain': 'txt' };
+  const android = (type: string, name: string) => {
+    const e = name.slice(name.lastIndexOf('.') + 1);
+    const ofName = Object.keys(ext).find((t) => ext[t] === e) ?? 'application/octet-stream';
+    const ofType = type === 'application/octet-stream' ? null : ext[type];
+    return type === ofName || e === ofType || !ofType ? name : `${name}.${ofType}`;
+  };
+  it('the rule that added .json', () => expect(android('application/json', 'mine.prst')).toBe('mine.prst.json'));
+  it('every file keeps its name', () => {
+    for (const n of ['mine.prst', 'lights.ardb', '0132-hank-emisar-d4s-219-r2026-12-11.eep.hex', 'x.eep', 'x.bin', 'profile.json'])
+      expect(android(saveType(n), n)).toBe(n);
+  });
+  it('a file already saved with the extra .json gets its own name back', () => {
+    expect(ownName('mine.prst.json')).toBe('mine.prst');
+    expect(ownName('mine.prst (1).json')).toBe('mine (1).prst');
+    expect(ownName('lights.ardb.json')).toBe('lights.ardb');
+    for (const n of ['mine.prst', 'mine (1).prst', 'profile.json', 'x.eep.hex']) expect(ownName(n)).toBe(n);
   });
 });

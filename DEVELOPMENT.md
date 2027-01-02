@@ -369,6 +369,12 @@ Device packs: ATtiny 3.4.278 (attiny1616 family) and AVR-Dx 2.8.343 (avr32dd20).
 - The log line counts changes against the settings the light would have had without the preset.
 - Tests: `tests/auto-preset.test.ts`, `tests/auto-preset-file.test.ts` (reading the file again).
 
+## File names on Android
+
+- Android adds the ending of a file's MIME type to a name that ends in something else: a `.prst` saved as `application/json` became
+  `.prst.json`. `saveType()` (`core/preset.ts`) gives JSON only to names that end in `.json`, and `application/octet-stream` to all
+  others; the save dialog gets no file types on phones. `ownName()` takes the extra `.json` off the name of an older file when it is opened.
+
 ## Loneoceans firmware mirror and choice (2.1.4)
 
 - Loneoceans publishes .hex files only on his page (https://loneoceans.com/labs/lume/); his repo has none.
