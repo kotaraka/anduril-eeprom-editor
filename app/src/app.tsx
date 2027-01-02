@@ -965,6 +965,8 @@ interface LightElement extends HTMLElement {
   flash(o: { source: { build: string; model?: string } | { hex: string | Uint8Array }; hexMode?: 'enforce' | 'advise' | 'skip';
     eeprom?: { bytes: string | Uint8Array; layoutMode?: 'enforce' | 'advise' | 'skip' }; require?: { serial?: string } }): Promise<FlashResult>;
   retry(): Promise<FlashResult>;
+  /** Loads the release lists in the background, so that the result of a read doesn't wait for them (2.15.0). */
+  preload?(): void;
   /** An adapter is listed in the widget's adapter box; false: "Not selected". Its `adapter` event tells when it changes. */
   adapterSelected?: boolean;
   /** `retry`: a flash failed and can be retried, null when not; `flashed`: the last flash went through. */
@@ -1078,6 +1080,7 @@ function ReadLight(p: { maps: MapFile; db: LightDb | null; remembered: string | 
       if (!live) return;
       box.current?.appendChild(el);
       setReady(true);
+      el.preload?.();
     }).catch(() => live && setErr('Could not load the flasher widget.'));
     return () => {
       live = false;
@@ -2384,6 +2387,7 @@ function useLightWidget(box: { current: HTMLDivElement | null }) {
       if (!live) return;
       box.current?.appendChild(el);
       setReady(true);
+      el.preload?.();
     }).catch(() => live && setLoadErr('Could not load the flasher widget.'));
     return () => {
       live = false;

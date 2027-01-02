@@ -16,7 +16,7 @@ downgrades), `v2.2.0` (Automatic Firmware Update to any ToyKeeper release since 
 the network first), `v2.2.2` (Back in the lower right corner on the widget screens), `v2.2.3` (Flash as 0281/0282,
 0283/0284; Update to follows the light's model), `v2.2.4` (ranges that follow the firmware), `v2.2.5` (strobe speed
 checked before updates), `v2.2.6` (adapter box in the widget), `v2.2.7` (one adapter at a
-time, Not selected, adapter keys only choose), `v2.2.8` (Automatic Firmware Update card text), `v2.2.9` (added Easter Egg for flashing custom firmware), `v2.2.10` (updated Easter Egg for flashing custom firmware), `v2.2.11` (updated Easter Egg for flashing custom firmware), `v2.2.12` (Lume N1 model change), `v2.2.13` (new list colors, outline on the open editor section, Template mode in Save Preset), `v2.13.0` (Auto Preset; numbered on purpose after 2.2.13).
+time, Not selected, adapter keys only choose), `v2.2.8` (Automatic Firmware Update card text), `v2.2.9` (added Easter Egg for flashing custom firmware), `v2.2.10` (updated Easter Egg for flashing custom firmware), `v2.2.11` (updated Easter Egg for flashing custom firmware), `v2.2.12` (Lume N1 model change), `v2.2.13` (new list colors, outline on the open editor section, Template mode in Save Preset), `v2.13.0` (Auto Preset; numbered on purpose after 2.2.13), `v2.15.0` (the widget's release lists load in the background; numbered on purpose after 2.13.0).
 1.x is the line without the database.
 
 ## Status (2026-12-12)
@@ -604,6 +604,9 @@ messages, no trailers.
 - The service worker fetches the catalog's JSON (releases.json, manifests, layouts) from the network first and
   keeps a copy for offline use; firmware files stay stale-while-revalidate (2.2.1). Stale-first, the first visit after
   the 2.2.0 catalog update showed the old release list until the site's data was cleared.
+- Every screen with the widget calls its `preload()` (2.15.0): both release indexes and all manifests load in the background, all at
+  once, and stay in memory (the indexes for 10 minutes; every opening of a screen reads them again). Before, network-first made every
+  read wait for 7 to 39 requests, one after another. A list that fails to load is read again when it is needed.
 - Update to follows the light on the adapter (2.2.3, `updateChoicesFor`): once the widget has read a light (by
   Update this light or its own keys), the list holds only the releases with firmware for its model. A release chosen
   before that read and missing the model stops the update with a message, and nothing is flashed; there is no
